@@ -114,7 +114,8 @@ export function defaultScenePrompt(s: Section, mascot = "", mode = ""): string {
     let pose = "standing full body with a happy smile and one hand pointing to the right", prop = "", only = "the character";
     if (s.tpl === "letter") {
       const ch = (s.data?.letter ?? s.title.replace(/^Letter\s+/i, "")[0] ?? "A").toUpperCase();
-      const word = LETTER_WORDS[ch] ?? "";
+      const word = (s.data?.pword ?? "").trim() || (LETTER_WORDS[ch] ?? "");
+      if ((s.data?.ppose ?? "").trim()) pose = `${s.data!.ppose.trim()}, with a happy smile`;
       if (word) { prop = `, next to one small ${word}`; only = `the character and the ${word}`; }
     } else if (s.tpl === "number") {
       const n = Math.min(10, Math.max(1, parseInt(s.data?.n ?? s.title.replace(/\D/g, ""), 10) || 1));

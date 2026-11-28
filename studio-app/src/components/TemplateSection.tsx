@@ -1,5 +1,5 @@
 import type { Section } from "../types";
-import { tplDef, LETTER_STROKES, NUM_STROKES, WARMUPS, CLAIM_WORDS, OTHER_DIRECTION } from "../../../netlify/lib/templates";
+import { tplDef, LETTER_WORDS, LETTER_STROKES, NUM_STROKES, WARMUPS, CLAIM_WORDS, OTHER_DIRECTION } from "../../../netlify/lib/templates";
 
 /** Editor for the words on a template page (planner, tracing). The page itself is drawn by code at export. */
 export default function TemplateSection({ s, onChange, locked, onFill }: { s: Section; onChange: (p: Partial<Section>) => void; locked: boolean; onFill?: () => void }) {
@@ -23,6 +23,17 @@ export default function TemplateSection({ s, onChange, locked, onFill }: { s: Se
             {Object.keys(LETTER_STROKES).map((l) => <option key={l}>{l}</option>)}
           </select>
         </label>
+      )}
+      {s.tpl === "letter" && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="text-xs text-muted">Picture word (optional)
+            <input className="field mt-1" value={s.data?.pword ?? ""} disabled={locked} placeholder={LETTER_WORDS[(s.data?.letter ?? "A").toUpperCase()] ?? "apple"} onChange={(e) => set("pword", e.target.value)} />
+          </label>
+          <label className="text-xs text-muted">Mascot pose (optional)
+            <input className="field mt-1" value={s.data?.ppose ?? ""} disabled={locked} placeholder="standing, one hand pointing right" onChange={(e) => set("ppose", e.target.value)} />
+          </label>
+          <p className="hint sm:col-span-2">Used the next time you make this page's picture or an Art pack. Leave blank for the default.</p>
+        </div>
       )}
       {s.tpl === "number" && (
         <label className="text-xs text-muted">Number

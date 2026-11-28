@@ -157,7 +157,14 @@ function paintArt(ctx: Ctx, s: CoverSettings, art: Img | null, x: number, y: num
   const focus = s.shift === "top" ? 0 : s.shift === "bottom" ? 1 : 0.5;
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-  if (!art) { ctx.fillStyle = "#15382a"; ctx.fillRect(x, y, w, h); ctx.restore(); return; }
+  if (!art) {
+    // No picture yet (or a type-only cover): a solid colour with a gold frame so the title still looks designed.
+    const bg = s.padColor && s.padColor !== "#bfe3f5" ? s.padColor : "#15382a";
+    ctx.fillStyle = bg; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "#e0a800"; ctx.lineWidth = Math.max(6, w * 0.012);
+    const m = w * 0.045; ctx.strokeRect(x + m, y + m, w - m * 2, h - m * 2);
+    ctx.restore(); return;
+  }
   const ay = y + skyShift, ah = h - skyShift; // the picture lives below the extra sky
   ctx.save();
   ctx.beginPath(); ctx.rect(x, ay, w, ah); ctx.clip();
