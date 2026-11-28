@@ -78,7 +78,7 @@ export function readerText(draft: string): string {
     const first = plain(lines.find((l) => l.trim()) ?? "").toLowerCase();
     if (!first) continue;
     if (/page id\b|page type\b/i.test(b) && !/\bchoice\b/i.test(first)) continue; // title + meta block
-    if (/^(visual progress map|illustration|art notes?|image prompt|artist|map notes?)\b/.test(first)) continue;
+    if (/^(visual progress map|illustration|art notes?|image prompt|artist|map notes?|destination feedback|feedback)\b/.test(first)) continue;
     const labelled = /^(page text|story|text|field fact|[a-z' ]*field fact|[a-z' ]*micro-explanation|choices?|your choice|question|trivia|gate|checkpoint|clue)\b/.test(first) && plain(lines.find((l) => l.trim()) ?? "").length < 80;
     let body = lines.slice(lines.findIndex((l) => l.trim()) + (labelled ? 1 : 0)).join("\n");
     body = body.replace(/^[\s*_]*\(?\s*word count:?\s*\d+\s*\)?[\s*_]*$/gim, "").replace(/[*_]*\(\s*word count:?\s*\d+\s*\)[*_]*/gi, "").trim();
@@ -86,12 +86,33 @@ export function readerText(draft: string): string {
     let head = "";
     if (labelled) {
       if (/field fact|micro-explanation/.test(first)) head = "**Field Fact**\n\n";
-      else if (/^(choices?|your choice)/.test(first)) head = "**What will you do?**\n\n";
+      else if (/^(choices?|your choice)/.test(first)) head = "@@CHOICES@@\n\n";
       else if (/^(question|trivia|gate|checkpoint|clue)/.test(first)) head = `**${plain(lines.find((l) => l.trim()) ?? "").replace(/\(.*\)/, "").trim()}**\n\n`;
     }
     keep.push(head + body);
   }
-  return keep.length ? keep.join("\n\n") : draft;
+  const out = keep.join("\n\n");
+  // A "Choices (...)" line inside the page text starts the choice box.
+  return out ? out.replace(/^[ \t]*[*_]*(?:choices?|your choice)\b[^\n]{0,70}$/im, "@@CHOICES@@") : draft;
+}
+
+/**
+ * Drafts may carry a "Destination Feedback" block: what the reader reads after picking an answer, written against the page it leads to
+ * ("<page id> (<title>), Correct:" then the text). Printed at the top of that destination page, never on the question page (it would give the answer away).
+ */
+export function feedbackOf(draft: string): { id: string; ok: boolean; text: string }[] {
+  const blocks = draft.split(/\n\s*(?:[-*_]{3,})\s*\n/);
+  const b = blocks.find((x) => /^\s*[#*_ ]*(destination )?feedback/i.test(x.trim()));
+  if (!b) return [];
+  const out: { id: string; ok: boolean; text: string }[] = [];
+  let cur: { id: string; ok: boolean; text: string } | null = null;
+  for (const raw of b.split("\n").slice(1)) {
+    const line = raw.trim();
+    const m = /^(?:[-*]\s*)?[*_]*\[?([A-Za-z0-9_-]{5,})\]?[*_]*\s*(?:\(([^)]*)\))?\s*,?\s*[*_]*(correct|wrong|right|incorrect)?[*_]*\s*:?[*_]*$/i.exec(line);
+    if (m && !/\s/.test(m[1]) && /[0-9]/.test(m[1])) { cur = { id: m[1], ok: /^(correct|right)$/i.test(m[3] ?? ""), text: "" }; out.push(cur); continue; }
+    if (cur && line) cur.text += (cur.text ? " " : "") + line.replace(/^[“"]|[”"]$/g, "");
+  }
+  return out.filter((x) => x.text);
 }
 
 /** Page text that stops mid-sentence: the AI ran out of room. */
