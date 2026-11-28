@@ -86,12 +86,13 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
   };
   const togglePick = (id: string) => setPdfPick((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  const run = async (action: Action, sectionId?: string, onlyEmpty?: boolean) => {
+  const [moreN, setMoreN] = useState(10);
+  const run = async (action: Action, sectionId?: string, onlyEmpty?: boolean, count?: number) => {
     const saved = await save();
     if (!saved) return;
     try {
       setBook((b) => (b ? { ...b, jobStatus: "running", jobAction: action, jobError: "" } : b));
-      await startJob({ bookId: book.id, action, sectionId, model, onlyEmpty });
+      await startJob({ bookId: book.id, action, sectionId, model, onlyEmpty, count });
     } catch (e) {
       setBook((b) => (b ? { ...b, jobStatus: "error", jobError: e instanceof Error ? e.message : "Could not start" } : b));
       fail(e);
@@ -217,7 +218,17 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
       <section id="b-sections" className="card space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-forest">Sections ({book.sections.length})</h2>
-          <TooltipButton className="btn-alt" disabled={running} onClick={() => update({ sections: [...book.sections, { id: `s${Date.now().toString(36)}`, title: "New section", summary: "", draft: "" }] })}>+ Add section</TooltipButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {book.mode !== "tracing" && book.mode !== "planner" && book.sections.length > 0 && (
+              <>
+                <select className="field !w-auto !py-1" value={moreN} onChange={(e) => setMoreN(Number(e.target.value))} aria-label="How many pages to add">
+                  {[5, 10, 15, 20].map((n) => <option key={n} value={n}>{n} pages</option>)}
+                </select>
+                <TooltipButton className="btn" disabled={running} tip="Asks the AI for new pages that continue the book (for a gamebook: whole new quests with map, gates, detours and a victory). Added at the end; your existing pages are not changed." onClick={() => void run("extend_outline", undefined, undefined, moreN)}>Add {moreN} more pages with AI</TooltipButton>
+              </>
+            )}
+            <TooltipButton className="btn-alt" disabled={running} onClick={() => update({ sections: [...book.sections, { id: `s${Date.now().toString(36)}`, title: "New section", summary: "", draft: "" }] })}>+ Add section</TooltipButton>
+          </div>
         </div>
         {!book.sections.length && <p className="text-sm text-muted">No sections yet. Generate an outline or add sections by hand.</p>}
         <ul className="space-y-2">

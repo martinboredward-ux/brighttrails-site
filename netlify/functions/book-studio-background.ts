@@ -13,7 +13,7 @@ import { automatedChecks, cleanFixes, diffSummary, parseJson } from "../lib/revi
 export const config: Config = {};
 
 const MODELS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5" } as const;
-type Action = "generate_outline" | "draft_section" | "draft_all" | "review_book" | "extract_workbook" | "market_research" | "pre_review" | "apply_review" | "apply_polish" | "import_review" | "title_ideas" | "originality_review" | "fill_template" | "fill_details" | "shorten_section" | "split_section";
+type Action = "generate_outline" | "draft_section" | "draft_all" | "review_book" | "extract_workbook" | "market_research" | "pre_review" | "apply_review" | "apply_polish" | "import_review" | "title_ideas" | "originality_review" | "fill_template" | "fill_details" | "shorten_section" | "split_section" | "extend_outline";
 
 interface Payload {
   bookId: string;
@@ -22,6 +22,8 @@ interface Payload {
   model?: keyof typeof MODELS;
   /** draft_all only: false redrafts every section, otherwise only empty ones. */
   onlyEmpty?: boolean;
+  /** extend_outline only: how many new sections to add. */
+  count?: number;
 }
 
 const MODE_GUIDE: Record<Book["mode"], string> = {
@@ -225,6 +227,40 @@ Create the working plan for this book. Return ONLY JSON: {"styleBible": string, 
       const text = await draftOne(book, idx, which, ctx);
       const sections = book.sections.map((s, i) => (i === idx ? { ...s, draft: text } : s));
       return { sections };
+    }
+
+    case "extend_outline": {
+      const n = Math.min(20, Math.max(2, Math.round(Number(p.count) || 10)));
+      const have = book.sections;
+      const last = have.slice(-6).map((s, i) => `${have.length - Math.min(6, have.length) + i + 1}. ${s.title}: ${(s.summary || s.draft).replace(/\s+/g, " ").slice(0, 220)}`).join("\n");
+      const kindHint = book.mode === "gamebook"
+        ? `This is a gamebook. Group the new pages into quests. Each quest is: one map/start page, 3-4 gate pages (a trivia question with 3 choices and a deductive clue), one checkpoint page, 1-2 detour pages (a funny wrong turn that leads back; put the word "Detour" in the title) and one victory page (put the word "Victory" in the title). Use fresh locations and fresh trivia topics that are NOT already covered by the existing pages.`
+        : `Continue the book with sections that fit the mode and the style bible. Do not repeat anything already planned.`;
+      const text = await gemini(
+        `${ctx}
+
+STYLE BIBLE
+${book.styleBible || "(none yet)"}
+
+EXISTING SECTIONS (${have.length} so far). Titles: ${have.map((s) => s.title).join(" | ")}
+The last ones in detail:
+${last || "(none)"}
+
+Add exactly ${n} NEW sections after the existing ones. ${kindHint}
+Return ONLY JSON: [{"title": string, "summary": string}] with exactly ${n} items. Each summary is 1-3 plain sentences. Never put print or layout specifications into a summary. Titles must be different from every existing title.`,
+        true,
+      );
+      let arr: { title?: string; summary?: string }[];
+      try { arr = JSON.parse(text.replace(/^```(?:json)?|```$/g, "").trim()); } catch { throw new Error("The AI's answer could not be read. Nothing was added; try again."); }
+      const made = (Array.isArray(arr) ? arr : []).filter((x) => x && String(x.title ?? "").trim());
+      if (!made.length) throw new Error("The AI returned no new pages. Nothing was added; try again.");
+      const stamp = Date.now().toString(36);
+      const taken = new Set(have.map((s) => s.title.trim().toLowerCase()));
+      const fresh: Section[] = made
+        .filter((x) => !taken.has(String(x.title).trim().toLowerCase()))
+        .map((x, i) => ({ id: `${stamp}${i}`, title: String(x.title).trim(), summary: String(x.summary ?? "").trim(), draft: "", ...(book.mode === "gamebook" && /detour/i.test(String(x.title)) ? { kind: "detour" as const } : {}) }));
+      if (!fresh.length) throw new Error("The AI only repeated existing titles. Nothing was added; try again.");
+      return { sections: [...have, ...fresh] };
     }
 
     case "shorten_section": {
