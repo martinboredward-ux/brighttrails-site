@@ -47,7 +47,7 @@ export function coverDefaults(book: Book): CoverSettings {
 
 /** What the author approved: everything that changes how the cover looks. */
 export const coverSig = (s: CoverSettings) =>
-  JSON.stringify([s.title, s.subtitle, s.author, s.seriesPill, s.trim, s.frontArtId, s.backArtId, s.backArtStrength, s.fit, s.padColor, s.shift, s.titlePlacement, s.scrim, s.textColor, s.textEffect, s.topSky]);
+  JSON.stringify([s.title, s.subtitle, s.author, s.seriesPill, s.trim, s.frontArtId, s.backArtId, s.backCoverId, s.backArtStrength, s.fit, s.padColor, s.shift, s.titlePlacement, s.scrim, s.textColor, s.textEffect, s.topSky]);
 export const coverApproved = (s: CoverSettings) => !!s.approvedSig && s.approvedSig === coverSig(s);
 
 const FONT = '"Nunito","Poppins","Segoe UI",system-ui,sans-serif';
@@ -77,6 +77,38 @@ function layout(ctx: Ctx, text: string, maxW: number, maxLines: number, startPx:
   }
   ctx.font = `${weight} ${px}px ${FONT}`;
   return { lines, px, weight, lh, height: lines.length * px * lh, width: Math.max(...lines.map((l) => ctx.measureText(l).width), 0) };
+}
+
+/** Back-cover text: an optional short hook line, paragraphs, and bullet lines ("- " or "• "), shrunk until it fits above the barcode box. */
+function backText(ctx: Ctx, text: string, x: number, y: number, maxW: number, maxH: number, startPx: number) {
+  const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  const hook = paras.length > 1 && paras[0].length <= 90 && !/^[-•*]/.test(paras[0]) && !paras[0].includes("\n") ? paras.shift()! : null;
+  type Item = { t: string; bullet: boolean; head: boolean };
+  const items: Item[] = [];
+  if (hook) items.push({ t: hook, bullet: false, head: true });
+  for (const p of paras) for (const ln of p.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const b = /^[-•*]\s+/.test(ln); items.push({ t: b ? ln.replace(/^[-•*]\s+/, "") : ln, bullet: b, head: false });
+  }
+  let px = startPx, laid: { it: Item; lines: string[]; size: number }[] = [], total = 0;
+  for (; px >= 20; px -= 2) {
+    laid = []; total = 0;
+    for (const it of items) {
+      const size = it.head ? Math.round(px * 1.3) : px;
+      ctx.font = `${it.head ? 900 : 600} ${size}px ${FONT}`;
+      const lines = wrapLines(ctx, it.t, it.bullet ? maxW - px * 1.1 : maxW);
+      laid.push({ it, lines, size });
+      total += lines.length * size * 1.32 + px * 0.55;
+    }
+    if (total - px * 0.55 <= maxH) break;
+  }
+  let yy = y;
+  for (const { it, lines, size } of laid) {
+    ctx.font = `${it.head ? 900 : 600} ${size}px ${FONT}`;
+    ctx.fillStyle = it.head ? "#b4411f" : "#1f2f28";
+    if (it.bullet) { ctx.beginPath(); ctx.arc(x + px * 0.3, yy + size * 0.62, px * 0.14, 0, Math.PI * 2); ctx.fillStyle = "#e0a800"; ctx.fill(); ctx.fillStyle = "#1f2f28"; }
+    lines.forEach((l, i) => ctx.fillText(l, x + (it.bullet ? px * 1.1 : 0), yy + i * size * 1.32));
+    yy += lines.length * size * 1.32 + px * 0.55;
+  }
 }
 
 const lum = (hex: string) => {
@@ -259,7 +291,7 @@ export async function renderCheckJpeg(s: CoverSettings, fallbackTrim: Trim, art:
   return btoa(bin);
 }
 
-export interface WrapOptions { guides?: boolean; backArt?: Img | null }
+export interface WrapOptions { guides?: boolean; backArt?: Img | null; /** Finished back cover made outside: fills the back panel, replaces the drawn title and blurb. */ backFull?: Img | null }
 
 /** Full paperback wrap at 300 dpi: back (blurb) + spine + front, with bleed. */
 export function renderWrapCanvas(s: CoverSettings, fallbackTrim: Trim, art: Img | null, opts: WrapOptions = {}): HTMLCanvasElement {
@@ -277,6 +309,13 @@ export function renderWrapCanvas(s: CoverSettings, fallbackTrim: Trim, art: Img 
     ctx.drawImage(a, (pw - a.width * k) / 2, (c.height - a.height * k) / 2, a.width * k, a.height * k);
     ctx.restore();
   }
+  if (opts.backFull) {
+    const a = opts.backFull, pw = bleed + tw, k = Math.max(pw / a.width, c.height / a.height);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, pw, c.height); ctx.clip();
+    ctx.drawImage(a, (pw - a.width * k) / 2, (c.height - a.height * k) / 2, a.width * k, a.height * k);
+    ctx.restore();
+  }
   ctx.fillStyle = "#15382a"; ctx.fillRect(spineX, 0, sp, c.height);
   drawFront(ctx, s, art, { x: frontX, y: 0, w: bleed + tw, h: c.height }, { x: frontX, y: bleed, w: tw, h: th });
   const safe = bleed + 0.25 * DPI;
@@ -284,15 +323,15 @@ export function renderWrapCanvas(s: CoverSettings, fallbackTrim: Trim, art: Img 
   const maxW = tw - 0.5 * DPI;
   const t = layout(ctx, s.title ?? "", maxW, 2, tw * 0.1, 900);
   ctx.fillStyle = "#15382a"; ctx.textAlign = "left";
-  t.lines.forEach((l, i) => ctx.fillText(l, safe, bleed + 0.55 * DPI + i * t.px * t.lh));
+  if (!opts.backFull) t.lines.forEach((l, i) => ctx.fillText(l, safe, bleed + 0.55 * DPI + i * t.px * t.lh));
   const bw = 2 * DPI, bh = 1.2 * DPI, bx = bleed + tw - 0.25 * DPI - bw, by = c.height - bleed - 0.25 * DPI - bh;
-  if (s.backBlurb?.trim()) {
+  if (s.backBlurb?.trim() && !opts.backFull) {
     const y0 = bleed + 0.55 * DPI + t.height + 0.18 * DPI;
     // The blurb must end above the barcode box, so shrink it until it fits there (never below a readable size).
     const room = by - 0.2 * DPI - y0;
-    const b = layout(ctx, s.backBlurb, maxW, 60, tw * 0.045, 600, 1.35, Math.max(room, 1));
-    ctx.fillStyle = "#1f2f28"; ctx.textAlign = "left"; ctx.textBaseline = "top";
-    b.lines.forEach((l, i) => ctx.fillText(l, safe, y0 + i * b.px * b.lh));
+    ctx.fillStyle = "#e0a800"; ctx.fillRect(safe, y0 - 0.1 * DPI, 1.1 * DPI, 0.06 * DPI);
+    ctx.textAlign = "left"; ctx.textBaseline = "top";
+    backText(ctx, s.backBlurb, safe, y0 + 0.1 * DPI, maxW, Math.max(room - 0.1 * DPI, 1), tw * 0.05);
   }
   if (s.barcodeCorner !== false) { ctx.fillStyle = "#ffffff"; ctx.fillRect(bx, by, bw, bh); }
   if ((s.pageCount ?? 0) > 79 && sp > 0.25 * DPI) {
@@ -315,11 +354,11 @@ export function renderWrapCanvas(s: CoverSettings, fallbackTrim: Trim, art: Img 
   }
   return c;
 }
-export const renderWrapPng = (s: CoverSettings, fallbackTrim: Trim, art: Img | null, backArt: Img | null = null) => toBlob(renderWrapCanvas(s, fallbackTrim, art, { backArt }));
+export const renderWrapPng = (s: CoverSettings, fallbackTrim: Trim, art: Img | null, backArt: Img | null = null, backFull: Img | null = null) => toBlob(renderWrapCanvas(s, fallbackTrim, art, { backArt, backFull }));
 
-export function renderWrapPdf(s: CoverSettings, fallbackTrim: Trim, art: Img | null, backArt: Img | null = null): Blob {
+export function renderWrapPdf(s: CoverSettings, fallbackTrim: Trim, art: Img | null, backArt: Img | null = null, backFull: Img | null = null): Blob {
   const g = wrapGeometry(s, fallbackTrim);
-  const c = renderWrapCanvas(s, fallbackTrim, art, { backArt });
+  const c = renderWrapCanvas(s, fallbackTrim, art, { backArt, backFull });
   const pdf = new jsPDF({ orientation: g.totalW > g.totalH ? "landscape" : "portrait", unit: "in", format: [g.totalW, g.totalH] });
   pdf.addImage(c.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, g.totalW, g.totalH);
   return pdf.output("blob");

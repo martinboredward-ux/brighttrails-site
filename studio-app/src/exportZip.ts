@@ -60,7 +60,8 @@ export async function exportBundle(book: Book, assets: ExportAssets): Promise<{ 
       const { blobToImage } = await import("./imageTools");
       const cs = coverDefaults(book);
       const art = cs.frontArtId ? await fetchImageBlob(cs.frontArtId).then(blobToImage).catch(() => null) : null;
-      assets = { ...assets, ebookCover: await renderEbookCover(cs, art), wrapPng: await renderWrapPng(cs, book.trim, art), wrapPdf: renderWrapPdf(cs, book.trim, art) };
+      const backFull = cs.backCoverId ? await fetchImageBlob(cs.backCoverId).then(blobToImage).catch(() => null) : null;
+      assets = { ...assets, ebookCover: await renderEbookCover(cs, art), wrapPng: await renderWrapPng(cs, book.trim, art, null, backFull), wrapPdf: renderWrapPdf(cs, book.trim, art, null, backFull) };
     } catch { /* cover files are optional */ }
   }
   if (assets.ebookCover) covers.file(`${book.slug}-ebook-cover-1600x2560.png`, assets.ebookCover);

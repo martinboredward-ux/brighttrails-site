@@ -13,7 +13,7 @@ import { automatedChecks, cleanFixes, diffSummary, parseJson } from "../lib/revi
 export const config: Config = {};
 
 const MODELS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5" } as const;
-type Action = "generate_outline" | "draft_section" | "draft_all" | "review_book" | "extract_workbook" | "market_research" | "pre_review" | "apply_review" | "apply_polish" | "import_review" | "title_ideas" | "originality_review" | "fill_template" | "fill_details" | "shorten_section" | "split_section" | "extend_outline";
+type Action = "generate_outline" | "draft_section" | "draft_all" | "review_book" | "extract_workbook" | "market_research" | "pre_review" | "apply_review" | "apply_polish" | "import_review" | "title_ideas" | "originality_review" | "fill_template" | "fill_details" | "shorten_section" | "split_section" | "extend_outline" | "back_blurb";
 
 interface Payload {
   bookId: string;
@@ -227,6 +227,33 @@ Create the working plan for this book. Return ONLY JSON: {"styleBible": string, 
       const text = await draftOne(book, idx, which, ctx);
       const sections = book.sections.map((s, i) => (i === idx ? { ...s, draft: text } : s));
       return { sections };
+    }
+
+    case "back_blurb": {
+      const kdp = book.kdp as { htmlDescription?: string } | undefined;
+      const desc = (kdp?.htmlDescription ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
+      const text = await claude(
+        `${ctx}
+
+STYLE BIBLE
+${(book.styleBible || "(none)").slice(0, 1800)}
+
+SECTION TITLES: ${book.sections.map((s) => s.title).slice(0, 40).join(" | ")}
+KDP DESCRIPTION (if any): ${desc || "(none yet)"}
+
+Write the BACK COVER text for this paperback. Plain text only, in this exact shape:
+Line 1: a hook headline, 4-9 words, no quotation marks, no full stop needed.
+(blank line)
+One paragraph of 45-75 words that sells the book to the buyer (parent, gift giver or the reader), concrete and specific to THIS book, no clichés like "unleash" or "embark".
+(blank line)
+Three bullet lines, each starting with "- ", each 4-9 words, naming real contents or benefits from this book.
+Do not mention Amazon, KDP, reviews or awards. Do not make medical or guaranteed-result claims. Do not repeat the book title. Return only the text.`,
+        which,
+        700,
+      );
+      const clean = text.replace(/^```[a-z]*|```$/g, "").trim();
+      if (!clean) throw new Error("The AI returned nothing. Nothing was changed.");
+      return { cover: { ...(book.cover ?? {}), backBlurb: clean } };
     }
 
     case "extend_outline": {

@@ -2,7 +2,7 @@ import TabSteps from "../components/TabSteps";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { Book, CoverSettings, GeneratedImage, PaperType } from "../types";
-import { checkCover, fetchImageBlob, uploadImage, type CoverCheck } from "../api";
+import { checkCover, fetchImageBlob, startJob, uploadImage, type CoverCheck } from "../api";
 import { blobToImage, compressImage } from "../imageTools";
 import { useBlobUrl } from "../blobUrl";
 import { download } from "../exportZip";
@@ -57,6 +57,8 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
   const set = (p: Partial<CoverSettings>) => update({ cover: { ...book.cover, ...s, ...p } });
   const [art, setArt] = useState<HTMLImageElement | null>(null);
   const [backArt, setBackArt] = useState<HTMLImageElement | null>(null);
+  const [backFull, setBackFull] = useState<HTMLImageElement | null>(null);
+  const [wrapCheck, setWrapCheck] = useState<{ w: number; h: number; ok: boolean; note: string; url: string } | null>(null);
   const [guides, setGuides] = useState(true);
   const [msg, setMsg] = useState("");
   const [checking, setChecking] = useState(false);
@@ -88,12 +90,18 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
     fetchImageBlob(s.backArtId).then(blobToImage).then((img) => { if (live) setBackArt(img); }).catch(fail);
     return () => { live = false; };
   }, [s.backArtId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let live = true;
+    if (!s.backCoverId) { setBackFull(null); return; }
+    fetchImageBlob(s.backCoverId).then(blobToImage).then((img) => { if (live) setBackFull(img); }).catch(fail);
+    return () => { live = false; };
+  }, [s.backCoverId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     drawTo(printRef.current, renderPrintFrontCanvas(s, book.trim, art), 420);
     drawTo(ebookRef.current, renderEbookCanvas(s, art), 360);
-    drawTo(wrapRef.current, renderWrapCanvas(s, book.trim, art, { guides, backArt }), 900);
-  }, [JSON.stringify(s), art, backArt, guides, book.trim]); // eslint-disable-line react-hooks/exhaustive-deps
+    drawTo(wrapRef.current, renderWrapCanvas(s, book.trim, art, { guides, backArt, backFull }), 900);
+  }, [JSON.stringify(s), art, backArt, backFull, guides, book.trim]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const uploadArt = async (f: File | undefined) => {
     if (!f) return;
@@ -104,6 +112,43 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
       setMsg("Uploaded. It is saved with this book.");
     } catch (e) { fail(e); }
   };
+  const uploadBack = async (f: File | undefined) => {
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { setMsg("Please choose a PNG or JPG picture."); return; }
+    try {
+      const { blob, width, height } = await compressImage(f, 2600);
+      set({ backCoverId: await uploadImage(book.id, blob) });
+      setMsg(`Back cover saved (${width} × ${height} px). It fills the whole back panel; Studio's own title and blurb are skipped.`);
+    } catch (e) { fail(e); }
+  };
+  const checkOutsideWrap = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const img = await blobToImage(f);
+      const w = img.naturalWidth, h = img.naturalHeight, ew = Math.round(geo.totalW * 300), eh = Math.round(geo.totalH * 300);
+      const near = (a: number, b: number) => Math.abs(a - b) / b <= 0.01;
+      const ok = near(w, ew) && near(h, eh);
+      const ratioOk = Math.abs(w / h - ew / eh) / (ew / eh) <= 0.01;
+      const note = ok ? "The size matches. Upload this exact file at KDP (Studio does not need to keep it)."
+        : ratioOk ? `The shape is right but the size is not: KDP needs ${ew} × ${eh} px at 300 dpi. Re-export it at that size (or let KDP's cover previewer tell you if it is acceptable).`
+        : `The shape is wrong. This wrap needs ${ew} × ${eh} px (${geo.totalW.toFixed(3)} × ${geo.totalH.toFixed(3)} in) for ${s.pageCount} pages. If you change the page count the spine changes, so make the wrap AFTER the page count is final.`;
+      setWrapCheck((old) => { if (old?.url) URL.revokeObjectURL(old.url); return { w, h, ok, note, url: URL.createObjectURL(f) }; });
+    } catch (e) { fail(e); }
+  };
+  const writeBlurb = async () => {
+    if (s.backBlurb?.trim() && !confirm("Replace the current back-cover text with a new AI draft?")) return;
+    try {
+      await commit({});
+      setBook((b) => (b ? { ...b, jobStatus: "running", jobAction: "back_blurb", jobError: "" } : b));
+      await startJob({ bookId: book.id, action: "back_blurb", model: "haiku" });
+      setMsg("Writing the back cover text. It appears in the box below in a few seconds.");
+    } catch (e) { setBook((b) => (b ? { ...b, jobStatus: "error", jobError: e instanceof Error ? e.message : "Could not start" } : b)); fail(e); }
+  };
+  const wrapPrompt = () => {
+    const bleed = 0.125, spineIn = geo.spine;
+    const txt = `Create a flat paperback full-wrap cover (back cover + spine + front cover as ONE image) for a children's/adult book.\nExact size: ${geo.totalW.toFixed(3)} x ${geo.totalH.toFixed(3)} inches (${Math.round(geo.totalW * 300)} x ${Math.round(geo.totalH * 300)} px at 300 dpi), landscape.\nLayout left to right: BACK cover ${(geo.trimW + bleed).toFixed(3)} in wide, SPINE ${spineIn.toFixed(3)} in wide, FRONT cover ${(geo.trimW + bleed).toFixed(3)} in wide. Keep all text at least 0.25 in inside the outer trim edge and 0.1 in away from the spine folds.\nFRONT: title "${s.title ?? ""}"${s.subtitle ? `, subtitle "${s.subtitle}"` : ""}${s.author ? `, author "${s.author}"` : ""}.\nBACK: a short hook headline, the blurb below (3 short paragraphs or 3 bullets), and leave a clean empty WHITE rectangle 2 x 1.2 in in the bottom-right of the back cover for the barcode.\nBLURB TEXT:\n${s.backBlurb?.trim() || "(write the blurb first, then paste it here)"}\nSPINE: ${(s.pageCount ?? 0) > 79 ? "title and author running vertically" : "plain color, no text (KDP does not allow spine text under 80 pages)"}.\nStyle: match the front cover art and palette; readable large type; no extra borders.`;
+    void navigator.clipboard.writeText(txt).then(() => setMsg("Wrap prompt copied. Paste it into ChatGPT or another picture maker, attach your front cover for reference."));
+  };
   const addImage = (img: GeneratedImage) => {
     setBook((b) => (b ? { ...b, images: [...b.images.filter((i) => i.id !== img.id), img] } : b));
     set({ frontArtId: img.id });
@@ -112,8 +157,8 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
   const run = (fn: () => Promise<void> | void) => async () => { try { await fn(); } catch (e) { fail(e); } };
   const printPng = run(async () => download(`${book.slug}-print-front-${Math.round(dims.w * 300)}x${Math.round(dims.h * 300)}.png`, await renderPrintFront(s, book.trim, art)));
   const ebookPng = run(async () => download(`${book.slug}-ebook-cover-1600x2560.png`, await renderEbookCover(s, art)));
-  const wrapPng = run(async () => download(`${book.slug}-paperback-wrap.png`, await renderWrapPng(s, book.trim, art, backArt)));
-  const wrapPdf = run(() => download(`${book.slug}-paperback-wrap.pdf`, renderWrapPdf(s, book.trim, art, backArt)));
+  const wrapPng = run(async () => download(`${book.slug}-paperback-wrap.png`, await renderWrapPng(s, book.trim, art, backArt, backFull)));
+  const wrapPdf = run(() => download(`${book.slug}-paperback-wrap.pdf`, renderWrapPdf(s, book.trim, art, backArt, backFull)));
   const sendToAplus = run(async () => {
     if (!book.kdp?.aPlusModules?.length) { setMsg("Make the KDP package first (tab 4), then send the cover to A+ Module 1."); return; }
     const id = await uploadImage(book.id, await renderEbookCover(s, art));
@@ -188,6 +233,7 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
                 set({ backBlurb: htmlToPlain(book.kdp?.htmlDescription ?? "") });
               }}>Fill from my KDP description (tab 4)</button>
               {!book.kdp?.htmlDescription?.trim() && <span className="hint">Make the KDP package in tab 4 first, or type the blurb here.</span>}
+              <TooltipButton className="btn" disabled={book.jobStatus === "running"} tip="Claude writes a hook, a short paragraph and three bullets from your notes, section titles and KDP description. Small cost." onClick={() => void writeBlurb()}>Write the back cover with AI</TooltipButton>
               {!s.backBlurb?.trim() && <span className="text-sm text-red-700">The back cover is empty. Studio does not write this for you automatically.</span>}
             </div>
           </div>
@@ -257,6 +303,26 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
         <div className="flex flex-wrap gap-2">
           <TooltipButton className="btn" onClick={wrapPng}>Download wrap PNG</TooltipButton>
           <TooltipButton className="btn-alt" onClick={wrapPdf}>Download wrap PDF</TooltipButton>
+        </div>
+        <div className="space-y-2 rounded-lg border border-line p-3">
+          <h3 className="text-sm font-bold text-forest">Made your back cover or wrap outside (ChatGPT, Canva)?</h3>
+          <p className="hint">Two ways. A finished <b>back cover</b> is saved with the book and Studio puts it on the back panel of the wrap (its own title and blurb are skipped). A finished <b>full wrap</b> does not need to be stored here: Studio only checks that the size is right for {s.pageCount} pages and shows where the spine and safe zones fall.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="btn-alt cursor-pointer">Upload my back cover<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void uploadBack(e.target.files?.[0]); e.target.value = ""; }} /></label>
+            {s.backCoverId && <TooltipButton className="text-xs underline" onClick={() => { set({ backCoverId: undefined }); setMsg("Back cover removed. Studio draws its own again."); }}>Remove my back cover</TooltipButton>}
+            <label className="btn-alt cursor-pointer">Check my full wrap file<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void checkOutsideWrap(e.target.files?.[0]); e.target.value = ""; }} /></label>
+            <TooltipButton className="btn-alt" onClick={wrapPrompt} tip="Copies an exact-size prompt (inches, pixels, panel widths, barcode box) for ChatGPT or another picture maker.">Copy wrap prompt for ChatGPT</TooltipButton>
+          </div>
+          {wrapCheck && (
+            <div className="space-y-1 text-sm">
+              <p className={wrapCheck.ok ? "text-green" : "text-accent"}>{wrapCheck.ok ? "✓" : "✗"} Your file is {wrapCheck.w} × {wrapCheck.h} px. {wrapCheck.note}</p>
+              <div className="relative max-w-4xl overflow-hidden rounded border border-line">
+                <img src={wrapCheck.url} alt="Your wrap" className="block w-full" />
+                {(() => { const pct = (geo.trimW + 0.125) / geo.totalW * 100, sp = geo.spine / geo.totalW * 100; return <><div className="absolute inset-y-0 border-l-2 border-dashed border-orange-500" style={{ left: `${pct}%` }} /><div className="absolute inset-y-0 border-l-2 border-dashed border-orange-500" style={{ left: `${pct + sp}%` }} /></>; })()}
+              </div>
+              <p className="hint">Orange lines = spine folds. Nothing important should touch them, and the barcode box (2 × 1.2 in) must be blank in the back panel's bottom-right corner.</p>
+            </div>
+          )}
         </div>
       </section>
 

@@ -58,4 +58,5 @@ export const JOB_LABEL: Record<string, string> = {
   shorten_section: "Shortening the section to fit one page (Claude)",
   split_section: "Splitting the section into page-sized sections (Claude)",
   extend_outline: "Adding more pages to the outline (Gemini)",
+  back_blurb: "Writing the back cover text (Claude)",
 };
