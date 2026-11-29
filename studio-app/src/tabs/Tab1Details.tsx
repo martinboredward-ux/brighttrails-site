@@ -3,6 +3,8 @@ import BibleHealth from "../components/BibleHealth";
 import { useState } from "react";
 import type { Book, GuideChar } from "../types";
 import CharacterLibrary from "../components/CharacterLibrary";
+import { BRAND_LINES, lineOf } from "../utils/lines";
+import { meta } from "../utils/studioMeta";
 
 interface Props { book: Book; books: Book[]; update: (p: Partial<Book>) => void; commit: (p: Partial<Book>) => Promise<void>; fail: (e: unknown) => void; locked: boolean }
 
@@ -106,6 +108,23 @@ export default function Tab1Details({ book, books, update, commit, fail, locked 
         <p className="hint">Link earlier books so Outline, Draft, Review and the KDP package keep characters, facts and voice consistent. Their title, style bible, notes and section summaries are sent along as series context.</p>
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-3">
+            <div>
+              <label className="label" htmlFor="brand-line">Collection (Bright Trails line)</label>
+              <select id="brand-line" className="field" value={(book.studio as { line?: string } | undefined)?.line ?? ""} onChange={(e) => {
+                const l = BRAND_LINES.find((x) => x.id === e.target.value);
+                update({ studio: { ...meta(book), line: e.target.value || undefined } as Book["studio"], ...(l ? { nameplateLabel: l.label } : {}) });
+              }}>
+                <option value="">Not set</option>
+                {BRAND_LINES.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+              {(() => { const l = lineOf(book); return l ? (
+                <p className="hint">Ages {l.ages}. Usual trim {l.trim}. Formats: {l.formats}. {l.note} Choosing a collection sets the page label and the cover pill to {l.label || "nothing (stands alone)"}. Use the series name below for the KDP Series field.</p>
+              ) : <p className="hint">Pick the line this book belongs to. It sets the label on the printed pages and the cover pill, and shows next to the book in the list.</p>; })()}
+            </div>
+            <div>
+              <label className="label" htmlFor="series-no">Book number in the series (optional)</label>
+              <input id="series-no" className="field !w-28" value={(book.studio as { seriesNo?: string } | undefined)?.seriesNo ?? ""} onChange={(e) => update({ studio: { ...meta(book), seriesNo: e.target.value } as Book["studio"] })} placeholder="e.g. 1" />
+            </div>
             <div>
               <label className="label" htmlFor="series-name">Series name</label>
               <input id="series-name" className="field" value={book.seriesName ?? ""} onChange={(e) => update({ seriesName: e.target.value })} placeholder="e.g. Lanternside Mysteries, or Steady Under Pressure" />

@@ -3,6 +3,7 @@ import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { Book, KdpPackage } from "../types";
 import { generateKdp, generateRescueAudit } from "../api";
 import { rescuePrompt } from "../rescuePrompt";
+import { lineOf } from "../utils/lines";
 import { checkKeywords } from "../kdpCheck";
 import { TooltipButton } from "../components/TooltipButton";
 
@@ -84,6 +85,7 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
 
   return (
     <div className="space-y-4">
+      <p className="rounded-lg border border-line bg-white p-2 text-sm"><b>KDP series fields:</b> Series title = {book.seriesName?.trim() || "(not set; tab 1)"}{(book.studio as { seriesNo?: string } | undefined)?.seriesNo ? `, book ${(book.studio as { seriesNo?: string }).seriesNo}` : ""}. Collection = {lineOf(book)?.name ?? "(not set; tab 1)"}. The collection is a brand label on the cover and pages; only the series title goes in KDP's Series box.</p>
       <TabSteps title="Tab 4 order: work down this list, then go to tab 5" steps={[
         { label: "Make the KDP package", hint: "The button at the top (reads tabs 1 and 2)", target: "k-titles", done: !!book.kdp },
         { label: "Choose the title and subtitle", hint: "Copy it into tab 1 and tab 3 if you change it", target: "k-titles" },

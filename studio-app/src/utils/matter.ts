@@ -1,5 +1,6 @@
 import type { Book } from "../types";
 import { meta } from "./studioMeta";
+import { lineOf } from "./lines";
 
 export interface Matter { belongs: string; dedication: string; howTo: string; drawIt: string; favorite: string; about: string; alsoBy: string; review: string }
 export const matterOf = (b: Book): Matter => ({ belongs: "", dedication: "", howTo: "", drawIt: "", favorite: "", about: "", alsoBy: "", review: "", ...((meta(b) as { matter?: Partial<Matter> }).matter ?? {}) });
@@ -18,7 +19,7 @@ export function matterPages(b: Book): { front: string[]; back: string[] } {
   if (m.drawIt.trim()) back.push(pg("draw", `<h2>${esc(m.drawIt.trim())}</h2><div class="drawbox"></div>`));
   if (m.favorite.trim()) back.push(pg("fav", `<h2>${esc(m.favorite.trim())}</h2><div class="wlines"></div>`));
   if (m.about.trim()) back.push(pg("about", `<h2>About the author</h2>${paras(m.about)}`));
-  if (m.alsoBy.trim()) back.push(pg("also", `<h2>More books from Bright Trails Publishing</h2>${paras(m.alsoBy)}`));
+  if (m.alsoBy.trim()) back.push(pg("also", `<h2>${lineOf(b) && lineOf(b)!.id !== "alone" ? `More books from the ${esc(lineOf(b)!.name)}` : "More books from Bright Trails Publishing"}</h2>${paras(m.alsoBy)}`));
   if (m.review.trim()) back.push(pg("rev", `<h2>One small favor</h2>${paras(m.review)}`));
   return { front, back };
 }

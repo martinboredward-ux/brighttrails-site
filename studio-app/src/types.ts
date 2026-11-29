@@ -77,6 +77,9 @@ export interface GuideChar { on: boolean; name: string; look: string; voice: str
 export interface BookStudio {
   /** Narrator / guide character that can be switched on or off (adds or removes its lines in the Style Bible and notes). */
   guide?: GuideChar;
+  /** Bright Trails collection id (tiny, happy, rising, quiet, mellow, alone) and the book's number in its series. */
+  line?: string;
+  seriesNo?: string;
   /** Gamebook: draw the progress map at the top of every page (default on; false turns it off). */
   progressMap?: boolean;
   detailsFill?: { at: string; filled: string[]; kept: string[]; ideas: string[] };

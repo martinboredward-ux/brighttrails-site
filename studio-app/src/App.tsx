@@ -14,6 +14,7 @@ import Dashboard from "./components/Dashboard";
 import { ThemeToggle, useTheme } from "./theme";
 import { TooltipButton } from "./components/TooltipButton";
 import StudioSettings from "./components/StudioSettings";
+import { lineOf } from "./utils/lines";
 
 const TABS = ["1 · Research & Style Bible", "2 · Book Builder", "3 · Cover Studio", "4 · KDP Package", "5 · A+ Content", "6 · Studio Tools"] as const;
 
@@ -179,7 +180,7 @@ export default function App() {
               <li key={b.id}>
                 <TooltipButton onClick={() => pick(b.id)} className={`w-full rounded-lg px-3 py-2 text-left text-sm ${book?.id === b.id ? "bg-brand text-onbrand" : "hover:bg-forest/10"}`}>
                   {b.title}
-                  <span className="block text-xs opacity-70">{b.mode} · {stageLabel(b.stage)}</span>
+                  <span className="block text-xs opacity-70">{b.mode} · {lineOf(b) ? `${lineOf(b)!.name.replace(" Collection", "")} · ` : ""}{stageLabel(b.stage)}</span>
                   {b.approvedAt && <span className="mt-1 inline-block rounded bg-green px-1.5 py-0.5 text-[10px] font-extrabold text-white">APPROVED FOR KDP</span>}
                 </TooltipButton>
               </li>
