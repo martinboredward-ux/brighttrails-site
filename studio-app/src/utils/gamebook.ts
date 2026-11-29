@@ -34,6 +34,16 @@ export function pathCheck(book: Book): Finding[] {
   while (rq.length) { const c = rq.shift()!; for (const p of rev.get(c) ?? []) if (!good.has(p)) { good.add(p); rq.push(p); } }
   if (!secs.some(isEnding)) out.push({ where: "Whole book", level: "fix", text: "No ending page found. Name one “Victory” (or put [END] in it)." });
   for (const s of secs) if (seen.has(s.id) && !good.has(s.id) && !isEnding(s) && edges.get(s.id)?.length) add(s, "A reader can enter this page and never reach an ending (a loop with no exit). Add a way back or on.");
+  // A page that asks a question needs two or more choices that go somewhere; the last page should not send a wrong answer back to the start.
+  for (const s of secs) {
+    const n = linksOf(s).length;
+    if (/\bquestion\b/i.test(s.draft) && n === 1 && !isEnding(s)) add(s, "This page asks a question but has only one choice link. Readers need at least two choices (a right and a wrong one), each with its own [GO: …].");
+    if (isEnding(s) && n > 0) {
+      const first = secs[0].id, prev = secs[secs.indexOf(s) - 1]?.id;
+      const bad = linksOf(s).filter((t) => t === first);
+      if (bad.length) add(s, `The ending sends a wrong answer all the way back to the first page. Link it to this page itself (retry) or to the page before it${prev ? ` (${prev})` : ""} instead.`);
+    }
+  }
   // Detours should lead back.
   for (const s of secs) if (s.kind === "detour" && !(edges.get(s.id)?.length)) add(s, "A detour page should link back with [GO: …].", "note");
   return out;
