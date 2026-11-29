@@ -153,7 +153,7 @@ export default function Tab4APlus({ book, update, setBook, fail }: Props) {
 
   return (
     <div className="space-y-4">
-      <TabSteps title="Tab 5 order: work down this list, then go to tab 6" steps={[
+      <TabSteps prefix="5" title="Tab 5 order: work down this list, then go to tab 6" steps={[
         { label: "Make the KDP package first (tab 4)", hint: "It writes the module copy", target: "a-top", done: modules.length > 0 },
         { label: "Edit each module's headline and text", hint: "Watch the banned-words warning", target: "a-top", done: modules.length > 0 && modules.every((m) => m.headline.trim() && m.body.trim()) },
         { label: "Add a picture to every module", hint: "Upload, or send the cover from tab 3", target: "a-top", done: modules.length > 0 && modules.every((m) => !!m.imageId) },

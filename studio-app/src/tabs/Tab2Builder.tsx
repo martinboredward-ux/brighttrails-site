@@ -17,6 +17,7 @@ import ArtChecklist from "../components/ArtChecklist";
 import WidgetLibrary from "../components/WidgetLibrary";
 import BulkUpload from "../components/BulkUpload";
 import TabSteps from "../components/TabSteps";
+import StepBanner from "../components/StepBanner";
 import PolishPanel from "../components/PolishPanel";
 import JobStatus from "../components/JobStatus";
 import ReservedScan from "../components/ReservedScan";
@@ -171,19 +172,20 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
 
   return (
     <div className="space-y-4">
-      <TabSteps title="Tab 2 order: work down this list, then go to tab 3" steps={[
-        { label: "Make the outline", hint: "Outline & draft: Generate outline (needs tab 1 done)", target: "b-outline", done: book.sections.length > 0 },
-        { label: "See what art you need", hint: "Asset detector and Art checklist", target: "b-assets", done: book.images.length > 0 },
-        { label: "Draft the pages", hint: "Draft all, or fill template pages with AI", target: "b-outline", done: book.sections.some((x) => x.draft.trim() || (x.data && Object.keys(x.data).length > 0)) },
-        { label: "Add pictures to each page", hint: "Pictures for each section, or Upload many pictures", target: "b-pictures", done: book.sections.length > 0 && book.sections.every((x) => book.images.some((i) => i.sectionId === x.id)) },
-        { label: "Read the Checks & preview", hint: "Fix the red items (free, no AI)", target: "b-checks" },
-        { label: "Proofread and polish", hint: "Run Review #2, tick fixes, apply", target: "b-polish", done: !!book.review.trim() },
+      <TabSteps prefix="2" title="Tab 2 order: work down this list, then go to tab 3" steps={[
+        { label: "Outline & Style Bible", hint: "Pick the model, then Generate outline (needs tab 1 done)", target: "b-outline", done: book.sections.length > 0 },
+        { label: "Draft the pages", hint: "Draft all sections, or use the book-type page builders", target: "b-draft", done: book.sections.some((x) => x.draft.trim() || (x.data && Object.keys(x.data).length > 0)) },
+        { label: "Art needed & Library check", hint: "Missing asset detector and the Art checklist", target: "b-assets", done: book.images.length > 0 },
+        { label: "Page pictures", hint: "Pictures for each page, or Upload many pictures", target: "b-pictures", done: book.sections.length > 0 && book.sections.every((x) => book.images.some((i) => i.sectionId === x.id)) },
+        { label: "Free checks & preview", hint: "Fix every red item (no AI)", target: "b-checks" },
+        { label: "Proofread & polish", hint: "Run Review #2, tick fixes, apply", target: "b-polish", done: !!book.review.trim() },
         { label: "Export the printable book", hint: "Then print to PDF for KDP", target: "b-export" },
       ]} />
 
-      <section id="b-outline" className="card space-y-3">
+      <StepBanner code="2A" title="Outline &amp; Style Bible" hint="Generate the outline, or copy the prompt for free" id="b-outline" />
+      <section className="card space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-base font-bold text-forest">Outline &amp; draft</h2>
+          <h2 className="text-base font-bold text-forest">Outline &amp; Style Bible</h2>
           <label className="ml-auto flex items-center gap-2 text-sm">
             Claude model
             <select className="field !w-auto" value={model} onChange={(e) => setModel(e.target.value as "haiku" | "sonnet")}>
@@ -195,28 +197,36 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
         <p className="text-xs text-muted">Outline uses Gemini Flash and builds from your reviewed Notes + Style Bible. Section drafts, polish and workbook extraction use the Claude model you pick. These run on Netlify AI Gateway and use Netlify credits. The “copy prompt” buttons cost nothing: paste into your Claude or Gemini web chat.</p>
         <div className="flex flex-wrap gap-2">
           <TooltipButton className="btn" disabled={running} onClick={() => run("generate_outline")}>Generate outline + style bible</TooltipButton>
-          <TooltipButton className="btn" disabled={running || !book.sections.length} onClick={draftAll}>Draft all sections</TooltipButton>
-          {book.mode === "nonfiction" && <TooltipButton className="btn" disabled={running || !book.sections.length} onClick={() => run("extract_workbook")}>Extract companion workbook</TooltipButton>}
           <TooltipButton className="btn-alt" onClick={() => copy("outline", hybridPrompt("outline"))}>{copied === "outline" ? "Copied" : "$0 copy outline prompt"}</TooltipButton>
-          <TooltipButton className="btn-alt" disabled={!book.sections.length} onClick={() => copy("review", hybridPrompt("review"))}>{copied === "review" ? "Copied" : "$0 copy review prompt"}</TooltipButton>
         </div>
-        <JobStatus book={book} only={["generate_outline", "draft_section", "draft_all", "extract_workbook"]} />
+        <JobStatus book={book} only={["generate_outline"]} />
       </section>
 
-      <div id="b-assets"><AssetDetector book={book} commit={commit} fail={fail} pins={pins} onPin={pin} /></div>
 
-      <ArtChecklist book={book} commit={commit} fail={fail} onDone={addImage} />
+      <StepBanner code="2B" title="Draft Pages" hint="Draft all sections, or use your book-type page builders" id="b-draft" />
+      <section className="card space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <TooltipButton className="btn" disabled={running || !book.sections.length} onClick={draftAll}>Draft all sections</TooltipButton>
+          {book.mode === "nonfiction" && <TooltipButton className="btn" disabled={running || !book.sections.length} onClick={() => run("extract_workbook")}>Extract companion workbook</TooltipButton>}
+        </div>
+        <p className="hint">Drafts use the Claude model you picked in 2A. For tracing, planner and gamebook books, add the pages with the page builders below first, then draft them.</p>
+        <JobStatus book={book} only={["draft_section", "draft_all", "extract_workbook"]} />
+      </section>
 
       {newMode && <NewModePanel book={book} update={update} commit={commit} run={(a) => run2(a)} />}
 
       {!newMode && <MatterEditor book={book} update={update} commit={commit} />}
 
+      <StepBanner code="2C" title="Art Needed &amp; Library Check" hint="Missing asset detector and Art checklist" id="b-assets" />
+      <div><AssetDetector book={book} commit={commit} fail={fail} pins={pins} onPin={pin} /></div>
+
+      <ArtChecklist book={book} commit={commit} fail={fail} onDone={addImage} />
+
       <ReservedScan book={book} />
       {book.mode === "activity" && <WidgetLibrary book={book} />}
 
-      <div id="b-pictures"><BulkUpload book={book} onDone={addImage} fail={fail} /></div>
-
-      <div id="b-checks"><BookChecks book={book} /></div>
+      <StepBanner code="2D" title="Page Pictures" hint="Add pictures to each page" id="b-pictures" />
+      <div><BulkUpload book={book} onDone={addImage} fail={fail} /></div>
 
       <section id="b-sections" className="card space-y-3">
         <div className="flex items-center justify-between">
@@ -300,16 +310,24 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
         </ul>
       </section>
 
-      <div id="b-polish"><PolishPanel book={book} update={update} commit={commit} run={(a) => run2(a)} /></div>
-
       <section className="card space-y-3">
         <h2 className="text-base font-bold text-forest">Book images ({book.images.length})</h2>
         <p className="hint">Every picture you generate is kept here, saved separately from the book text. Pick a character reference for Nano Banana, tick pictures for the PDF, or download them.</p>
         <ImageGallery book={book} images={book.images} selected={pdfPick} onToggle={togglePick} onCharacter={toggleLibrary} onRemoved={removeImage} fail={fail} />
       </section>
 
+      <StepBanner code="2E" title="Free Checks &amp; Preview" hint="No AI. Fix every red item" id="b-checks" />
+      <div><BookChecks book={book} /></div>
+
+      <StepBanner code="2F" title="Proofread &amp; Polish" hint="Review #2, tick fixes, apply" id="b-polish" />
+      <div className="flex flex-wrap gap-2">
+        <TooltipButton className="btn-alt" disabled={!book.sections.length} onClick={() => copy("review", hybridPrompt("review"))}>{copied === "review" ? "Copied" : "$0 copy review prompt"}</TooltipButton>
+      </div>
+      <div><PolishPanel book={book} update={update} commit={commit} run={(a) => run2(a)} /></div>
+
+      <StepBanner code="2G" title="Export Printable Book" hint="Export, then scroll every page" id="b-export" />
       {book.mode === "nonfiction" && (
-        <section id="b-export" className="card space-y-3">
+        <section className="card space-y-3">
           <h2 className="text-base font-bold text-forest">Manuscript exports <span className="text-xs font-normal text-green">· runs in your browser, $0</span></h2>
           <p className="hint">Both exports use your chapters and the Companion Workbook, with a title page, copyright page and contents. The print interior uses the trim size from tab 1 ({book.trim.replace("x", " × ")} in).</p>
           <div className="flex flex-wrap gap-2">

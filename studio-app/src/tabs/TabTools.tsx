@@ -233,7 +233,7 @@ export default function TabTools({ book, update, commit, save, setBook, fail, on
   const run = useRunJob({ book, save, setBook, fail, commit });
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <div className="lg:col-span-2"><TabSteps title="Tab 6 is a toolbox. Use it in this order" steps={[
+      <div className="lg:col-span-2"><TabSteps prefix="6" title="Tab 6 is a toolbox. Use it in this order" steps={[
         { label: "Pick a title and search strings", hint: "Topic & title help; do this early", target: "t-titles", done: !!book.studio?.titleIdeas },
         { label: "Run the originality check", hint: "Before you publish", target: "t-orig", done: !!book.studio?.originality },
         { label: "Flag problems for Claude as you find them", hint: "Use Flag for Claude in tab 2", target: "t-flags" },

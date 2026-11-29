@@ -190,7 +190,7 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <div className="lg:col-span-2"><TabSteps title="Tab 3 order: work down this list, then go to tab 4" steps={[
+      <div className="lg:col-span-2"><TabSteps prefix="3" title="Tab 3 order: work down this list, then go to tab 4" steps={[
         { label: "Check the cover details", hint: "Title, subtitle, author, trim", target: "c-details", done: !!(s.title?.trim() && s.subtitle?.trim()) },
         { label: "Get the front art", hint: "Suggest 3 covers, pick one, make the picture, upload it", target: "c-art", done: !!s.frontArtId },
         { label: "Set framing and text contrast", hint: "Fill or Fit, shift, text color", target: "c-frame" },

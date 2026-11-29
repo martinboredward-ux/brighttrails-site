@@ -60,7 +60,7 @@ export default function Tab1Details({ book, books, update, commit, fail, locked 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <section className="card space-y-3">
-        <h2 className="text-base font-bold text-forest">Core inputs (step 4: type these, or use Suggest details above)</h2>
+        <h2 className="text-base font-bold text-forest">Core inputs (type these, or use Suggest details above)</h2>
         <div>
           <label className="label">Title</label>
           <input className="field" value={book.title} onChange={(e) => update({ title: e.target.value })} />

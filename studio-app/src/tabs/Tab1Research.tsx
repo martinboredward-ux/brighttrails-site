@@ -3,7 +3,8 @@ import type { Book } from "../types";
 import { useRunJob } from "../hooks/useRunJob";
 import ResearchPanel from "../components/ResearchPanel";
 import PreReviewPanel from "../components/PreReviewPanel";
-import StepGuide from "../components/StepGuide";
+import StepGuide, { NotesCard, SuggestDetails } from "../components/StepGuide";
+import StepBanner from "../components/StepBanner";
 import Tab1Details from "./Tab1Details";
 
 interface Props {
@@ -22,10 +23,16 @@ export default function Tab1Research({ book, books, update, commit, save, setBoo
   return (
     <div className="space-y-4">
       <StepGuide book={book} update={update} commit={commit} run={(a) => run(a)} locked={locked} />
+      <StepBanner code="1A" title="Notes" hint="your rough idea" />
+      <NotesCard book={book} update={update} locked={locked} />
+      <StepBanner code="1B" title="Market Research & Positioning" hint="Run Market Research, then Update in Notes & KDP" />
       <div id="step-research" className="scroll-mt-4"><ResearchPanel book={book} update={update} commit={commit} run={(a) => run(a)} /></div>
+      <StepBanner code="1C" title="Core Details & Style Bible" hint="Suggest the details, then check the Core inputs below" />
+      <SuggestDetails book={book} run={(a) => run(a)} locked={locked} />
       <Tab1Details book={book} books={books} update={update} commit={commit} fail={fail} locked={locked} />
+      <StepBanner code="1D" title="Idea, Market & Age-Fit Review" hint="Run the review, tick fixes, apply" />
       <div id="step-review" className="scroll-mt-4"><PreReviewPanel book={book} update={update} commit={commit} run={(a) => run(a)} /></div>
-      <p className="rounded-lg bg-forest/10 px-3 py-2 text-sm font-semibold text-forest">Finished steps 1-6? Go to tab 2 · Book Builder.</p>
+      <p className="rounded-lg bg-forest/10 px-3 py-2 text-sm font-semibold text-forest">Finished 1A to 1D? Go to tab 2 · Book Builder.</p>
     </div>
   );
 }
