@@ -1,4 +1,5 @@
 import TabSteps from "../components/TabSteps";
+import StepBanner from "../components/StepBanner";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { Book, CoverSettings, GeneratedImage, PaperType } from "../types";
@@ -191,15 +192,16 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="lg:col-span-2"><TabSteps prefix="3" title="Tab 3 order: work down this list, then go to tab 4" steps={[
-        { label: "Check the cover details", hint: "Title, subtitle, author, trim", target: "c-details", done: !!(s.title?.trim() && s.subtitle?.trim()) },
-        { label: "Get the front art", hint: "Suggest 3 covers, pick one, make the picture, upload it", target: "c-art", done: !!s.frontArtId },
-        { label: "Set framing and text contrast", hint: "Fill or Fit, shift, text color", target: "c-frame" },
-        { label: "Write the back blurb and set the page count", hint: "In Cover details; the page count sets the spine", target: "c-details", done: !!(s.backBlurb?.trim() && s.pageCount) },
-        { label: "Run the cover quality check", target: "c-check" },
-        { label: "Download the front, Kindle cover and paperback wrap", target: "c-export" },
+        { label: "Cover details and trim", hint: "Title, subtitle, author, trim, page count", target: "c-details", done: !!(s.title?.trim() && s.subtitle?.trim() && s.pageCount) },
+        { label: "Get the front cover art", hint: "Suggest 3 covers, pick one, make or upload the picture", target: "c-art", done: !!s.frontArtId },
+        { label: "Framing, text contrast and live preview", hint: "Fill or Fit, shift, text color", target: "c-frame" },
+        { label: "Back cover blurb and wrap", hint: "Write the blurb, check the wrap preview", target: "c-back", done: !!s.backBlurb?.trim() },
+        { label: "Run the cover quality check and approve", hint: "Lights the Cover Checked & Approved pill", target: "c-check", done: !!approved },
+        { label: "Download the final cover files", target: "c-export" },
       ]} /></div>
-      <section id="c-details" className="card space-y-3">
-        <h2 className="text-base font-bold text-forest">Cover details</h2>
+      <div className="lg:col-span-2"><StepBanner id="c-details" code="3A" title="Cover Details &amp; Trim" hint="Title, author, trim, paper, page count" /></div>
+      <section className="card space-y-3 lg:col-span-2">
+        <h2 className="text-base font-bold text-forest">Cover details &amp; trim</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2"><label className="label">Title</label><input className="field" value={s.title} onChange={(e) => set({ title: e.target.value })} /></div>
           <div className="sm:col-span-2"><label className="label">Subtitle</label><input className="field" value={s.subtitle} onChange={(e) => set({ subtitle: e.target.value })} /></div>
@@ -213,30 +215,6 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
               {(["standardColor", "premiumColor", "white", "cream"] as PaperType[]).map((p) => <option key={p} value={p}>{PAPER_LABEL[p]}</option>)}
             </select></div>
           <div className="flex items-end"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.barcodeCorner !== false} onChange={(e) => set({ barcodeCorner: e.target.checked })} /> Keep the barcode corner open</label></div>
-          <div className="sm:col-span-2 space-y-1">
-            <label className="label">Back cover picture (optional, faint behind the blurb)</label>
-            <div className="flex flex-wrap items-center gap-2">
-              <select className="field !w-auto" value={s.backArtId ?? ""} onChange={(e) => set({ backArtId: e.target.value || undefined })}>
-                <option value="">None (plain cream)</option>
-                {pictures.map((i, n) => <option key={i.id} value={i.id}>Picture {n + 1}{i.id === s.frontArtId ? " (front cover)" : ""}</option>)}
-              </select>
-              {s.backArtId && <label className="flex items-center gap-2 text-sm">Strength {s.backArtStrength ?? 12}%<input type="range" min={3} max={20} value={s.backArtStrength ?? 12} onChange={(e) => set({ backArtStrength: Number(e.target.value) })} /></label>}
-            </div>
-            <p className="hint">Keep it faint (3-20%) so the blurb stays readable. The barcode box stays solid white.</p>
-          </div>
-          <div className="sm:col-span-2">
-            <label className="label">Back cover blurb</label>
-            <textarea className="field min-h-24" value={s.backBlurb} onChange={(e) => set({ backBlurb: e.target.value })} placeholder="Type or paste your back-cover text in plain text." />
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <button type="button" className="btn-alt" disabled={!book.kdp?.htmlDescription?.trim()} onClick={() => {
-                if (s.backBlurb?.trim() && !confirm("Replace the current blurb with your KDP description?")) return;
-                set({ backBlurb: htmlToPlain(book.kdp?.htmlDescription ?? "") });
-              }}>Fill from my KDP description (tab 4)</button>
-              {!book.kdp?.htmlDescription?.trim() && <span className="hint">Make the KDP package in tab 4 first, or type the blurb here.</span>}
-              <TooltipButton className="btn" disabled={book.jobStatus === "running"} tip="Claude writes a hook, a short paragraph and three bullets from your notes, section titles and KDP description. Small cost." onClick={() => void writeBlurb()}>Write the back cover with AI</TooltipButton>
-              {!s.backBlurb?.trim() && <span className="text-sm text-red-700">The back cover is empty. Studio does not write this for you automatically.</span>}
-            </div>
-          </div>
         </div>
         <div className="rounded-lg bg-sun/20 px-3 py-2 text-sm">
           Spine width: <b>{spineWidth(s.pageCount ?? 0, s.paper).toFixed(3)} in</b> · Print front: <b>{Math.round(dims.w * 300)} × {Math.round(dims.h * 300)} px</b> · Full wrap: <b>{geo.totalW.toFixed(3)} × {geo.totalH.toFixed(3)} in</b> (0.125 in bleed).
@@ -244,22 +222,8 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
         </div>
       </section>
 
-      <section id="c-frame" className="card space-y-3">
-        <h2 className="text-base font-bold text-forest">Framing &amp; contrast</h2>
-        <Seg label="Picture" value={s.fit ?? "fill"} onPick={(v) => set({ fit: v })} opts={[["fill", "Fill (crop)"], ["fit", "Fit (with color pad)"]]} />
-        {s.fit === "fit" && <div><label className="label">Pad color (sky)</label><input type="color" className="h-9 w-16 rounded border border-line" value={s.padColor} onChange={(e) => set({ padColor: e.target.value })} /></div>}
-        <Seg label="Vertical image shift" value={s.shift ?? "center"} onPick={(v) => set({ shift: v })} opts={[["top", "Top"], ["center", "Center"], ["bottom", "Bottom"]]} />
-        <Seg label="Title placement" value={s.titlePlacement ?? "top"} onPick={(v) => set({ titlePlacement: v })} opts={[["top", "Top"], ["bottom", "Bottom"], ["split", "Split"]]} />
-        {(s.titlePlacement ?? "top") !== "bottom" && <Seg label="Extra Top Sky Space (Shift Art Down)" value={s.topSky ?? "off"} onPick={(v) => set({ topSky: v })} opts={[["off", "Off"], ["20", "20%"], ["30", "30%"]]} />}
-        <Seg label="Scrim behind text (never over the middle)" value={s.scrim ?? "softLight"} onPick={(v) => set({ scrim: v })} opts={[["none", "None"], ["softDark", "Soft Dark"], ["softLight", "Soft Light"], ["pill", "Banner Pill"]]} />
-        <div className="flex flex-wrap items-end gap-4">
-          <div><label className="label">Text color</label><input type="color" className="h-9 w-16 rounded border border-line" value={s.textColor} onChange={(e) => set({ textColor: e.target.value })} /></div>
-          <Seg label="Text effect" value={s.textEffect ?? "none"} onPick={(v) => set({ textEffect: v })} opts={[["none", "None"], ["shadow", "Shadow"], ["outline", "Outline"]]} />
-        </div>
-        <p className="hint">Wide art is cropped to the cover shape. If the sides of your picture are cut off, choose Fit with a sky color, or move the picture up or down with the shift buttons. The author name always sits at the bottom.</p>
-      </section>
-
-      <section id="c-art" className="card space-y-3 lg:col-span-2">
+      <div className="lg:col-span-2"><StepBanner id="c-art" code="3B" title="Get the Front Cover Art" hint="Ideas, upload, or pick a book picture" /></div>
+      <section className="card space-y-3 lg:col-span-2">
         <h2 className="text-base font-bold text-forest">Front cover art</h2>
         <p className="hint">Pick a picture from this book, upload your own, or make cover-safe art below. It leaves the top 30% as open sky for the title and keeps faces in the middle.</p>
         <CoverIdeas book={book} s={s} aspect={trimAspect(s.trim ?? book.trim)} set={set} commit={commit} fail={fail} />
@@ -278,21 +242,62 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
         {msg && <p className="text-sm font-semibold text-forest">{msg}</p>}
       </section>
 
-      <section id="c-export" className="card space-y-3">
+      <div className="lg:col-span-2"><StepBanner id="c-frame" code="3C" title="Framing, Text Contrast &amp; Live Front Preview" hint="Change a setting and watch the previews" /></div>
+      <section className="card space-y-3 lg:col-span-2">
+        <h2 className="text-base font-bold text-forest">Framing &amp; contrast</h2>
+        <Seg label="Picture" value={s.fit ?? "fill"} onPick={(v) => set({ fit: v })} opts={[["fill", "Fill (crop)"], ["fit", "Fit (with color pad)"]]} />
+        {s.fit === "fit" && <div><label className="label">Pad color (sky)</label><input type="color" className="h-9 w-16 rounded border border-line" value={s.padColor} onChange={(e) => set({ padColor: e.target.value })} /></div>}
+        <Seg label="Vertical image shift" value={s.shift ?? "center"} onPick={(v) => set({ shift: v })} opts={[["top", "Top"], ["center", "Center"], ["bottom", "Bottom"]]} />
+        <Seg label="Title placement" value={s.titlePlacement ?? "top"} onPick={(v) => set({ titlePlacement: v })} opts={[["top", "Top"], ["bottom", "Bottom"], ["split", "Split"]]} />
+        {(s.titlePlacement ?? "top") !== "bottom" && <Seg label="Extra Top Sky Space (Shift Art Down)" value={s.topSky ?? "off"} onPick={(v) => set({ topSky: v })} opts={[["off", "Off"], ["20", "20%"], ["30", "30%"]]} />}
+        <Seg label="Scrim behind text (never over the middle)" value={s.scrim ?? "softLight"} onPick={(v) => set({ scrim: v })} opts={[["none", "None"], ["softDark", "Soft Dark"], ["softLight", "Soft Light"], ["pill", "Banner Pill"]]} />
+        <div className="flex flex-wrap items-end gap-4">
+          <div><label className="label">Text color</label><input type="color" className="h-9 w-16 rounded border border-line" value={s.textColor} onChange={(e) => set({ textColor: e.target.value })} /></div>
+          <Seg label="Text effect" value={s.textEffect ?? "none"} onPick={(v) => set({ textEffect: v })} opts={[["none", "None"], ["shadow", "Shadow"], ["outline", "Outline"]]} />
+        </div>
+        <p className="hint">Wide art is cropped to the cover shape. If the sides of your picture are cut off, choose Fit with a sky color, or move the picture up or down with the shift buttons. The author name always sits at the bottom.</p>
+      </section>
+
+      <section className="card space-y-3">
         <h2 className="text-base font-bold text-forest">Print front cover</h2>
         <canvas ref={printRef} className="max-h-[30rem] w-auto rounded-lg border border-line" aria-label="Print front cover preview" />
-        <TooltipButton className="btn" onClick={printPng}>Download print front PNG ({Math.round(dims.w * 300)}×{Math.round(dims.h * 300)})</TooltipButton>
       </section>
 
       <section className="card space-y-3">
         <h2 className="text-base font-bold text-forest">Kindle eBook cover (1600 × 2560)</h2>
         <canvas ref={ebookRef} className="max-h-[30rem] w-auto rounded-lg border border-line" aria-label="eBook cover preview" />
-        <div className="flex flex-wrap gap-2">
-          <TooltipButton className="btn" onClick={ebookPng}>Download eBook cover PNG</TooltipButton>
-          <TooltipButton className="btn-alt" onClick={sendToAplus}>Send Cover to A+ Module 1</TooltipButton>
-        </div>
       </section>
 
+      <div className="lg:col-span-2"><StepBanner id="c-back" code="3D" title="Back Cover Blurb &amp; Wrap" hint="Blurb, wrap preview, outside wrap checks" /></div>
+      <section className="card space-y-3 lg:col-span-2">
+        <h2 className="text-base font-bold text-forest">Back cover &amp; paperback wrap</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2 space-y-1">
+            <label className="label">Back cover picture (optional, faint behind the blurb)</label>
+            <div className="flex flex-wrap items-center gap-2">
+              <select className="field !w-auto" value={s.backArtId ?? ""} onChange={(e) => set({ backArtId: e.target.value || undefined })}>
+                <option value="">None (plain cream)</option>
+                {pictures.map((i, n) => <option key={i.id} value={i.id}>Picture {n + 1}{i.id === s.frontArtId ? " (front cover)" : ""}</option>)}
+              </select>
+              {s.backArtId && <label className="flex items-center gap-2 text-sm">Strength {s.backArtStrength ?? 12}%<input type="range" min={3} max={20} value={s.backArtStrength ?? 12} onChange={(e) => set({ backArtStrength: Number(e.target.value) })} /></label>}
+            </div>
+            <p className="hint">Keep it faint (3-20%) so the blurb stays readable. The barcode box stays solid white.</p>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="label">Back cover blurb</label>
+            <textarea className="field min-h-24" value={s.backBlurb} onChange={(e) => set({ backBlurb: e.target.value })} placeholder="Type or paste your back-cover text in plain text." />
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <TooltipButton className="btn" disabled={book.jobStatus === "running"} tip="Claude writes a hook, a short paragraph and three bullets from your notes, section titles and KDP description. Small cost." onClick={() => void writeBlurb()}>Write the back cover with AI</TooltipButton>
+              <button type="button" className="btn-alt" disabled={!book.kdp?.htmlDescription?.trim()} onClick={() => {
+                if (s.backBlurb?.trim() && !confirm("Replace the current blurb with your KDP description?")) return;
+                set({ backBlurb: htmlToPlain(book.kdp?.htmlDescription ?? "") });
+              }}>Fill from my KDP description (tab 4)</button>
+              {!book.kdp?.htmlDescription?.trim() && <span className="hint">Make the KDP package in tab 4 first, or type the blurb here.</span>}
+              {!s.backBlurb?.trim() && <span className="text-sm text-red-700">The back cover is empty. Studio does not write this for you automatically.</span>}
+            </div>
+          </div>
+        </div>
+      </section>
       <section className="card space-y-3 lg:col-span-2">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-base font-bold text-forest">Paperback full wrap (back + spine + front)</h2>
@@ -300,10 +305,6 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
         </div>
         <canvas ref={wrapRef} className="w-full max-w-4xl rounded-lg border border-line" aria-label="Paperback wrap preview" />
         <p className="hint">Red = trim edge, blue = safe zone, orange = spine folds. The guides are not in the downloaded files. Check the file in KDP&rsquo;s cover previewer before you order a proof.</p>
-        <div className="flex flex-wrap gap-2">
-          <TooltipButton className="btn" onClick={wrapPng}>Download wrap PNG</TooltipButton>
-          <TooltipButton className="btn-alt" onClick={wrapPdf}>Download wrap PDF</TooltipButton>
-        </div>
         <div className="space-y-2 rounded-lg border border-line p-3">
           <h3 className="text-sm font-bold text-forest">Made your back cover or wrap outside (ChatGPT, Canva)?</h3>
           <p className="hint">Two ways. A finished <b>back cover</b> is saved with the book and Studio puts it on the back panel of the wrap (its own title and blurb are skipped). A finished <b>full wrap</b> does not need to be stored here: Studio only checks that the size is right for {s.pageCount} pages and shows where the spine and safe zones fall.</p>
@@ -326,7 +327,8 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
         </div>
       </section>
 
-      <section id="c-check" className="card space-y-3 lg:col-span-2">
+      <div className="lg:col-span-2"><StepBanner id="c-check" code="3E" title="Run Cover Quality Check &amp; Approve" hint="Approve before you download" /></div>
+      <section className="card space-y-3 lg:col-span-2">
         <h2 className="text-base font-bold text-forest">Cover quality check</h2>
         <p className="hint">Gemini looks at the rendered front cover and checks title and author spelling, text readability, whether text covers a face, and KDP trim and AI-disclosure basics. Costs a small Gemini call. Mark the cover approved when you are happy.</p>
         <div className="flex flex-wrap items-center gap-2">
@@ -343,6 +345,17 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
           </div>
         )}
         {!result && s.checkNotes && <p className="text-xs text-muted">Last check ({s.checkedAt ? new Date(s.checkedAt).toLocaleString() : ""}): {s.checkNotes}</p>}
+      </section>
+      <div className="lg:col-span-2"><StepBanner id="c-export" code="3F" title="Download Final Cover Files" hint="Front, eBook, wrap" /></div>
+      <section className="card space-y-3 lg:col-span-2">
+        <p className="text-sm text-muted">Do this after the cover is approved in 3E.</p>
+        <div className="flex flex-wrap gap-2">
+          <TooltipButton className="btn" onClick={printPng}>Download print front PNG ({Math.round(dims.w * 300)}×{Math.round(dims.h * 300)})</TooltipButton>
+          <TooltipButton className="btn" onClick={ebookPng}>Download eBook cover PNG</TooltipButton>
+          <TooltipButton className="btn-alt" onClick={sendToAplus}>Send Cover to A+ Module 1</TooltipButton>
+          <TooltipButton className="btn" onClick={wrapPng}>Download wrap PNG</TooltipButton>
+          <TooltipButton className="btn-alt" onClick={wrapPdf}>Download wrap PDF</TooltipButton>
+        </div>
       </section>
     </div>
   );

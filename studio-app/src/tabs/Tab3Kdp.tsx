@@ -1,4 +1,5 @@
 import TabSteps from "../components/TabSteps";
+import StepBanner from "../components/StepBanner";
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { Book, KdpPackage } from "../types";
 import { generateKdp, generateRescueAudit } from "../api";
@@ -87,30 +88,14 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
     <div className="space-y-4">
       <p className="rounded-lg border border-line bg-white p-2 text-sm"><b>KDP series fields:</b> Series title = {book.seriesName?.trim() || "(not set; tab 1)"}{(book.studio as { seriesNo?: string } | undefined)?.seriesNo ? `, book ${(book.studio as { seriesNo?: string }).seriesNo}` : ""}. Collection = {lineOf(book)?.name ?? "(not set; tab 1)"}. The collection is a brand label on the cover and pages; only the series title goes in KDP's Series box.</p>
       <TabSteps prefix="4" title="Tab 4 order: work down this list, then go to tab 5" steps={[
-        { label: "Make the KDP package", hint: "The button at the top (reads tabs 1 and 2)", target: "k-titles", done: !!book.kdp },
+        { label: "Generate the KDP package", hint: "The button below (reads tabs 1 and 2)", target: "k-generate", done: !!book.kdp },
         { label: "Choose the title and subtitle", hint: "Copy it into tab 1 and tab 3 if you change it", target: "k-titles" },
         { label: "Fill the seven keyword boxes", target: "k-keywords", done: (kdp.keywords?.filter((x) => x.trim()).length ?? 0) >= 7 },
         { label: "Check the description", hint: "Allowed HTML only; copy it into KDP", target: "k-desc", done: !!kdp.htmlDescription.trim() },
-        { label: "Pick the categories", target: "k-cats", done: (kdp.categories?.length ?? 0) > 0 },
+        { label: "Pick the categories", target: "k-cats", done: (kdp.categories ?? []).some((c) => c.trim()) },
       ]} />
 
-      <details className="card" open={!!book.rescueAudit.trim()}>
-        <summary className="cursor-pointer text-base font-bold text-forest">Book Rescue Audit (listing makeovers and client proposals)</summary>
-        <div className="mt-3 space-y-3">
-          <p className="hint">Paste the struggling book&apos;s current Amazon blurb, price, page count and BSR into Notes on tab 1, set the title, subtitle and audience, then generate a one-page proposal.</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <TooltipButton className="btn" onClick={rescue} disabled={rescueBusy}>{rescueBusy ? "Writing proposal…" : "Generate Book Rescue Audit (Gemini)"}</TooltipButton>
-            <TooltipButton className="btn-alt" onClick={() => copyText(rescuePrompt(book), "Rescue prompt copied. Paste it into a web chat.")}>$0 Copy Rescue Prompt</TooltipButton>
-            {book.rescueAudit.trim() && <TooltipButton className="btn-alt" onClick={() => copyText(book.rescueAudit, "Proposal copied.")}>Copy Proposal</TooltipButton>}
-          </div>
-          {rescueMsg && <p className="text-xs font-semibold text-forest">{rescueMsg}</p>}
-          {book.rescueAudit.trim() || rescueBusy ? (
-            <textarea className="field min-h-[24rem] font-mono" value={book.rescueAudit} onChange={(e) => update({ rescueAudit: e.target.value })} aria-label="Book Rescue Proposal (Markdown)" />
-          ) : null}
-          {book.rescueAudit.trim() && <p className="hint">Edit freely, then press Save. It is included in the ZIP bundle as 02_KDP_Package/book-rescue-audit.md.</p>}
-        </div>
-      </details>
-
+      <StepBanner code="4A" title="Generate KDP Package" hint="Reads tabs 1 and 2" id="k-generate" />
       <section className="card flex flex-wrap items-center gap-2">
         <TooltipButton className="btn" onClick={generate} disabled={busy}>{busy ? "Generating…" : "Generate KDP package (Gemini Flash)"}</TooltipButton>
         <TooltipButton className="btn-alt" onClick={copyPrompt}>$0 copy prompt for web chat</TooltipButton>
@@ -121,7 +106,8 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
         <section className="card border-accent/40 text-sm text-accent">{kdp.warnings.map((w) => <p key={w}>{w}</p>)}</section>
       ) : null}
 
-      <section id="k-titles" className="card space-y-2">
+      <StepBanner code="4B" title="Choose Title &amp; Subtitle" hint="If you change the title, copy it into tab 1 and tab 3" id="k-titles" />
+      <section className="card space-y-2">
         <h2 className="text-base font-bold text-forest">Title ideas</h2>
         {kdp.titleIdeas.length === 0 && <p className="text-sm text-muted">None yet.</p>}
         <ul className="space-y-1 text-sm">
@@ -134,7 +120,8 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
         </ul>
       </section>
 
-      <section id="k-keywords" className="card space-y-3">
+      <StepBanner code="4C" title="Seven Keyword Boxes" hint="7 boxes, 50 characters each" id="k-keywords" />
+      <section className="card space-y-3">
         <h2 className="text-base font-bold text-forest">Seven keyword boxes</h2>
         {kdp.keywords.map((k, i) => {
           const is = issues[i];
@@ -157,15 +144,17 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
         <p className="text-xs text-muted">KDP allows 50 characters per box. Words already in your title or subtitle, or repeated across boxes, add nothing.</p>
       </section>
 
-      <section id="k-desc" className="card space-y-2">
+      <StepBanner code="4D" title="Check Description (HTML)" hint="Allowed HTML only" id="k-desc" />
+      <section className="card space-y-2">
         <h2 className="text-base font-bold text-forest">Description (HTML)</h2>
         <textarea className="field min-h-48 font-mono" value={kdp.htmlDescription} onChange={(e) => set({ htmlDescription: e.target.value })} />
         {badTags.length > 0 && <p className="text-xs text-accent">KDP-unsafe tags found: {badTags.map((t) => `<${t}>`).join(", ")}. Allowed: b, i, br, p, ul, li, h4.</p>}
         <details className="text-sm"><summary className="cursor-pointer text-muted">Preview</summary><div className="prose mt-2 rounded-lg bg-surface border border-line p-3 [&_h4]:font-bold [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: previewHtml(kdp.htmlDescription) }} /></details>
       </section>
 
-      <section id="k-cats" className="card space-y-2">
-        <h2 className="text-base font-bold text-forest">Categories</h2>
+      <StepBanner code="4E" title="Pick Categories, Low-Content &amp; AI Disclosure" hint="Category 1 to 3, low-content reminder" id="k-cats" />
+      <section className="card space-y-2">
+        <h2 className="text-base font-bold text-forest">Categories, low-content &amp; AI disclosure</h2>
         {kdp.categories.map((c, i) => (
           <input key={i} className="field" value={c} placeholder={`Category ${i + 1}`} onChange={(e) => set({ categories: kdp.categories.map((x, j) => (j === i ? e.target.value : x)) })} />
         ))}
@@ -178,6 +167,24 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
         </p>
         <p className="text-xs text-muted">KDP AI disclosure for this book: <b>{book.aiDisclosure}</b> (change it on tab 1).</p>
       </section>
+
+      <details className="card" open={!!book.rescueAudit.trim()}>
+        <summary className="cursor-pointer text-base font-bold text-forest">Optional / Client Audit: Book Rescue Audit (listing makeovers and client proposals)</summary>
+        <div className="mt-3 space-y-3">
+          <p className="hint">Paste the struggling book&apos;s current Amazon blurb, price, page count and BSR into Notes on tab 1, set the title, subtitle and audience, then generate a one-page proposal.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <TooltipButton className="btn" onClick={rescue} disabled={rescueBusy}>{rescueBusy ? "Writing proposal…" : "Generate Book Rescue Audit (Gemini)"}</TooltipButton>
+            <TooltipButton className="btn-alt" onClick={() => copyText(rescuePrompt(book), "Rescue prompt copied. Paste it into a web chat.")}>$0 Copy Rescue Prompt</TooltipButton>
+            {book.rescueAudit.trim() && <TooltipButton className="btn-alt" onClick={() => copyText(book.rescueAudit, "Proposal copied.")}>Copy Proposal</TooltipButton>}
+          </div>
+          {rescueMsg && <p className="text-xs font-semibold text-forest">{rescueMsg}</p>}
+          {book.rescueAudit.trim() || rescueBusy ? (
+            <textarea className="field min-h-[24rem] font-mono" value={book.rescueAudit} onChange={(e) => update({ rescueAudit: e.target.value })} aria-label="Book Rescue Proposal (Markdown)" />
+          ) : null}
+          {book.rescueAudit.trim() && <p className="hint">Edit freely, then press Save. It is included in the ZIP bundle as 02_KDP_Package/book-rescue-audit.md.</p>}
+        </div>
+      </details>
+
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import TabSteps from "../components/TabSteps";
+import StepBanner from "../components/StepBanner";
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { Book } from "../types";
 import { createBook } from "../api";
@@ -156,7 +157,7 @@ function Originality({ book, run }: { book: Book; run: ReturnType<typeof useRunJ
   const running = book.jobStatus === "running";
   return (
     <section className="card space-y-2">
-      <h2 className="text-base font-bold text-forest">Quality &amp; originality check</h2>
+      <h2 className="text-base font-bold text-forest">6A-1 · Quality &amp; originality check</h2>
       <p className="hint">No tool can prove a book is plagiarism-free. These checks flag risk: free code checks first, then an AI review that points at passages worth searching.</p>
       <ul className="space-y-1 text-sm">{code.length ? code.map((c) => <li key={c} className="text-accent">✗ {c}</li>) : <li className="text-green">✓ No repeated sentences, risky words or brand names found.</li>}</ul>
       <TooltipButton className="btn-alt" disabled={running} onClick={() => void run("originality_review")}>AI originality-risk review (uses a little credit)</TooltipButton>
@@ -184,12 +185,28 @@ function Launch({ book, commit, onNewBook, fail }: Pick<Props, "book" | "commit"
   };
   return (
     <section className="card space-y-3">
-      <h2 className="text-base font-bold text-forest">Launch checklist ({prog.done} of {prog.total})</h2>
+      <h3 className="text-sm font-bold text-forest">6A-2 · Print cost &amp; royalty calculator</h3>
+      <div className="flex flex-wrap items-end gap-3 text-sm">
+        <label>Interior<select className="field" value={type} onChange={(e) => setType(e.target.value as InteriorType)}>{(Object.keys(INTERIOR_LABEL) as InteriorType[]).map((k) => <option key={k} value={k}>{INTERIOR_LABEL[k]}</option>)}</select></label>
+        <label>Pages<input className="field !w-24" type="number" min={24} value={pages} onChange={(e) => setPages(Number(e.target.value))} /></label>
+        <label>List price $<input className="field !w-24" type="number" step="0.01" value={list} onChange={(e) => { setList(Number(e.target.value)); }} onBlur={() => void commit({ studio: { ...m, listPrice: list } })} /></label>
+      </div>
+      {cost === null ? <p className="text-accent text-sm">KDP does not offer this interior at {pages} pages (standard color needs 72-600, premium color 24-40 or 42-828, black and white 24-828).</p> : (
+        <div className="text-sm">
+          <p>Trim {book.trim} counts as a <b>{large ? "large" : "regular"}</b> trim. Printing cost: <b>${cost.toFixed(2)}</b>. Royalty at ${list.toFixed(2)}: <b className={royalty(list, cost) < 1 ? "text-accent" : "text-green"}>${royalty(list, cost).toFixed(2)}</b> per sale (60% minus print cost).</p>
+          <p>Lowest price KDP allows: ${(cost / 0.6).toFixed(2)}. Price for a $2.00 royalty: <b>${minPrice(cost, 2).toFixed(2)}</b>. For $3.00: ${minPrice(cost, 3).toFixed(2)}.</p>
+          <table className="mt-1 text-xs"><tbody>{(Object.keys(INTERIOR_LABEL) as InteriorType[]).map((k) => { const c = printCost(k, pages, large); return <tr key={k}><td className="pr-3">{INTERIOR_LABEL[k]}</td><td>{c === null ? "not offered at this page count" : `$${c.toFixed(2)} print cost → $${minPrice(c, 2).toFixed(2)} for a $2 royalty`}</td></tr>; })}</tbody></table>
+        </div>
+      )}
+      <p className="hint">{KDP_COST_NOTE} Check the official KDP calculator before you set the price.</p>
+
+
+      <h2 className="text-base font-bold text-forest">6A-3 · Launch checklist ({prog.done} of {prog.total})</h2>
       <ul className="grid gap-1 sm:grid-cols-2 text-sm">
         {LAUNCH_STEPS.map((s) => <li key={s.key}><label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={!!m.launch?.[s.key]} onChange={(e) => void commit({ studio: { ...m, launch: { ...(m.launch ?? {}), [s.key]: e.target.checked } } })} /> {s.label}</label></li>)}
       </ul>
 
-      <h3 className="text-sm font-bold text-forest">Season countdown</h3>
+      <h3 className="text-sm font-bold text-forest">Season countdown (part of 6A-3)</h3>
       <div className="flex flex-wrap items-center gap-2 text-sm"><label>Must be live by <input type="date" className="field !w-auto" value={m.targetDate ?? ""} onChange={(e) => void commit({ studio: { ...m, targetDate: e.target.value } })} /></label>
         <span className="hint">e.g. Valentine's 2027-02-14 or planner season 2026-12-20</span></div>
       {plan && (
@@ -206,22 +223,8 @@ function Launch({ book, commit, onNewBook, fail }: Pick<Props, "book" | "commit"
         </div>
       )}
 
-      <h3 className="text-sm font-bold text-forest">Print cost &amp; royalty calculator</h3>
-      <div className="flex flex-wrap items-end gap-3 text-sm">
-        <label>Interior<select className="field" value={type} onChange={(e) => setType(e.target.value as InteriorType)}>{(Object.keys(INTERIOR_LABEL) as InteriorType[]).map((k) => <option key={k} value={k}>{INTERIOR_LABEL[k]}</option>)}</select></label>
-        <label>Pages<input className="field !w-24" type="number" min={24} value={pages} onChange={(e) => setPages(Number(e.target.value))} /></label>
-        <label>List price $<input className="field !w-24" type="number" step="0.01" value={list} onChange={(e) => { setList(Number(e.target.value)); }} onBlur={() => void commit({ studio: { ...m, listPrice: list } })} /></label>
-      </div>
-      {cost === null ? <p className="text-accent text-sm">KDP does not offer this interior at {pages} pages (standard color needs 72-600, premium color 24-40 or 42-828, black and white 24-828).</p> : (
-        <div className="text-sm">
-          <p>Trim {book.trim} counts as a <b>{large ? "large" : "regular"}</b> trim. Printing cost: <b>${cost.toFixed(2)}</b>. Royalty at ${list.toFixed(2)}: <b className={royalty(list, cost) < 1 ? "text-accent" : "text-green"}>${royalty(list, cost).toFixed(2)}</b> per sale (60% minus print cost).</p>
-          <p>Lowest price KDP allows: ${(cost / 0.6).toFixed(2)}. Price for a $2.00 royalty: <b>${minPrice(cost, 2).toFixed(2)}</b>. For $3.00: ${minPrice(cost, 3).toFixed(2)}.</p>
-          <table className="mt-1 text-xs"><tbody>{(Object.keys(INTERIOR_LABEL) as InteriorType[]).map((k) => { const c = printCost(k, pages, large); return <tr key={k}><td className="pr-3">{INTERIOR_LABEL[k]}</td><td>{c === null ? "not offered at this page count" : `$${c.toFixed(2)} print cost → $${minPrice(c, 2).toFixed(2)} for a $2 royalty`}</td></tr>; })}</tbody></table>
-        </div>
-      )}
-      <p className="hint">{KDP_COST_NOTE} Check the official KDP calculator before you set the price.</p>
 
-      <h3 className="text-sm font-bold text-forest">Series kit</h3>
+      <h3 className="text-sm font-bold text-forest">6A-4 · Series kit</h3>
       <p className="hint">Start the next book with this book's style bible, trim, series name, audience and link, so book 2 begins at 80%. (Library pictures stay in this book; the new book reads this one as series memory.)</p>
       <TooltipButton className="btn-alt" onClick={nextBook}>Start the next book in this series</TooltipButton>
       <ul className="list-disc pl-5 text-xs text-muted">{KDP_REMINDERS.map((r) => <li key={r}>{r}</li>)}</ul>
@@ -233,22 +236,22 @@ export default function TabTools({ book, update, commit, save, setBook, fail, on
   const run = useRunJob({ book, save, setBook, fail, commit });
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <div className="lg:col-span-2"><TabSteps prefix="6" title="Tab 6 is a toolbox. Use it in this order" steps={[
-        { label: "Pick a title and search strings", hint: "Topic & title help; do this early", target: "t-titles", done: !!book.studio?.titleIdeas },
-        { label: "Run the originality check", hint: "Before you publish", target: "t-orig", done: !!book.studio?.originality },
-        { label: "Flag problems for Claude as you find them", hint: "Use Flag for Claude in tab 2", target: "t-flags" },
-        { label: "Restore points if an AI change goes wrong", target: "t-snaps" },
-        { label: "Paste an outside review", hint: "From ChatGPT or a friend; it becomes fixes", target: "t-outside" },
-        { label: "Art pack for pictures made outside Studio", target: "t-art" },
-        { label: "Launch checklist, countdown and calculator", hint: "Last, when the book is ready to publish", target: "t-launch" },
+      <div className="lg:col-span-2"><TabSteps title="Tab 6: do 6A before you upload to KDP. Use 6B any time" steps={[
+        { code: "6A-1", label: "Quality and originality check", hint: "Before you publish", target: "t-orig", done: !!book.studio?.originality },
+        { code: "6A-2", label: "Print cost and royalty", hint: "Set the list price", target: "t-launch" },
+        { code: "6A-3", label: "Season countdown and launch checklist", hint: "Proof copy, US inspection, KDP upload", target: "t-launch" },
+        { code: "6A-4", label: "Series kit", hint: "Start the next book when this one is done", target: "t-launch" },
+        { code: "6B", label: "Anytime toolbox", hint: "Titles, art pack, outside review, flags, restore points", target: "t-titles", done: !!book.studio?.titleIdeas },
       ]} /></div>
+      <div className="lg:col-span-2"><StepBanner id="t-pre" code="6A" title="Pre-Launch &amp; Pricing" hint="Do these in order before you upload to KDP" /></div>
+      <div id="t-orig" className="lg:col-span-2"><Originality book={book} run={run} /></div>
+      <div id="t-launch" className="lg:col-span-2"><Launch book={book} commit={commit} onNewBook={onNewBook} fail={fail} /></div>
+      <div className="lg:col-span-2"><StepBanner id="t-any" code="6B" title="Anytime Toolbox" hint="Use these whenever you need them during tabs 1 to 5" /></div>
+      <div id="t-titles"><TitlePanel book={book} update={update} commit={commit} run={run} /></div>
+      <div id="t-art"><ArtPack book={book} /></div>
+      <div id="t-outside"><OutsideReview book={book} commit={commit} run={run} /></div>
       <div id="t-flags"><Flags book={book} commit={commit} /></div>
       <div id="t-snaps"><Snapshots book={book} commit={commit} /></div>
-      <div id="t-outside"><OutsideReview book={book} commit={commit} run={run} /></div>
-      <div id="t-art"><ArtPack book={book} /></div>
-      <div id="t-titles"><TitlePanel book={book} update={update} commit={commit} run={run} /></div>
-      <div id="t-orig"><Originality book={book} run={run} /></div>
-      <div id="t-launch" className="lg:col-span-2"><Launch book={book} commit={commit} onNewBook={onNewBook} fail={fail} /></div>
     </div>
   );
 }

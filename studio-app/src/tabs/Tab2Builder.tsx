@@ -17,6 +17,7 @@ import ArtChecklist from "../components/ArtChecklist";
 import WidgetLibrary from "../components/WidgetLibrary";
 import BulkUpload from "../components/BulkUpload";
 import TabSteps from "../components/TabSteps";
+import { estimatePages } from "../utils/checks";
 import StepBanner from "../components/StepBanner";
 import PolishPanel from "../components/PolishPanel";
 import JobStatus from "../components/JobStatus";
@@ -326,6 +327,10 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
       <div><PolishPanel book={book} update={update} commit={commit} run={(a) => run2(a)} /></div>
 
       <StepBanner code="2G" title="Export Printable Book" hint="Export, then scroll every page" id="b-export" />
+      <section className="card flex flex-wrap items-center gap-3">
+        <span className="rounded-lg bg-sun px-4 py-2 text-lg font-extrabold text-onsun">Interior pages: {estimatePages(book)}</span>
+        <span className="text-sm text-muted">Enter this number as the page count in tab 3 (Cover details). It sets the spine width. Cover Studio currently says {(book.cover as { pageCount?: number } | undefined)?.pageCount ?? "not set"}.</span>
+      </section>
       {book.mode === "nonfiction" && (
         <section className="card space-y-3">
           <h2 className="text-base font-bold text-forest">Manuscript exports <span className="text-xs font-normal text-green">· runs in your browser, $0</span></h2>

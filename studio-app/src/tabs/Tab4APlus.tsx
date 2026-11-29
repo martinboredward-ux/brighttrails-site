@@ -1,4 +1,6 @@
 import TabSteps from "../components/TabSteps";
+import StepBanner from "../components/StepBanner";
+import ReadinessCard from "../components/ReadinessCard";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { APlusModule, Book, GeneratedImage, KdpPackage } from "../types";
@@ -14,6 +16,7 @@ import { TooltipButton } from "../components/TooltipButton";
 interface Props {
   book: Book;
   update: (p: Partial<Book>) => void;
+  commit: (p: Partial<Book>) => Promise<void>;
   setBook: Dispatch<SetStateAction<Book | null>>;
   fail: (e: unknown) => void;
 }
@@ -90,6 +93,22 @@ function Module({ spec, mod, onChange, book, onGenerated, fail }: {
           {msg && <p className="hint">Shrunk in your browser before saving: {msg}</p>}
           {err && <p className="text-xs text-accent">{err}</p>}
 
+          <details className="rounded-lg border border-line p-2">
+            <summary className="cursor-pointer text-sm font-semibold text-forest">Generate this picture with AI</summary>
+            <div className="mt-2 space-y-2">
+              <ImageEngine book={book} initialPrompt="" defaultAspect={square ? "square" : "landscape"} defaultPreset="aplus"
+                onDone={(i) => { onGenerated(i); onChange({ imageId: i.id }); }} fail={fail} />
+              {book.images.length > 0 && (
+                <label className="block text-xs text-muted">Or use a picture from Book images
+                  <select className="field mt-1" value="" onChange={(e) => { if (e.target.value) onChange({ imageId: e.target.value }); }}>
+                    <option value="">Choose…</option>
+                    {book.images.map((i) => <option key={i.id} value={i.id}>{i.prompt.slice(0, 60)} · {i.modelUsed}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+          </details>
+
           <div className="flex flex-wrap items-center gap-4">
             <fieldset className="flex items-center gap-1 rounded-lg border border-line p-1 text-sm" aria-label="Image placement">
               {(["fit", "fill"] as const).map((m) => (
@@ -110,23 +129,8 @@ function Module({ spec, mod, onChange, book, onGenerated, fail }: {
             {fit === "fit" ? "Fit shows the whole picture with padding, so nothing is cut off." : "Fill covers the whole frame and may crop the edges."}
             {square && (img ? (textBar ? " The headline sits in a bar under the picture." : " Picture only; turn on Show Text Bar for a caption.") : " Upload a picture to switch this tile to picture-only.")}
           </p>
-          <TooltipButton className="btn-alt" onClick={png}>Download {spec.size} PNG</TooltipButton>
 
-          <details className="rounded-lg border border-line p-2">
-            <summary className="cursor-pointer text-sm font-semibold text-forest">Generate this picture with AI</summary>
-            <div className="mt-2 space-y-2">
-              <ImageEngine book={book} initialPrompt="" defaultAspect={square ? "square" : "landscape"} defaultPreset="aplus"
-                onDone={(i) => { onGenerated(i); onChange({ imageId: i.id }); }} fail={fail} />
-              {book.images.length > 0 && (
-                <label className="block text-xs text-muted">Or use a picture from Book images
-                  <select className="field mt-1" value="" onChange={(e) => { if (e.target.value) onChange({ imageId: e.target.value }); }}>
-                    <option value="">Choose…</option>
-                    {book.images.map((i) => <option key={i.id} value={i.id}>{i.prompt.slice(0, 60)} · {i.modelUsed}</option>)}
-                  </select>
-                </label>
-              )}
-            </div>
-          </details>
+          <TooltipButton className="btn" onClick={png}>Download {spec.size} PNG (after the picture is set)</TooltipButton>
         </div>
         <div className="self-start overflow-auto rounded-lg border border-line bg-surface p-2">
           <canvas ref={canvas} className="block h-auto" style={{ width: "100%", maxWidth: spec.w, aspectRatio: `${spec.w} / ${spec.h}` }} />
@@ -136,7 +140,7 @@ function Module({ spec, mod, onChange, book, onGenerated, fail }: {
   );
 }
 
-export default function Tab4APlus({ book, update, setBook, fail }: Props) {
+export default function Tab4APlus({ book, update, commit, setBook, fail }: Props) {
   const modules = book.kdp?.aPlusModules ?? [];
   const setModule = (size: Spec["size"], patch: Partial<APlusModule>) => {
     const base: KdpPackage = book.kdp ?? {
@@ -154,21 +158,25 @@ export default function Tab4APlus({ book, update, setBook, fail }: Props) {
   return (
     <div className="space-y-4">
       <TabSteps prefix="5" title="Tab 5 order: work down this list, then go to tab 6" steps={[
-        { label: "Make the KDP package first (tab 4)", hint: "It writes the module copy", target: "a-top", done: modules.length > 0 },
-        { label: "Edit each module's headline and text", hint: "Watch the banned-words warning", target: "a-top", done: modules.length > 0 && modules.every((m) => m.headline.trim() && m.body.trim()) },
-        { label: "Add a picture to every module", hint: "Upload, or send the cover from tab 3", target: "a-top", done: modules.length > 0 && modules.every((m) => !!m.imageId) },
-        { label: "Upload to Amazon A+ Content", target: "a-top" },
+        { label: "Confirm the KDP copy source", hint: "The module copy comes from tab 4", target: "a-top", done: modules.length > 0 },
+        { label: "Build each A+ module", hint: "Headline and text, then picture, then download", target: "a-build", done: modules.length > 0 && modules.every((m) => m.headline.trim() && m.body.trim() && !!m.imageId) },
+        { label: "Publish readiness and final approval", hint: "All four pills green, then stamp", target: "a-ready", done: !!book.approvedAt },
       ]} />
-      <section id="a-top" className="card text-sm">
+      <StepBanner id="a-top" code="5A" title="Confirm KDP Copy Source" hint="Tab 4 writes the module copy" />
+      <section className="card text-sm">
         <h2 className="mb-1 text-base font-bold text-forest">A+ Content Builder</h2>
-        <p className="text-muted">Upload a cover or interior page for each module and edit the copy. The banner is drawn in your browser as a clean opaque RGB PNG at the exact pixel size. Pictures are shrunk to under 400 KB first and saved with the book, so they are still here next time. Press Save to keep your choices. Generate the starting copy on tab 4.</p>
+        <p className={modules.length ? "font-semibold text-green" : "font-semibold text-accent"}>{modules.length ? "✓ The KDP package from tab 4 has A+ copy. You can edit it below." : "No A+ copy yet. Make the KDP package in tab 4 first, or type the headline and text in each module below."}</p>
+        <p className="text-muted">Upload a cover or interior page for each module and edit the copy. The banner is drawn in your browser as a clean opaque RGB PNG at the exact pixel size. Pictures are shrunk to under 400 KB first and saved with the book. Press Save to keep your choices.</p>
         {total.length > 0 && <p className="mt-2 font-semibold text-accent">Banned words across all modules: {total.join(", ")}</p>}
       </section>
+      <StepBanner id="a-build" code="5B" title="Build Each A+ Module" hint="Headline and text, then the picture, then Download last" />
       {SPECS.map((spec) => {
         const m = modules.find((x) => x.size === spec.size) ?? { size: spec.size, headline: "", body: "" };
         return <Module key={spec.size} spec={spec} mod={m} onChange={(p) => setModule(spec.size, p)} book={book} fail={fail}
           onGenerated={(img) => setBook((b) => (b ? { ...b, images: [...b.images.filter((i) => i.id !== img.id), img] } : b))} />;
       })}
+      <StepBanner id="a-ready" code="5C" title="Publish Readiness &amp; Final Approval" hint="Stamp it when all four pills are green" />
+      <ReadinessCard book={book} commit={commit} />
     </div>
   );
 }
