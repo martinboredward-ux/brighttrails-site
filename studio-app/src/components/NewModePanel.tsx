@@ -3,21 +3,18 @@ import { PLANNER_PACK, letterPack, numberPack, warmupPack, namePage, certificate
 import { TooltipButton } from "./TooltipButton";
 import JobStatus from "./JobStatus";
 import { pathCheck, fiftyWordCheck, cutOffCheck } from "../utils/gamebook";
-import { MATTER_STARTERS, matterOf, type Matter } from "../utils/matter";
+import MatterEditor from "./MatterEditor";
 import { meta } from "../utils/studioMeta";
 
 const toSections = (pack: PackItem[]): Section[] => pack.map((p, i) => ({ id: `s${Date.now().toString(36)}${i}`, title: p.title, summary: p.summary ?? "", draft: "", kind: p.kind, tpl: p.tpl, data: p.data }));
 
 interface Props { book: Book; update: (p: Partial<Book>) => void; commit: (p: Partial<Book>) => Promise<void>; run: (a: Action) => Promise<void> }
 
-const MATTER_LABEL: Record<keyof Matter, string> = { dedication: "Dedication", howTo: "How to use this book", about: "About the author", alsoBy: "Also by / more books", review: "Review request" };
 
 /** Planner, tracing and gamebook helpers: template packs, AI words, gamebook path checker and the front/back matter pages. */
 export default function NewModePanel({ book, update, commit, run }: Props) {
   const running = book.jobStatus === "running";
   const mode = book.mode;
-  const m = matterOf(book);
-  const setMatter = (k: keyof Matter, v: string) => update({ studio: { ...meta(book), matter: { ...m, [k]: v } } as Book["studio"] });
   const gb = mode === "gamebook" ? [...cutOffCheck(book), ...pathCheck(book), ...fiftyWordCheck(book)] : [];
   // Never add a second copy of a page that is already in the book (clicking Insert twice used to double the pack).
   // where: "end" (default), "front" (very first pages), "beforeLetters" (warm-ups), "afterLetters" (numbers go after the last letter or number).
@@ -85,19 +82,7 @@ export default function NewModePanel({ book, update, commit, run }: Props) {
       )}
       <JobStatus book={book} only={["fill_template"]} />
 
-      <details className="rounded-lg border border-line p-2">
-        <summary className="cursor-pointer text-sm font-semibold text-forest">Front &amp; back matter pages (all book types)</summary>
-        <div className="mt-2 space-y-2">
-          {(Object.keys(MATTER_LABEL) as (keyof Matter)[]).map((k) => (
-            <label key={k} className="block text-xs text-muted">{MATTER_LABEL[k]}
-              <textarea className="field mt-1 min-h-14" value={m[k]} onChange={(e) => setMatter(k, e.target.value)} placeholder={MATTER_STARTERS[k]} />
-              {!m[k] && <button type="button" className="underline" onClick={() => setMatter(k, MATTER_STARTERS[k])}>Use the starter text</button>}
-            </label>
-          ))}
-          <p className="hint">Filled pages are added to the printable book: dedication and how-to after the copyright page; about, also-by and review request at the end. Leave a box empty to skip that page.</p>
-          <TooltipButton className="btn-alt" onClick={() => void commit({ studio: book.studio })}>Save</TooltipButton>
-        </div>
-      </details>
+      <MatterEditor book={book} update={update} commit={commit} />
     </section>
   );
 }

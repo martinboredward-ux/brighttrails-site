@@ -60,7 +60,7 @@ export function structureCheck(book: Book, printedPages: number): Finding[] {
 export function estimatePages(book: Book): number {
   let n = 2; // title + copyright
   const m = matterOf(book);
-  n += [m.dedication, m.howTo, m.about, m.alsoBy, m.review].filter((x) => x.trim()).length;
+  n += [m.belongs, m.dedication, m.howTo, m.drawIt, m.favorite, m.about, m.alsoBy, m.review].filter((x) => x.trim()).length;
   const tpl = book.mode === "planner" || book.mode === "tracing" || book.mode === "gamebook";
   for (const s of book.sections) {
     if (tpl) {

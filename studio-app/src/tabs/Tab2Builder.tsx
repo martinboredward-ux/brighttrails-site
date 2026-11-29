@@ -26,6 +26,7 @@ import TemplateSection from "../components/TemplateSection";
 import NewModePanel from "../components/NewModePanel";
 import { buildTemplateBook } from "../utils/templateBook";
 import { addFlag } from "../utils/studioMeta";
+import MatterEditor from "../components/MatterEditor";
 import { useRunJob } from "../hooks/useRunJob";
 import { TooltipButton } from "../components/TooltipButton";
 
@@ -207,6 +208,8 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
       <ArtChecklist book={book} commit={commit} fail={fail} onDone={addImage} />
 
       {newMode && <NewModePanel book={book} update={update} commit={commit} run={(a) => run2(a)} />}
+
+      {!newMode && <MatterEditor book={book} update={update} commit={commit} />}
 
       <ReservedScan book={book} />
       {book.mode === "activity" && <WidgetLibrary book={book} />}
