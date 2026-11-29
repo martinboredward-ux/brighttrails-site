@@ -96,7 +96,7 @@ export default function CoverIdeas({ book, s, aspect, set, commit, fail }: Props
 
   const apply = (c: CoverIdea) => { set({ ...c.layout }); setNote(`Applied the "${c.name}" layout. Check the previews below.`); };
   const look = ideas?.lookNotes;
-  const free = coverPrompt(`The main character or subject of "${s.title}" in a happy pose, large and clear.`, aspect, book.styleBible, look);
+  const free = coverPrompt(`The main character or subject of "${s.title}" in a happy pose, large and clear.`, aspect, undefined, look);
 
   return (
     <details className="rounded-lg border border-line p-3" open>
@@ -132,7 +132,7 @@ export default function CoverIdeas({ book, s, aspect, set, commit, fail }: Props
           <>
             <div className="grid gap-3 lg:grid-cols-3">
               {ideas.concepts.map((c, i) => {
-                const p = coverPrompt(c.scene, aspect, book.styleBible, look);
+                const p = coverPrompt(c.scene, aspect, undefined, look);
                 return (
                   <div key={i} className="space-y-2 rounded-lg border border-line bg-white p-3">
                     <p className="font-bold text-forest">{i + 1}. {c.name}</p>

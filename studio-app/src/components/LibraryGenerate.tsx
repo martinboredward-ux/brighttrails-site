@@ -56,7 +56,7 @@ export default function LibraryGenerate({ book, commit, fail, initial, compact, 
   };
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(wrapPrompt(spec.preset, spec.prompt, book.styleBible)); setStatus("Prompt copied. Paste it into ChatGPT or Gemini web, then upload the result."); } catch { setStatus("Could not copy."); }
+    try { await navigator.clipboard.writeText(wrapPrompt(spec.preset, spec.prompt)); setStatus("Prompt copied (the picture prompt only; attach your reference pictures). Paste it into ChatGPT or Gemini web, then upload the result."); } catch { setStatus("Could not copy."); }
   };
 
   return (
