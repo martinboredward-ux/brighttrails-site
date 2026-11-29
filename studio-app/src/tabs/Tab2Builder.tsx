@@ -257,7 +257,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                     <label className="text-xs text-muted">Page type
                       <select className="field mt-1 !w-auto" value={s.kind ?? ""} onChange={(e) => setSection(s.id, { kind: (e.target.value || undefined) as Book["sections"][number]["kind"] })}>
                         <option value="">{book.mode === "planner" ? "Written page" : "Normal page"}</option>
-                        {book.mode === "planner" && <><option value="template">Template page (drawn by Studio)</option><option value="picture">Full-page picture (finished page art, printed alone)</option><option value="cutout">Cut-out sheet (picture only, blank back)</option></>}
+                        {book.mode === "planner" && <><option value="written">Written page + its picture (picture above the text)</option><option value="template">Template page (drawn by Studio)</option><option value="picture">Full-page picture (finished page art, printed alone)</option><option value="cutout">Cut-out sheet (picture only, blank back)</option></>}
                         {book.mode === "gamebook" && <option value="detour">Detour page (caution-tape border)</option>}
                       </select>
                     </label>

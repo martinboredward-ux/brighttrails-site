@@ -18,7 +18,7 @@ export interface Section {
   summary: string;
   draft: string;
   /** "coloring": a picture-only page. "template": a code-drawn page (planner, tracing). "cutout": single-sided cut-out sheet. "picture": a finished full-page picture (planner pages made in ChatGPT), printed alone. "detour": gamebook detour page. */
-  kind?: "coloring" | "template" | "cutout" | "detour" | "picture";
+  kind?: "coloring" | "template" | "cutout" | "detour" | "picture" | "written";
   tpl?: string;
   data?: Record<string, string>;
 }
