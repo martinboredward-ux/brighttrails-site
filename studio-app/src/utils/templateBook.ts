@@ -253,7 +253,7 @@ function gbBody(text: string, nums: Map<string, number>, fb?: { ok: boolean; tex
   return `${fbHtml}<div class="txt">${miniMd(story.trim(), nums)}</div>${choices ? `<div class="choices"><div class="chead">What will you do?</div>${miniMd(choices, nums)}</div>` : ""}`;
 }
 
-const miniMd = (t: string, nums: Map<string, number>) => mdToHtml(t.replace(GO_RE, (_m, id) => (nums.has(id) ? `**turn to page ${nums.get(id)}**` : `**(missing page ${id})**`)).replace(/\[END\]/gi, "**THE END**"));
+const miniMd = (t: string, nums: Map<string, number>) => mdToHtml(t.replace(GO_RE, (_m, id) => (nums.has(id) ? `**Turn to page ${nums.get(id)}**` : `**(missing page ${id})**`)).replace(/\[END\]/gi, "**THE END**"));
 
 const CSS = (w: number, h: number) => `
 @page { size: ${w}in ${h}in; margin: 0; }
