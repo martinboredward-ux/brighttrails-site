@@ -21,7 +21,7 @@ const page = (cls: string, inner: string, extra = "") => `<section class="page $
 
 function guided(s: Section): string[] {
   const prompts = lines(s.data?.prompts);
-  return [page("pl", `${head(s)}${intro(s)}<ol class="prompts">${prompts.map((p) => `<li><b>${esc(p)}</b>${rule(3)}</li>`).join("")}</ol>`)];
+  return [page("pl", `${head(s)}${intro(s)}<ol class="prompts">${prompts.map((p) => `<li><b>${esc(p)}</b>${rule(prompts.length >= 6 ? 2 : 3)}</li>`).join("")}</ol>`)];
 }
 function checklist(s: Section): string[] {
   const items = lines(s.data?.items), per = 16, out: string[] = [];
@@ -62,7 +62,8 @@ function collage(s: Section): string[] {
   return [page("pl", `${head(s)}${intro(s)}<div class="canvas"${PIC ? ` style="background:linear-gradient(rgba(255,255,255,.72),rgba(255,255,255,.72)),url(${PIC}) center/cover"` : ""}>${z.map((x) => `<div class="zone"><span>${esc(x)}</span></div>`).join("")}</div><p class="hint">Cut out your favorites from the sheets at the back and glue them in the zones.</p>`)];
 }
 function quotes(s: Section): string[] {
-  const q = lines(s.data?.lines), per = 10, out: string[] = [];
+  const q = lines(s.data?.lines), out: string[] = [];
+  const per = Math.ceil(q.length / Math.max(1, Math.ceil(q.length / 10))) || 10; // even split: 12 quotes = 6 + 6, never 10 + 2
   const glyph = ["✦", "♡", "✿", "✧", "❀", "☼"];
   for (let k = 0; k < Math.max(q.length, 1); k += per) {
     const chunk = q.slice(k, k + per);
