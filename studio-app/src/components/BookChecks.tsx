@@ -4,6 +4,7 @@ import { fetchImageBlob } from "../api";
 import { useBlobUrl } from "../blobUrl";
 import { estimatePages, modeChecks, pagePicture, picFindings, picStats, promiseCheck, structureCheck, type Finding } from "../utils/checks";
 import { TooltipButton } from "./TooltipButton";
+import { listingCheck } from "../utils/listingCheck";
 
 function Row({ f }: { f: Finding }) {
   return <li className={f.level === "fix" ? "text-accent" : "text-muted"}>{f.level === "fix" ? "✗" : "○"} <b>{f.where}:</b> {f.text}</li>;
@@ -22,7 +23,7 @@ export default function BookChecks({ book }: { book: Book }) {
   const promises = promiseCheck(book);
   const pages = estimatePages(book);
   const structure = structureCheck(book, pages);
-  const all = [...structure, ...modeChecks(book), ...promises, ...(scan ?? [])];
+  const all = [...structure, ...modeChecks(book), ...promises, ...listingCheck(book), ...(scan ?? [])];
   const fixes = all.filter((f) => f.level === "fix").length;
 
   const scanPics = async () => {

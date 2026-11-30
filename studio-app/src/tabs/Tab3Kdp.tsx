@@ -8,6 +8,7 @@ import { lineOf } from "../utils/lines";
 import { checkKeywords } from "../kdpCheck";
 import { TooltipButton } from "../components/TooltipButton";
 import { withSnapshot } from "../utils/studioMeta";
+import { listingCheck } from "../utils/listingCheck";
 
 interface Props {
   book: Book;
@@ -115,6 +116,7 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
         { label: "Fill the seven keyword boxes", target: "k-keywords", done: (kdp.keywords?.filter((x) => x.trim()).length ?? 0) >= 7 },
         { label: "Check the description", hint: "Allowed HTML only; copy it into KDP", target: "k-desc", done: !!kdp.htmlDescription.trim() },
         { label: "Pick the categories", target: "k-cats", done: (kdp.categories ?? []).some((c) => c.trim()) },
+        { label: "Listing vs book check", hint: "Every red item fixed", target: "k-match", done: !!book.kdp && listingCheck(book).every((f) => f.level !== "fix") },
       ]} />
 
       <StepBanner code="4A" title="Generate KDP Package" hint="Reads tabs 1 and 2" id="k-generate" />
@@ -207,6 +209,19 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
           Low-content reminder: only blank journals, notebooks, planners and logbooks count as low-content. Coloring, line-tracing, activity books, storybooks and workbooks are not. Check the box only if your book has no authored content.
         </p>
         <p className="text-xs text-muted">KDP AI disclosure for this book: <b>{book.aiDisclosure}</b> (change it on tab 1).</p>
+      </section>
+
+      <StepBanner code="4F" title="Listing vs Book Check" hint="Free check: do title, cover, keywords and copy match the real book" id="k-match" />
+      <section className="card space-y-2">
+        <h2 className="text-base font-bold text-forest">Does the listing match the book?</h2>
+        {(() => {
+          const f = listingCheck(book);
+          if (!book.kdp) return <p className="text-sm text-muted">Generate the KDP package first.</p>;
+          return f.length ? (
+            <ul className="space-y-1 text-sm">{f.map((x, i) => <li key={i} className={x.level === "fix" ? "text-accent" : "text-muted"}>{x.level === "fix" ? "✗" : "○"} <b>{x.where}:</b> {x.text}</li>)}</ul>
+          ) : <p className="text-sm font-semibold text-green">✓ Title, cover, page counts and promises all match the book.</p>;
+        })()}
+        <p className="text-xs text-muted">Checks the title and subtitle against the cover, numbers like "32 pages" against the real page count, and features such as a glossary or answer key against what is really in the book. Any red item also keeps the KDP pill from turning green.</p>
       </section>
 
       <details className="card" open={!!book.rescueAudit.trim()}>

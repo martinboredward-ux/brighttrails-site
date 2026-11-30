@@ -3,6 +3,7 @@ import { scanBanned } from "../banned";
 import { checkKeywords } from "../kdpCheck";
 import { coverApproved, coverDefaults } from "./coverComposer";
 import { trimLabel } from "./trims";
+import { listingCheck } from "./listingCheck";
 
 export interface Pill { key: string; label: string; ok: boolean; why: string }
 
@@ -20,6 +21,8 @@ export function readiness(book: Book): { pills: Pill[]; allOk: boolean } {
     const text = [book.title, book.subtitle, k.htmlDescription, ...k.keywords, ...k.aPlusModules.flatMap((m) => [m.headline, m.body])].join(" ");
     const hits = scanBanned(text);
     if (hits.length) kdpProblems.push(`banned or risky words: ${[...new Set(hits)].slice(0, 5).join(", ")}`);
+    const mismatch = listingCheck(book).filter((f) => f.level === "fix");
+    if (mismatch.length) kdpProblems.push(`listing does not match the book (${mismatch.length}): ${mismatch[0].text}`);
     if (!k.aPlusModules.some((m) => m.imageId)) kdpProblems.push("no A+ module has a picture yet (tab 5)");
   }
   const pills: Pill[] = [
