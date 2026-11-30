@@ -61,7 +61,7 @@ function kpi(s: Section): string[] {
 }
 function collage(s: Section): string[] {
   const z = lines(s.data?.zones).slice(0, 6);
-  return [page("pl", `${head(s)}${intro(s)}<div class="canvas"${PIC ? ` style="background:linear-gradient(rgba(255,255,255,.72),rgba(255,255,255,.72)),url(${PIC}) center/cover"` : ""}>${z.map((x) => `<div class="zone"><span>${esc(x)}</span></div>`).join("")}</div><p class="hint">Cut out your favorites from the sheets at the back and glue them in the zones.</p>`)];
+  return [page("pl", `${head(s)}${intro(s)}<div class="canvas">${z.map((x) => `<div class="zone"><span>${esc(x)}</span></div>`).join("")}</div><p class="hint">Cut out your favorites from the sheets at the back and glue them in the zones.</p>`)];
 }
 function quotes(s: Section): string[] {
   const q = lines(s.data?.lines), out: string[] = [];
@@ -376,8 +376,8 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
   for (const s of book.sections) {
     const pic = imgs.get(s.id);
     PIC = pic ?? "";
-    // In a planner, a plain written page that has a picture is a finished page made in ChatGPT: print the picture alone, never cropped, without its planning notes.
-    const asPicture = s.kind === "picture" || (book.mode === "planner" && !s.kind && !s.tpl && !!pic);
+    // A page prints as a picture alone only when it is marked a full-page picture (Tab 2 button). A written page with a picture keeps its text and shows the picture on it.
+    const asPicture = s.kind === "picture";
     if (asPicture) { body.push(page("fullpic", pic ? `<img src="${pic}" alt="${esc(s.title)}">` : `<div class="hint">Full-page picture not added yet for: ${esc(s.title)}</div>`)); continue; }
     if (s.kind === "cutout") { body.push(page("cutpic", pic ? `<img src="${pic}" alt="${esc(s.title)}">` : `<div class="hint">Cut-out picture not added yet for: ${esc(s.title)}</div>`), `<section class="page blank" aria-label="Blank back of cut-out sheet"></section>`); continue; }
     if (book.mode === "gamebook") {
@@ -400,7 +400,7 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
       case "warmup": body.push(...warmup(s, pic)); break;
       case "name": body.push(...namePage(s, pic)); break;
       case "certificate": body.push(...certificate(s, pic)); break;
-      default: body.push(page("pl", `${head(s)}<div class="txt">${mdToHtml(s.draft || s.summary)}</div>${pic ? `<img src="${pic}" alt="" style="max-height:5in;align-self:center">` : ""}`));
+      default: body.push(page("pl", `${head(s)}<div class="txt">${mdToHtml(s.draft || s.summary)}</div>`));
     }
   }
   PIC = "";
