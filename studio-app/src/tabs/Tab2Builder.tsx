@@ -30,6 +30,7 @@ import NewModePanel from "../components/NewModePanel";
 import { buildTemplateBook } from "../utils/templateBook";
 import { addFlag } from "../utils/studioMeta";
 import MatterEditor from "../components/MatterEditor";
+import ExportFormats from "../components/ExportFormats";
 import { matterOf } from "../utils/matter";
 import { useRunJob } from "../hooks/useRunJob";
 import { TooltipButton } from "../components/TooltipButton";
@@ -355,6 +356,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
             <TooltipButton className="btn" disabled={!book.sections.length || htmlBusy} onClick={async () => { try { setHtmlBusy(true); download(`${book.slug}.docx`, await buildDocx(book)); } catch (e) { fail(e); } finally { setHtmlBusy(false); } }}>Export Word (.DOCX)</TooltipButton>
             <TooltipButton className="btn" disabled={!book.sections.length} onClick={() => { try { download(`${book.slug}-print-interior.html`, new Blob([buildPrintInterior(book)], { type: "text/html" })); } catch (e) { fail(e); } }}>Export Print Interior (.HTML)</TooltipButton>
           </div>
+          <ExportFormats book={book} assets={assets} fail={fail} />
           <p className="hint">Print interior: open the HTML in Chrome or Edge, press Ctrl+P, Save as PDF, and set the paper size to your trim size. Page numbers and running headers appear in recent Chrome and Edge.</p>
         </section>
       )}
@@ -387,6 +389,9 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
             {htmlMsg && <span className="text-sm font-semibold text-forest">{htmlMsg}</span>}
             <span className="hint">Open the downloaded HTML in Chrome/Edge and press Ctrl+P → Save as PDF (Margins: None, Background graphics ON, Size: {trimDims(book.trim).w === 8.5 && trimDims(book.trim).h === 11 ? "Letter" : `custom ${trimDims(book.trim).w} × ${trimDims(book.trim).h} in`}) for a print-ready KDP interior!</span>
           </div>
+        <ExportFormats book={book} assets={assets} fail={fail}
+            getPrintHtml={() => buildPrintableBook(book, { backingPages: backing, pictureLayout: picLayout, copyrightPage, evenPages })}
+            getEbookHtml={() => buildPrintableBook(book, { backingPages: false, pictureLayout: picLayout, copyrightPage, evenPages: false })} />
         </section>
       )}
 
@@ -400,6 +405,9 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
             <TooltipButton className="btn" onClick={makeTemplateHtml} disabled={tplBusy || !book.sections.length}>{tplBusy ? "Building…" : "Export Printable Book (.HTML)"}</TooltipButton>
             {htmlMsg && <span className="text-sm font-semibold text-forest">{htmlMsg}</span>}
           </div>
+        <ExportFormats book={book} assets={assets} fail={fail}
+            getPrintHtml={() => buildTemplateBook(book, { copyrightPage, evenPages })}
+            getEbookHtml={() => buildTemplateBook(book, { copyrightPage, evenPages: false })} />
         </section>
       )}
 

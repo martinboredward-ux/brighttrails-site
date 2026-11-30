@@ -8,6 +8,9 @@ import { certificateText } from "./utils/readiness";
 
 export interface ExportAssets {
   pdf: Blob | null;
+  /** Print-ready interior PDF and Kindle EPUB, when made this session. */
+  interiorPdf?: Blob | null;
+  epub?: Blob | null;
   ebookCover?: Blob | null;
   wrapPng?: Blob | null;
   wrapPdf?: Blob | null;
@@ -95,6 +98,12 @@ export async function exportBundle(book: Book, assets: ExportAssets): Promise<{ 
   if ((book.mode === "activity" || book.mode === "storybook") && book.sections.length) {
     const html = await buildPrintableBook(book, { backingPages: false });
     zip.folder("05_Printable_Book")!.file("printable-book.html", html);
+  }
+
+  if (assets.interiorPdf || assets.epub) {
+    const dir = zip.folder("05_Printable_Book")!;
+    if (assets.interiorPdf) dir.file(`${book.slug}-interior.pdf`, assets.interiorPdf);
+    if (assets.epub) dir.file(`${book.slug}.epub`, assets.epub);
   }
 
   return { name: `${book.slug}-kdp-aplus-bundle.zip`, blob: await zip.generateAsync({ type: "blob" }) };
