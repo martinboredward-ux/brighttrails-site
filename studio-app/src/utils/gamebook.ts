@@ -94,7 +94,8 @@ export function fiftyWordCheck(book: Book): Finding[] {
       const n = text.split(/\s+/).filter(Boolean).length;
       if (m && n > 50) out.push({ sectionId: s.id, where: `Page ${i + 1}: ${s.title}`, level: "fix", text: `An explanation is ${n} words; the limit is 50.` });
     }
-    const big = s.draft.split(/\n{2,}/).find((p) => p.split(/\s+/).length > 90);
+    // Judge only what the reader sees (the page text, fact and question), one block at a time, not the artist notes or the whole draft run together.
+    const big = readerText(s.draft).split(/\n{2,}/).find((p) => p.split(/\s+/).filter(Boolean).length > 90);
     if (big) out.push({ sectionId: s.id, where: `Page ${i + 1}: ${s.title}`, level: "note", text: "A long text block (90+ words). Gamebook pages should be snappy." });
   });
   return out;
