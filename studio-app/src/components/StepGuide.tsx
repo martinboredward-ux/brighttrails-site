@@ -34,7 +34,7 @@ export default function StepGuide({ book }: Props) {
         {steps.map((s) => (
           <li key={s.n}>
             <button type="button" onClick={() => go(s.target)} className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-forest/10 ${next?.n === s.n ? "bg-sun/30 font-semibold" : ""}`}>
-              <span className={`inline-flex h-6 min-w-9 shrink-0 items-center justify-center rounded px-1.5 text-xs font-extrabold ${s.done ? "bg-forest text-white" : "border border-forest text-forest"}`}>{s.done ? "✓ " : ""}{s.n}</span>
+              <span className={`inline-flex h-6 min-w-9 shrink-0 items-center justify-center rounded px-1.5 text-xs font-extrabold ${s.done ? "bg-forest text-cream" : "border border-forest text-forest"}`}>{s.done ? "✓ " : ""}{s.n}</span>
               {s.label}
             </button>
           </li>
