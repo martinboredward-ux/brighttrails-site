@@ -30,6 +30,7 @@ import NewModePanel from "../components/NewModePanel";
 import { buildTemplateBook } from "../utils/templateBook";
 import { addFlag } from "../utils/studioMeta";
 import MatterEditor from "../components/MatterEditor";
+import { matterOf } from "../utils/matter";
 import { useRunJob } from "../hooks/useRunJob";
 import { TooltipButton } from "../components/TooltipButton";
 
@@ -186,6 +187,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
       <TabSteps prefix="2" title="Tab 2 order: work down this list, then go to tab 3" steps={[
         { label: "Outline & Style Bible", hint: "Pick the model, then Generate outline (needs tab 1 done)", target: "b-outline", done: book.sections.length > 0 },
         { label: "Draft the pages", hint: "Draft all sections, or use the book-type page builders", target: "b-draft", done: book.sections.some((x) => x.draft.trim() || (x.data && Object.keys(x.data).length > 0)) },
+        ...(newMode ? [] : [{ label: "Front & back matter pages", hint: "Dedication, about the author, more books, review request", target: "b-matter", done: Object.values(matterOf(book)).some((v) => String(v).trim()) }]),
         { label: "Art needed & Library check", hint: "Missing asset detector and the Art checklist", target: "b-assets", done: book.images.length > 0 },
         { label: "Page pictures", hint: "Pictures for each page, or Upload many pictures", target: "b-pictures", done: book.sections.length > 0 && book.sections.every((x) => book.images.some((i) => i.sectionId === x.id)) },
         { label: "Free checks & preview", hint: "Fix every red item (no AI)", target: "b-checks" },
@@ -226,9 +228,10 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
 
       {newMode && <NewModePanel book={book} update={update} commit={commit} run={(a) => run2(a)} />}
 
+      {!newMode && <StepBanner code="2C" title="Front &amp; Back Matter Pages" hint="Belongs-to page, dedication, about the author, more books, review request" id="b-matter" />}
       {!newMode && <MatterEditor book={book} update={update} commit={commit} />}
 
-      <StepBanner code="2C" title="Art Needed &amp; Library Check" hint="Missing asset detector and Art checklist" id="b-assets" />
+      <StepBanner code="2D" title="Art Needed &amp; Library Check" hint="Missing asset detector and Art checklist" id="b-assets" />
       <div><AssetDetector book={book} commit={commit} fail={fail} pins={pins} onPin={pin} /></div>
 
       <ArtChecklist book={book} commit={commit} fail={fail} onDone={addImage} />
@@ -236,7 +239,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
       <ReservedScan book={book} />
       {book.mode === "activity" && <WidgetLibrary book={book} />}
 
-      <StepBanner code="2D" title="Page Pictures" hint="Add pictures to each page" id="b-pictures" />
+      <StepBanner code="2E" title="Page Pictures" hint="Add pictures to each page" id="b-pictures" />
       <div><BulkUpload book={book} onDone={addImage} fail={fail} /></div>
 
       <section id="b-sections" className="card space-y-3">
@@ -330,16 +333,16 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
         <ImageGallery book={book} images={book.images} selected={pdfPick} onToggle={togglePick} onCharacter={toggleLibrary} onRemoved={removeImage} fail={fail} />
       </section>
 
-      <StepBanner code="2E" title="Free Checks &amp; Preview" hint="No AI. Fix every red item" id="b-checks" />
+      <StepBanner code="2F" title="Free Checks &amp; Preview" hint="No AI. Fix every red item" id="b-checks" />
       <div><BookChecks book={book} /></div>
 
-      <StepBanner code="2F" title="Proofread &amp; Polish" hint="Review #2, tick fixes, apply" id="b-polish" />
+      <StepBanner code="2G" title="Proofread &amp; Polish" hint="Review #2, tick fixes, apply" id="b-polish" />
       <div className="flex flex-wrap gap-2">
         <TooltipButton className="btn-alt" disabled={!book.sections.length} onClick={() => copy("review", hybridPrompt("review"))}>{copied === "review" ? "Copied" : "$0 copy review prompt"}</TooltipButton>
       </div>
       <div><PolishPanel book={book} update={update} commit={commit} run={(a) => run2(a)} /></div>
 
-      <StepBanner code="2G" title="Export Printable Book" hint="Export, then scroll every page" id="b-export" />
+      <StepBanner code="2H" title="Export Printable Book" hint="Export, then scroll every page" id="b-export" />
       <section className="card flex flex-wrap items-center gap-3">
         <span className="rounded-lg bg-sun px-4 py-2 text-lg font-extrabold text-onsun">Interior pages: {estimatePages(book, { copyrightPage, backingPages: backing, evenPages })}</span>
         <span className="text-sm text-muted">Enter this number as the page count in tab 3 (Cover details). It sets the spine width. Cover Studio currently says {(book.cover as { pageCount?: number } | undefined)?.pageCount ?? "not set"}.</span>

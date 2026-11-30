@@ -11,8 +11,9 @@ export default function MatterEditor({ book, update, commit }: { book: Book; upd
   const setMatter = (k: keyof Matter, v: string) => update({ studio: { ...meta(book), matter: { ...m, [k]: v } } as Book["studio"] });
   const all = () => update({ studio: { ...meta(book), matter: { ...m, ...Object.fromEntries((Object.keys(MATTER_STARTERS) as (keyof Matter)[]).filter((k) => !m[k].trim()).map((k) => [k, MATTER_STARTERS[k]])) } } as Book["studio"] });
   return (
-    <details className="rounded-lg border border-line p-2">
-      <summary className="cursor-pointer text-sm font-semibold text-forest">Front &amp; back matter pages (belongs-to page, dedication, draw-your-own and more)</summary>
+    <details className="card" open>
+      <summary className="cursor-pointer text-lg font-bold text-forest">Front &amp; back matter pages <span className="text-sm font-normal text-muted">(click to open or close)</span></summary>
+      <p className="mt-2 text-sm text-muted">Extra pages around your story: a belongs-to page, a dedication, about the author, more books in the series and a review request. <b>Any box you fill in becomes a page in the printable book; empty boxes add nothing.</b> Press Save at the bottom of this box when you are done.</p>
       <div className="mt-2 space-y-2">
         <TooltipButton className="btn-alt" onClick={all} tip="Fills every empty box with its starter text so each page is added. Edit them afterwards.">Use all the starter pages</TooltipButton>
         {(Object.keys(MATTER_LABEL) as (keyof Matter)[]).map((k) => (
