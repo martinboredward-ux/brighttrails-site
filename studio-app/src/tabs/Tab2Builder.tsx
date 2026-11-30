@@ -18,6 +18,7 @@ import WidgetLibrary from "../components/WidgetLibrary";
 import BulkUpload from "../components/BulkUpload";
 import TabSteps from "../components/TabSteps";
 import { estimatePages } from "../utils/checks";
+import { trimDims } from "../utils/trims";
 import StepBanner from "../components/StepBanner";
 import PolishPanel from "../components/PolishPanel";
 import JobStatus from "../components/JobStatus";
@@ -357,7 +358,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
 
       {(book.mode === "activity" || book.mode === "storybook") && (
         <section className="card space-y-3">
-          <h2 className="text-base font-bold text-forest">Printable book (8.5 × 11 in HTML)</h2>
+          <h2 className="text-base font-bold text-forest">Printable book ({trimDims(book.trim).w} × {trimDims(book.trim).h} in HTML)</h2>
           <p className="hint">Turns your drafted sections and their pictures into a title page, then a story page and an activity page for each section. {book.sections.length ? `${book.sections.length} section${book.sections.length === 1 ? "" : "s"} ready.` : "Add sections first."}</p>
           <label className="flex items-center gap-2 text-sm">Picture size
             <select className="field !w-auto" value={picLayout} onChange={(e) => setPicLayout(e.target.value as "page" | "inline")}>
@@ -381,7 +382,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
           <div className="flex flex-wrap items-center gap-3">
             <TooltipButton className="btn" onClick={makeHtml} disabled={htmlBusy || !book.sections.length}>{htmlBusy ? "Building…" : "Export Printable Book (.HTML)"}</TooltipButton>
             {htmlMsg && <span className="text-sm font-semibold text-forest">{htmlMsg}</span>}
-            <span className="hint">Open the downloaded HTML in Chrome/Edge and press Ctrl+P → Save as PDF (Margins: None, Size: Letter) for a print-ready KDP interior!</span>
+            <span className="hint">Open the downloaded HTML in Chrome/Edge and press Ctrl+P → Save as PDF (Margins: None, Background graphics ON, Size: {trimDims(book.trim).w === 8.5 && trimDims(book.trim).h === 11 ? "Letter" : `custom ${trimDims(book.trim).w} × ${trimDims(book.trim).h} in`}) for a print-ready KDP interior!</span>
           </div>
         </section>
       )}
