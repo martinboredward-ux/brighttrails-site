@@ -2,6 +2,7 @@ import type { Book, GeneratedImage, Section } from "../types";
 import { trimDims } from "./trims";
 import { countCues } from "../imagePrompts";
 import { matterOf } from "./matter";
+import { fitStory, sectionParts } from "../printableBook";
 import { mascotName } from "../imagePrompts";
 
 export interface Finding { sectionId?: string; where: string; level: "fix" | "note"; text: string }
@@ -56,22 +57,45 @@ export function structureCheck(book: Book, printedPages: number): Finding[] {
   return out;
 }
 
-/** Counts printed pages the same way the printable book does, roughly: one per section, two for coloring pages (blank back), plus title, copyright and end matter. */
-export function estimatePages(book: Book): number {
-  let n = 2; // title + copyright
+export interface PageOpts { copyrightPage?: boolean; backingPages?: boolean; evenPages?: boolean }
+
+const PLAY_STANDIN = ["Point to the happy faces. Can you count them?", "Can you find something round? Point and say what it is!", "Point to something blue. How many can you count?", "Can you wave hello to the picture?"];
+const firstLineOf = (t?: string) => (t ?? "").split("\n").map((l) => l.replace(/^[-*•\d.)\s]+/, "").trim()).find(Boolean);
+
+/**
+ * Counts printed pages the way the printable book does. Storybook: a picture page plus the story page(s) per section (a long story can need two pages),
+ * two for a coloring page (blank back), plus title, copyright and matter pages; "blank backing page after every page" doubles all but coloring pages.
+ * Other modes are a close estimate. Pass the same options the export uses so the numbers agree.
+ */
+export function estimatePages(book: Book, o: PageOpts = {}): number {
+  const back = o.backingPages ? 2 : 1;
   const m = matterOf(book);
-  n += [m.belongs, m.dedication, m.howTo, m.drawIt, m.favorite, m.about, m.alsoBy, m.review].filter((x) => x.trim()).length;
-  const tpl = book.mode === "planner" || book.mode === "tracing" || book.mode === "gamebook";
-  for (const s of book.sections) {
-    if (tpl) {
-      if (s.kind === "cutout") n += 2;
-      else if (s.tpl === "letter" || s.tpl === "number") n += 2;
-      else if (s.tpl === "quotes") n += 2;
-      else if (s.tpl === "checklist") n += Math.max(1, Math.ceil((s.data?.items ?? "").split("\n").filter((x) => x.trim()).length / 16));
-      else n += 1;
-    } else n += s.kind === "coloring" ? 2 : book.mode === "activity" ? 2 : 1;
+  const matterN = [m.belongs, m.dedication, m.howTo, m.drawIt, m.favorite, m.about, m.alsoBy, m.review].filter((x) => x.trim()).length;
+  const copy = o.copyrightPage === false ? 0 : 1;
+  let n: number;
+  if (book.mode === "storybook") {
+    const { w, h } = trimDims(book.trim);
+    n = back * (1 + copy + matterN);
+    book.sections.forEach((s, i) => {
+      if (s.kind === "coloring") { n += 2; return; }
+      const p = sectionParts(s);
+      const play = firstLineOf(p.WHILE_YOU_LISTEN) ?? firstLineOf(p.GUIDE_DO) ?? PLAY_STANDIN[i % PLAY_STANDIN.length];
+      n += back * (1 + fitStory(p.STORY_TEXT ?? s.summary, play, w, h).length);
+    });
+  } else {
+    n = 1 + copy + matterN;
+    const tpl = book.mode === "planner" || book.mode === "tracing" || book.mode === "gamebook";
+    for (const s of book.sections) {
+      if (tpl) {
+        if (s.kind === "cutout") n += 2;
+        else if (s.tpl === "letter" || s.tpl === "number") n += 2;
+        else if (s.tpl === "quotes") n += 2;
+        else if (s.tpl === "checklist") n += Math.max(1, Math.ceil((s.data?.items ?? "").split("\n").filter((x) => x.trim()).length / 16));
+        else n += 1;
+      } else n += s.kind === "coloring" ? 2 : book.mode === "activity" ? 2 : 1;
+    }
   }
-  return n + (n % 2);
+  return o.evenPages === false ? n : n + (n % 2);
 }
 
 export interface PicStats { w: number; h: number; dpi: number; darkFill: number; cornerWhite: boolean }

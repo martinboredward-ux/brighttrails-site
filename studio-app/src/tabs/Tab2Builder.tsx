@@ -340,7 +340,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
 
       <StepBanner code="2G" title="Export Printable Book" hint="Export, then scroll every page" id="b-export" />
       <section className="card flex flex-wrap items-center gap-3">
-        <span className="rounded-lg bg-sun px-4 py-2 text-lg font-extrabold text-onsun">Interior pages: {estimatePages(book)}</span>
+        <span className="rounded-lg bg-sun px-4 py-2 text-lg font-extrabold text-onsun">Interior pages: {estimatePages(book, { copyrightPage, backingPages: backing, evenPages })}</span>
         <span className="text-sm text-muted">Enter this number as the page count in tab 3 (Cover details). It sets the spine width. Cover Studio currently says {(book.cover as { pageCount?: number } | undefined)?.pageCount ?? "not set"}.</span>
       </section>
       {book.mode === "nonfiction" && (

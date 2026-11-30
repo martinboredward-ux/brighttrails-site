@@ -277,7 +277,7 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
             <div className="flex flex-wrap items-center gap-2">
               <select className="field !w-auto" value={s.backArtId ?? ""} onChange={(e) => set({ backArtId: e.target.value || undefined })}>
                 <option value="">None (plain cream)</option>
-                {pictures.map((i, n) => <option key={i.id} value={i.id}>Picture {n + 1}{i.id === s.frontArtId ? " (front cover)" : ""}</option>)}
+                {pictures.map((i, n) => <option key={i.id} value={i.id}>Picture {n + 1}{(() => { const sec = book.sections.find((x) => x.id === i.sectionId); const idx = sec ? book.sections.indexOf(sec) + 1 : 0; return sec ? `: page ${idx}, ${sec.title.trim()}` : ""; })()}{i.id === s.frontArtId ? " (front cover)" : ""}</option>)}
               </select>
               {s.backArtId && <label className="flex items-center gap-2 text-sm">Strength {s.backArtStrength ?? 12}%<input type="range" min={3} max={20} value={s.backArtStrength ?? 12} onChange={(e) => set({ backArtStrength: Number(e.target.value) })} /></label>}
             </div>
