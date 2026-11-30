@@ -63,6 +63,13 @@ const STAGES: { id: string; label: string }[] = [
   { id: "idea", label: "Idea" }, { id: "writing", label: "Writing" }, { id: "art", label: "Art" }, { id: "interior", label: "Interior" },
   { id: "cover", label: "Cover" }, { id: "proof", label: "Proof copy" }, { id: "published", label: "Published" },
 ];
+/** Sidebar groups: one collapsible branch per book type, in this order. */
+const GROUPS: { mode: Book["mode"]; label: string }[] = [
+  { mode: "gamebook", label: "Gamebooks" }, { mode: "activity", label: "Coloring & activity books" }, { mode: "storybook", label: "Storybooks" },
+  { mode: "tracing", label: "Tracing books" }, { mode: "planner", label: "Planners & journals" }, { mode: "nonfiction", label: "Nonfiction" },
+];
+const OPEN_KEY = "studio-open-groups";
+const readOpen = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}") as Record<string, boolean>; } catch { return {}; } };
 const stageLabel = (id: string) => STAGES.find((x) => x.id === id)?.label ?? "Idea";
 
 export default function App() {
@@ -74,6 +81,9 @@ export default function App() {
   const [tab, setTab] = useState(0);
   const [view, setView] = useState<"book" | "new" | "portfolio">("book");
   const [error, setError] = useState("");
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(readOpen);
+  const setGroup = (m: string, v: boolean) => setOpenGroups((o) => { const n = { ...o, [m]: v }; try { localStorage.setItem(OPEN_KEY, JSON.stringify(n)); } catch { /* storage unavailable */ } return n; });
+  const setAllGroups = (v: boolean) => { const n = Object.fromEntries(GROUPS.map((g) => [g.mode, v])); setOpenGroups(n); try { localStorage.setItem(OPEN_KEY, JSON.stringify(n)); } catch { /* storage unavailable */ } };
   const [saving, setSaving] = useState(false);
   const assets = useRef<ExportAssets>({ pdf: null });
   const bookRef = useRef<Book | null>(null);
@@ -175,17 +185,39 @@ export default function App() {
             <h1 className="text-lg font-extrabold text-forest">KDP Book Studio</h1>
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
           </div>
-          <ul className="space-y-1">
-            {books.map((b) => (
-              <li key={b.id}>
-                <TooltipButton onClick={() => pick(b.id)} className={`w-full rounded-lg px-3 py-2 text-left text-sm ${book?.id === b.id ? "bg-brand text-onbrand" : "hover:bg-forest/10"}`}>
-                  {b.title}
-                  <span className="block text-xs opacity-70">{b.mode} · {lineOf(b) ? `${lineOf(b)!.name.replace(" Collection", "")} · ` : ""}{stageLabel(b.stage)}</span>
-                  {b.approvedAt && <span className="mt-1 inline-block rounded bg-green px-1.5 py-0.5 text-[10px] font-extrabold text-white">APPROVED FOR KDP</span>}
-                </TooltipButton>
-              </li>
-            ))}
-          </ul>
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span>{books.length} books</span>
+            <span className="space-x-2"><TooltipButton className="underline" onClick={() => setAllGroups(true)}>Open all</TooltipButton><TooltipButton className="underline" onClick={() => setAllGroups(false)}>Close all</TooltipButton></span>
+          </div>
+          <div className="space-y-1">
+            {[...GROUPS, ...(books.some((b) => !GROUPS.some((g) => g.mode === b.mode)) ? [{ mode: "other" as Book["mode"], label: "Other" }] : [])].map((g) => {
+              const list = books.filter((b) => (g.mode === ("other" as Book["mode"]) ? !GROUPS.some((x) => x.mode === b.mode) : b.mode === g.mode));
+              if (!list.length) return null;
+              const hasCurrent = list.some((b) => b.id === book?.id);
+              const open = openGroups[g.mode] ?? hasCurrent;
+              return (
+                <div key={g.mode} className="rounded-lg border border-line">
+                  <TooltipButton className="flex w-full items-center justify-between px-3 py-2 text-left text-sm font-bold text-forest" onClick={() => setGroup(g.mode, !open)}>
+                    <span>{open ? "▾" : "▸"} {g.label}</span>
+                    <span className="text-xs font-normal text-muted">{list.length}</span>
+                  </TooltipButton>
+                  {open && (
+                    <ul className="space-y-1 p-1">
+                      {list.map((b) => (
+                        <li key={b.id}>
+                          <TooltipButton onClick={() => pick(b.id)} className={`w-full rounded-lg px-3 py-2 text-left text-sm ${book?.id === b.id ? "bg-brand text-onbrand" : "hover:bg-forest/10"}`}>
+                            {b.title}
+                            <span className="block text-xs opacity-70">{lineOf(b) ? `${lineOf(b)!.name.replace(" Collection", "")} · ` : ""}{stageLabel(b.stage)}</span>
+                            {b.approvedAt && <span className="mt-1 inline-block rounded bg-green px-1.5 py-0.5 text-[10px] font-extrabold text-white">APPROVED FOR KDP</span>}
+                          </TooltipButton>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
           <TooltipButton className="btn-alt w-full" onClick={add}>+ New book</TooltipButton>
           <TooltipButton className="btn-alt w-full" onClick={() => setView(view === "portfolio" ? "book" : "portfolio")}>{view === "portfolio" ? "Back to my book" : "Portfolio overview"}</TooltipButton>
           <StudioSettings />
