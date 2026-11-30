@@ -107,7 +107,7 @@ export default function ImageEngine({ book, sectionId, initialPrompt = "", defau
   };
 
   const copyPrompt = async () => {
-    try { await navigator.clipboard.writeText(wrapPrompt(preset, prompt)); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked */ }
+    try { await navigator.clipboard.writeText(wrapPrompt(preset, prompt, sectionId ? book.styleBible : undefined)); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked */ }
   };
 
   return (
