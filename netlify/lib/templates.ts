@@ -22,6 +22,20 @@ export const TEMPLATES: TplDef[] = [
     fields: [{ key: "intro", label: "Instruction (1-2 sentences)", lines: 2, hint: "Glue your cut-outs here" }, { key: "zones", label: "Zone labels (one per line, up to 6)", lines: 5, hint: "Wealth" }] },
   { id: "quotes", label: "Quote boxes (cut-out)", modes: ["planner"], ai: "12 short affirmation lines for cut-out quote boxes, one per line. Mix 1-3 word labels (like Choose joy, Money flows, Own your power) with short phrases under 9 words. Confident, warm and professional, never childish.",
     fields: [{ key: "lines", label: "Quotes (one per line)", lines: 8, hint: "I build with clarity and calm." }] },
+  { id: "jprompt", label: "Journal prompt page", modes: ["planner"], ai: "A reflective journaling page: a short intro (1-2 sentences) and 6 sharp, specific prompts, one per line. Write for the reader and voice described in the Style Bible and book context. Use plain words, no business jargon, no assumptions about gender, no clinical or medical advice.",
+    fields: [{ key: "intro", label: "Intro (1-2 sentences)", lines: 2, hint: "Short intro under the title" }, { key: "prompts", label: "Prompts (one per line, 6 lines)", lines: 7, hint: "One question per line" }] },
+  { id: "jchecklist", label: "Journal checklist page", modes: ["planner"], ai: "A checklist page for the topic in the page title: 14 concrete, checkable items, one per line, each under 12 words. Match the reader and voice in the Style Bible.",
+    fields: [{ key: "intro", label: "Intro (1 sentence)", lines: 2, hint: "Short intro" }, { key: "items", label: "Checklist items (one per line)", lines: 14, hint: "One item per line. Over 16 lines flows to extra pages." }] },
+  { id: "jhabit", label: "Habit tracker", modes: ["planner"], ai: "A weekly habit tracker: an intro (1 sentence) and 8 small daily habits the reader could track, one per line, each under 6 words (for example 'Drink water', 'Move 20 minutes'). Match the reader and voice in the Style Bible.",
+    fields: [{ key: "intro", label: "Intro (1 sentence)", lines: 2, hint: "Short intro" }, { key: "habits", label: "Habits (one per line, up to 8)", lines: 8, hint: "Drink water" }] },
+  { id: "jweekly", label: "Weekly reset sheet", modes: ["planner"], ai: "A weekly reset sheet: an intro (1 sentence) and 4 short end-of-week reflection prompts, one per line. Match the reader and voice in the Style Bible.",
+    fields: [{ key: "intro", label: "Intro (1 sentence)", lines: 2, hint: "Short intro" }, { key: "review", label: "End-of-week prompts (one per line)", lines: 4, hint: "What went well this week?" }] },
+  { id: "jsprint", label: "90-day challenge", modes: ["planner"], ai: "A 90-day challenge page: an intro (1 sentence) and 3 monthly focus lines, one per line, starting 'Month 1:', 'Month 2:', 'Month 3:'. Match the reader and voice in the Style Bible.",
+    fields: [{ key: "intro", label: "Intro (1 sentence)", lines: 2, hint: "Short intro" }, { key: "focus", label: "Monthly focus (one per line, 3 lines)", lines: 4, hint: "Month 1: ..." }] },
+  { id: "jcollage", label: "Vision board canvas", modes: ["planner"], ai: "A vision board page: a one-sentence instruction and 4-6 theme labels for areas of the board that fit the reader (one to three words each, one per line). Match the reader and voice in the Style Bible.",
+    fields: [{ key: "intro", label: "Instruction (1-2 sentences)", lines: 2, hint: "Glue your cut-outs here" }, { key: "zones", label: "Zone labels (one per line, up to 6)", lines: 5, hint: "Health" }] },
+  { id: "jquotes", label: "Affirmation boxes (cut-out)", modes: ["planner"], ai: "12 short affirmation lines for cut-out boxes, one per line. Mix 1-3 word labels with short phrases under 9 words. Match the reader and voice in the Style Bible: real and grounded, never cheesy, never childish, no clinical claims.",
+    fields: [{ key: "lines", label: "Affirmations (one per line)", lines: 8, hint: "I keep my word." }] },
   { id: "letter", label: "Letter spread (A + B)", modes: ["tracing"], ai: "For one letter of a preschool tracing book (ages 4-6): a one-sentence story cue (under 14 words) about the book's mascot (named in the Style Bible) acting out the letter, and a calm parent prompt of at most 2 sentences (under 30 words). The page already lists the numbered stroke steps next to the picture, so do not list them again; the cue is just a friendly line. If you mention a direction, use ONLY these phrases: Pull down, Slide right, Hop over, Loop around.",
     fields: [{ key: "cue", label: "Story cue (1 sentence)", lines: 2, hint: "The mascot pulls down a long line for the letter." }, { key: "parent", label: "Parent prompt (max 2 sentences)", lines: 2, hint: "Trace with your finger first." }] },
   { id: "number", label: "Number spread (1-10)", modes: ["tracing"], ai: "For one number (1 to 10) of a preschool tracing book (ages 4-6): a one-sentence story cue (under 14 words) about the book's mascot counting that many small things, and a calm parent prompt of at most 2 sentences (under 30 words). The page already lists the numbered stroke steps and a counting box, so do not list the steps again. If you mention a direction, use ONLY: Pull down, Slide right, Hop over, Loop around.",
@@ -33,6 +47,9 @@ export const TEMPLATES: TplDef[] = [
   { id: "certificate", label: "Certificate page", modes: ["tracing"], ai: "A 'Great job!' certificate for finishing a preschool tracing book: one short congratulation line (under 14 words) from the book's mascot.",
     fields: [{ key: "cue", label: "Congratulation line (1 sentence)", lines: 2, hint: "You traced every letter and number. Hooray!" }] },
 ];
+/** Journal template ids that reuse a planner layout (only the AI wording differs). */
+export const TPL_ALIAS: Record<string, string> = { jprompt: "guided", jchecklist: "checklist", jweekly: "weekly", jsprint: "sprint", jcollage: "collage", jquotes: "quotes" };
+export const baseTpl = (id?: string) => (id ? TPL_ALIAS[id] ?? id : id);
 export const tplDef = (id?: string) => TEMPLATES.find((t) => t.id === id);
 /** Template pages that carry a mascot picture (Art pack, checks). */
 export const PICTURE_TPLS = ["letter", "number", "warmup", "name", "certificate"];
@@ -58,6 +75,59 @@ export const PLANNER_PACK: PackItem[] = [
   { title: "Cut-Out Sheet 2: Thermometers & Banners", kind: "cutout", summary: "Full-color cut-out progress thermometers and banners, single-sided." },
   { title: "Cut-Out Sheet 3: Quote Boxes", tpl: "quotes", kind: "template", summary: "Affirmation boxes to cut out." },
   { title: "Cut-Out Sheet 4: Photo Tiles", kind: "cutout", summary: "Full-color cut-out photo tiles for the vision board, single-sided." },
+];
+
+
+/** Journal packs. Studio draws the pages; Fill the words writes them in the voice of the tone notes (copied into the Style Bible when it is empty). */
+export const TEEN_TONE = "Voice: a friendly older-sibling coach for teens aged 13-17. Short sentences, plain words, real and encouraging, never preachy, never babyish, no slang that dates quickly. Prompts are specific and easy to start (what, when, who) and never shame. No medical, diagnostic or mental-health advice; for heavy feelings the book points to a trusted adult. Topics stay school, friends, family, goals, habits, money and interests.";
+export const MEN_TONE = "Voice: a straight-talking, steady mentor for adult men. Direct, practical, no fluff, no hype, no macho clichés and no shaming. Prompts are specific and honest (what, when, how much) and push toward small actions. No medical or mental-health advice; for heavy struggles the book points to a doctor, counselor or trusted friend. Topics stay purpose, work, money, health habits, relationships, discipline and legacy.";
+const J = (title: string, tpl: string, summary: string): PackItem => ({ title, tpl, kind: "template", summary });
+export const TEEN_JOURNAL_PACK: PackItem[] = [
+  J("This Is Me", "jprompt", "Who I am right now: what I like, what I am good at, what I want people to know."),
+  J("What Matters to Me", "jprompt", "My values: the things I will not trade away."),
+  J("My Goals This Year", "jprompt", "Three goals for the year and why each one matters."),
+  J("Things I Want to Try", "jchecklist", "A checklist of new things to try this year."),
+  J("Habit Tracker: Month 1", "jhabit", "Small daily habits to track for four weeks."),
+  J("Habit Tracker: Month 2", "jhabit", "Small daily habits to track for four more weeks."),
+  J("Mood & Energy Check-In", "jprompt", "A simple honest check-in on how I feel and what gives or drains my energy."),
+  J("My Calm-Down Toolkit", "jchecklist", "Simple things I can do when I feel stressed: breathe, move, talk, take a break."),
+  J("School & Study Plan", "jweekly", "A weekly plan for classes, homework and tests."),
+  J("Weekly Reset 1", "jweekly", "End-of-week look back and plan."),
+  J("Weekly Reset 2", "jweekly", "End-of-week look back and plan."),
+  J("Friends, Family & Boundaries", "jprompt", "The people who matter and how I want to show up for them."),
+  J("Money & Side-Hustle Ideas", "jprompt", "Saving goals and ways to earn."),
+  J("My Vision Board", "jcollage", "Build the collage with the cut-outs at the back."),
+  J("90-Day Challenge 1", "jsprint", "First 90-day challenge."),
+  J("90-Day Challenge 2", "jsprint", "Second 90-day challenge."),
+  J("Wins & Gratitude", "jprompt", "Wins I am proud of and people and things I am thankful for."),
+  { title: "Cut-Out Sheet 1: Stickers & Badges", kind: "cutout", summary: "Full-color cut-out stickers and badges, single-sided." },
+  { title: "Cut-Out Sheet 2: Photo Tiles", kind: "cutout", summary: "Full-color cut-out photo tiles for the vision board, single-sided." },
+  J("Cut-Out Sheet 3: Affirmation Boxes", "jquotes", "Affirmation boxes to cut out."),
+];
+export const MEN_JOURNAL_PACK: PackItem[] = [
+  J("Where I Am Now", "jprompt", "An honest snapshot of work, health, money, relationships and mind."),
+  J("The Man I Want to Be", "jprompt", "The character and standards I want to live by."),
+  J("My Core Values", "jprompt", "The few values I will not compromise on."),
+  J("Goals for the Year", "jprompt", "Three goals and what each one asks of me."),
+  J("Year Milestones", "jchecklist", "A checklist of milestones across work, health, money and family."),
+  J("Daily Habits: Month 1", "jhabit", "Daily habits to track for four weeks."),
+  J("Daily Habits: Month 2", "jhabit", "Daily habits to track for four more weeks."),
+  J("Health & Energy Plan", "jprompt", "Sleep, movement, food and routines I will keep. Practical, not medical."),
+  J("Money & Career", "jprompt", "Income, savings, skills and the next career move."),
+  J("Relationships & Family", "jprompt", "Wife or partner, kids, friends and the time I give them."),
+  J("Mind & Stress Reset", "jprompt", "What weighs on me and what I will do about it."),
+  J("Weekly Review 1", "jweekly", "End-of-week review and plan."),
+  J("Weekly Review 2", "jweekly", "End-of-week review and plan."),
+  J("Weekly Review 3", "jweekly", "End-of-week review and plan."),
+  J("My Vision Board", "jcollage", "Build the collage with the cut-outs at the back."),
+  J("90-Day Sprint 1", "jsprint", "First 90-day sprint."),
+  J("90-Day Sprint 2", "jsprint", "Second 90-day sprint."),
+  J("90-Day Sprint 3", "jsprint", "Third 90-day sprint."),
+  J("90-Day Sprint 4", "jsprint", "Fourth 90-day sprint."),
+  J("Wins & Lessons", "jprompt", "What worked, what I learned and what I carry into next year."),
+  { title: "Cut-Out Sheet 1: Icons & Badges", kind: "cutout", summary: "Full-color cut-out icons and badges, single-sided." },
+  { title: "Cut-Out Sheet 2: Photo Tiles", kind: "cutout", summary: "Full-color cut-out photo tiles for the vision board, single-sided." },
+  J("Cut-Out Sheet 3: Affirmation Boxes", "jquotes", "Affirmation boxes to cut out."),
 ];
 
 /** Stroke order for the letter spreads. Each stroke is a polyline in a 0-100 box (y down). Phrases are the four allowed cues. */

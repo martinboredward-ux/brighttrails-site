@@ -5,7 +5,7 @@ import { blobToDataUrl, mdToHtml } from "../printableBook";
 import { pagePicture } from "./checks";
 import { GO_RE, pageNumbers, readerText, feedbackOf, linksOf, isEnding, resolveRef, fieldFactOf } from "./gamebook";
 import { MATTER_CSS, matterPages } from "./matter";
-import { LETTER_STROKES, LOWER_STROKES, NUM_STROKES, NUMBER_ITEMS, WARMUPS } from "../../../netlify/lib/templates";
+import { baseTpl, LETTER_STROKES, LOWER_STROKES, NUM_STROKES, NUMBER_ITEMS, WARMUPS } from "../../../netlify/lib/templates";
 import type { Stroke } from "../../../netlify/lib/templates";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -59,14 +59,21 @@ function kpi(s: Section): string[] {
   const rows = m.map((x) => `<tr><td>${esc(x)}</td><td></td><td></td><td></td><td></td><td></td></tr>`).join("");
   return [page("pl", `${head(s)}${intro(s)}<table class="kpi"><thead><tr><th>Metric</th><th>Target</th><th>Wk 1</th><th>Wk 2</th><th>Wk 3</th><th>Wk 4</th></tr></thead><tbody>${rows}</tbody></table><div class="lbl">Pivot check: keep, change or stop?</div>${rule(3)}`)];
 }
+function habit(s: Section): string[] {
+  const hs = lines(s.data?.habits).slice(0, 8);
+  const days = ["M", "T", "W", "T", "F", "S", "S"];
+  const rows = hs.map((x) => `<tr><td>${esc(x)}</td>${days.map(() => `<td></td>`).join("")}</tr>`).join("");
+  const wk = (n: number) => `<div class="lbl">Week ${n}  ·  starting ________</div><table class="kpi hab"><thead><tr><th>Habit</th>${days.map((d) => `<th>${d}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
+  return [page("pl", `${head(s)}${intro(s)}${wk(1)}${wk(2)}<div class="lbl">What I noticed</div>${rule(2)}`), page("pl", `${head(s, "continued")}${wk(3)}${wk(4)}<div class="lbl">What I will keep, change or drop</div>${rule(3)}`)];
+}
 function collage(s: Section): string[] {
   const z = lines(s.data?.zones).slice(0, 6);
   return [page("pl", `${head(s)}${intro(s)}<div class="canvas">${z.map((x) => `<div class="zone"><span>${esc(x)}</span></div>`).join("")}</div><p class="hint">Cut out your favorites from the sheets at the back and glue them in the zones.</p>`)];
 }
-function quotes(s: Section): string[] {
+function quotes(s: Section, jr = false): string[] {
   const q = lines(s.data?.lines), out: string[] = [];
   const per = Math.ceil(q.length / Math.max(1, Math.ceil(q.length / 10))) || 10; // even split: 12 quotes = 6 + 6, never 10 + 2
-  const glyph = ["✦", "♡", "✿", "✧", "❀", "☼"];
+  const glyph = jr ? ["★", "▲", "◆", "●", "■", "✦"] : ["✦", "♡", "✿", "✧", "❀", "☼"];
   for (let k = 0; k < Math.max(q.length, 1); k += per) {
     const chunk = q.slice(k, k + per);
     const boxes = chunk.map((x, n) => {
@@ -309,6 +316,7 @@ h1,h2,h3,.kick,.lbl,.mh,.bigl,.trcue { font-family: 'Fredoka','Nunito',sans-seri
 .rv { list-style: none; margin: 0; padding: 0; font-size: 11.5pt; }
 .kpi { width: 100%; border-collapse: collapse; font-size: 11.5pt; flex: 1; }
 .kpi th { background: #b9c9b5; padding: 0.07in; border: 1.5px solid #fff; font-family: Fredoka, sans-serif; }
+.kpi.hab { flex: none; margin-bottom: 0.08in; } .kpi.hab td { height: 0.36in; } .kpi.hab td:first-child, .kpi.hab th:first-child { width: 2.4in; text-align: left; }
 .kpi td { border: 1.5px solid #b9c9b5; background: #fff; height: 0.52in; padding: 0 0.08in; }
 .page.fullpic { padding: 0; } .fullpic img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .hdrpic { max-width: 100%; max-height: 3.2in; width: auto; height: auto; object-fit: contain; align-self: center; border-radius: 0.2in; flex: 0 0 auto; }
@@ -385,7 +393,8 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
       body.push(page(`gb${s.kind === "detour" ? " detour" : ""}`, `${book.studio?.progressMap === false ? "" : gbMap(book, s)}${s.kind === "detour" ? `<span class="tag">DETOUR</span>` : ""}<h2>${esc(s.title)}</h2>${pic ? `<img${book.studio?.picFrame === false ? "" : ' class="gpic"'} src="${pic}" alt="">` : ""}${gbBody(readerText(s.draft) || s.summary, nums, feedback.get(s.id))}<div class="pgno">${n}</div>`));
       continue;
     }
-    switch (s.tpl) {
+    switch (baseTpl(s.tpl)) {
+      case "jhabit": body.push(...habit(s)); break;
       case "guided": body.push(...guided(s)); break;
       case "checklist": body.push(...checklist(s)); break;
       case "thermometer": body.push(...thermometer(s)); break;
@@ -394,7 +403,7 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
       case "weekly": body.push(...weekly(s)); break;
       case "kpi": body.push(...kpi(s)); break;
       case "collage": body.push(...collage(s)); break;
-      case "quotes": body.push(...quotes(s)); break;
+      case "quotes": body.push(...quotes(s, !!s.tpl?.startsWith("j"))); break;
       case "letter": body.push(...letter(s, pic)); break;
       case "number": body.push(...numberSpread(s, pic)); break;
       case "warmup": body.push(...warmup(s, pic)); break;

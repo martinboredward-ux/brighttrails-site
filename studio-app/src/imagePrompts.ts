@@ -106,6 +106,7 @@ export function mascotName(book: { characters?: { name: string; kind?: string }[
 }
 
 /** A calm scene for each planner template page (only used when the page has no scene of its own). {who} is the Library mascot, else a generic woman. */
+const JOURNAL_SCENE = "{who} sits by a bright window with a notebook and a mug, looking out at a calm, hopeful view, seen from the side or behind, soft natural light.";
 const PLANNER_SCENES: Record<string, string> = {
   guided: "{who} sits at a light wooden desk by a bright window with a ceramic mug and a green plant, looking out thoughtfully at a calm morning view.",
   thermometer: "{who} climbs a sunlit mountain trail toward a distant summit, seen from behind, with soft clouds and wide open sky.",
@@ -158,9 +159,10 @@ export function defaultScenePrompt(s: Section, mascot = "", mode = ""): string {
     return `Tall portrait page (2:3, taller than wide), items in a neat grid with even spacing: ${items}. ${tail}`;
   }
   // Planner template pages (guided, checklist, collage...): the page layout is drawn in code, so the picture is one calm scene. The page title and summary are layout instructions, never the scene.
-  if (mode === "planner" && s.kind === "template" && s.tpl && PLANNER_SCENES[s.tpl]) {
-    const who = mascot && mascot !== "the mascot" ? mascot : "a polished professional woman";
-    return `One single calm editorial scene: ${PLANNER_SCENES[s.tpl].replace("{who}", who)} A cohesive lifestyle scene with real depth. No collage, no photo grid, no panels, no layout elements of any kind, no readable pictures on any board or wall, no text.`;
+  if (mode === "planner" && s.kind === "template" && s.tpl && (PLANNER_SCENES[s.tpl] || s.tpl.startsWith("j"))) {
+    const journal = s.tpl.startsWith("j");
+    const who = mascot && mascot !== "the mascot" ? mascot : journal ? "a person" : "a polished professional woman";
+    return `One single calm editorial scene: ${(journal ? JOURNAL_SCENE : PLANNER_SCENES[s.tpl]).replace("{who}", who)} A cohesive lifestyle scene with real depth. No collage, no photo grid, no panels, no layout elements of any kind, no readable pictures on any board or wall, no text.`;
   }
   if (mode === "planner" && s.kind !== "template") {
     // Planner pictures are one calm scene. Layout words from the page spec (canvas, matrix, checklist...) made the AI draw whole collages.

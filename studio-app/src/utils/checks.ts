@@ -89,8 +89,9 @@ export function estimatePages(book: Book, o: PageOpts = {}): number {
       if (tpl) {
         if (s.kind === "cutout") n += 2;
         else if (s.tpl === "letter" || s.tpl === "number") n += 2;
-        else if (s.tpl === "quotes") n += 2;
-        else if (s.tpl === "checklist") n += Math.max(1, Math.ceil((s.data?.items ?? "").split("\n").filter((x) => x.trim()).length / 16));
+        else if (s.tpl === "quotes" || s.tpl === "jquotes") n += 2;
+        else if (s.tpl === "jhabit") n += 2;
+        else if (s.tpl === "checklist" || s.tpl === "jchecklist") n += Math.max(1, Math.ceil((s.data?.items ?? "").split("\n").filter((x) => x.trim()).length / 16));
         else n += 1;
       } else n += s.kind === "coloring" ? 2 : book.mode === "activity" ? 2 : 1;
     }

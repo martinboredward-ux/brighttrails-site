@@ -1,5 +1,5 @@
 import type { Action, Book, Section } from "../types";
-import { PLANNER_PACK, letterPack, numberPack, warmupPack, namePage, certificatePage, type PackItem } from "../../../netlify/lib/templates";
+import { PLANNER_PACK, TEEN_JOURNAL_PACK, MEN_JOURNAL_PACK, TEEN_TONE, MEN_TONE, letterPack, numberPack, warmupPack, namePage, certificatePage, type PackItem } from "../../../netlify/lib/templates";
 import { TooltipButton, Tip } from "./TooltipButton";
 import JobStatus from "./JobStatus";
 import { pathCheck, fiftyWordCheck, cutOffCheck, linkFixes, type LinkFix } from "../utils/gamebook";
@@ -30,6 +30,11 @@ export default function NewModePanel({ book, update, commit, run }: Props) {
     const at = where === "front" ? 0 : where === "beforeLetters" ? (firstLetter < 0 ? secs.length : firstLetter) : where === "afterLetters" ? (lastCounted >= 0 ? lastCounted + 1 : certAt >= 0 ? certAt : secs.length) : secs.length;
     update({ sections: [...secs.slice(0, at), ...news, ...secs.slice(at)] });
   };
+  // Journal packs: insert the pages, and copy the tone notes into the Style Bible when it is empty so Fill the words writes in that voice.
+  const addJournal = (pack: PackItem[], tone: string) => {
+    add(pack);
+    if (!(book.styleBible ?? "").trim()) update({ styleBible: tone });
+  };
   const fixes = mode === "gamebook" ? linkFixes(book) : [];
   // A restore point is saved in the same update, so one click on Restore (Tab 6) undoes it.
   const applyFixes = (list: LinkFix[]) => {
@@ -53,6 +58,8 @@ export default function NewModePanel({ book, update, commit, run }: Props) {
               if (!confirm(`Make ${hit.length} page(s) full-page picture pages? Their written notes stay saved but will not print.`)) return;
               update({ sections: book.sections.map((x) => (hit.includes(x) ? { ...x, kind: "picture" as const } : x)) });
             }}>Make every page that has a picture a full-page picture</TooltipButton>
+            <TooltipButton className="btn" disabled={running} tip="A journal for teens 13-17: about me, values, goals, habit trackers, check-ins, study plan, weekly resets, vision board, 90-day challenges and cut-outs. Adds a friendly, non-preachy tone to the Style Bible if it is empty. Then press Fill the words." onClick={() => addJournal(TEEN_JOURNAL_PACK, TEEN_TONE)}>Insert the teen journal pack ({TEEN_JOURNAL_PACK.length} pages)</TooltipButton>
+            <TooltipButton className="btn" disabled={running} tip="A journal for men: where I am, the man I want to be, values, goals, habit trackers, health, money, relationships, weekly reviews, vision board, 90-day sprints and cut-outs. Adds a direct, practical tone to the Style Bible if it is empty. Then press Fill the words." onClick={() => addJournal(MEN_JOURNAL_PACK, MEN_TONE)}>Insert the men's journal pack ({MEN_JOURNAL_PACK.length} pages)</TooltipButton>
             <TooltipButton className="btn-alt" disabled={running} onClick={() => add(PLANNER_PACK.filter((p) => p.kind === "cutout" || p.tpl === "quotes"))}>Insert cut-out sheets only</TooltipButton>
             <TooltipButton className="btn-alt" disabled={running} onClick={() => update({ sections: [...book.sections, { id: `s${Date.now().toString(36)}`, title: "Cut-out sheet", summary: "Full-color single-sided cut-out sheet.", draft: "", kind: "cutout" }] })}>+ one cut-out sheet</TooltipButton>
           </div>
