@@ -152,6 +152,15 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
     } catch (e) { fail(e); } finally { setPdfBusy(false); }
   };
 
+  /** Reorders one section to a new index. Gamebook links use page ids, so nothing else needs rewriting. */
+  const moveSection = (id: string, to: number) => {
+    const from = book.sections.findIndex((x) => x.id === id);
+    if (from < 0 || to < 0 || to >= book.sections.length || from === to) return;
+    const next = [...book.sections];
+    const [it] = next.splice(from, 1);
+    next.splice(to, 0, it);
+    update({ sections: next });
+  };
   const newMode = book.mode === "planner" || book.mode === "tracing" || book.mode === "gamebook";
   const presetFor = (sec: Book["sections"][number]) => (sec.kind === "cutout" ? "cutout" : sec.kind === "picture" ? "planner" : book.mode === "planner" ? "planner" : book.mode === "tracing" ? "library_bw" : book.mode === "activity" ? "coloring" : "storybook") as import("../types").StylePreset;
   const [tplBusy, setTplBusy] = useState(false);
@@ -252,6 +261,9 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                 <TooltipButton className="flex-1 text-left text-sm font-semibold" onClick={() => setOpen(open === s.id ? null : s.id)}>
                   {i + 1}. {s.title} {s.draft ? <span className="text-xs font-normal text-green">· drafted</span> : null}
                 </TooltipButton>
+                <TooltipButton className="btn-alt !px-2 !py-1" disabled={running || i === 0} tip="Move this page up one place. Links use page ids, so they keep working." onClick={() => moveSection(s.id, i - 1)}>↑</TooltipButton>
+                <TooltipButton className="btn-alt !px-2 !py-1" disabled={running || i === book.sections.length - 1} tip="Move this page down one place." onClick={() => moveSection(s.id, i + 1)}>↓</TooltipButton>
+                <TooltipButton className="btn-alt !px-2 !py-1" disabled={running} tip="Move this page to a page number you type (e.g. 10). Page numbers and the map update; links use ids so they keep working." onClick={() => { const v = window.prompt(`Move “${s.title}” to which page number (1-${book.sections.length})?`, String(i + 1)); const n = Math.round(Number(v)); if (v && n >= 1 && n <= book.sections.length) moveSection(s.id, n - 1); }}>Move to…</TooltipButton>
                 <TooltipButton className="btn-alt !px-3 !py-1" disabled={running || s.kind === "coloring" || s.kind === "cutout" || s.kind === "picture" || !!s.tpl} tip={s.kind === "coloring" || s.kind === "cutout" ? "A picture-only page has no text to draft." : s.tpl ? "Template pages are written with Fill the words with AI." : undefined} onClick={() => run("draft_section", s.id)}>Draft</TooltipButton>
                 {book.mode === "planner" && !s.tpl && s.kind !== "cutout" && s.kind !== "picture" && (s.draft.match(/\S+/g) ?? []).length > 300 && (
                   <>
