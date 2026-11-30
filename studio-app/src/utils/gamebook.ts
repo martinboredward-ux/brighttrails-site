@@ -1,8 +1,28 @@
 import type { Book, Section } from "../types";
 import type { Finding } from "./checks";
 
-export const GO_RE = /\[GO:\s*([^\]\s]+)\s*\]/gi;
-export const linksOf = (s: Section): string[] => [...s.draft.matchAll(GO_RE)].map((m) => m[1]);
+/** [GO: something]: the something can be a page id, a page number (e.g. 12) or a page title (e.g. The Dolphin Door). */
+export const GO_RE = /\[GO:\s*([^\]]+?)\s*\]/gi;
+const normRef = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Finds the page a link points to. Order: exact id, page number, exact title, then a title that contains the words. Returns undefined when nothing (or more than one page) matches. */
+export function resolveRef(book: Book, ref: string): string | undefined {
+  const r = ref.trim(), secs = book.sections;
+  const byId = secs.find((s) => s.id === r);
+  if (byId) return byId.id;
+  const num = /^(?:p(?:age)?\.?\s*)?(\d{1,3})$/i.exec(r);
+  if (num) return secs[Number(num[1]) - 1]?.id;
+  const q = normRef(r);
+  if (!q) return undefined;
+  const exact = secs.filter((s) => normRef(s.title) === q);
+  if (exact.length === 1) return exact[0].id;
+  if (exact.length > 1) return undefined;
+  const part = secs.filter((s) => normRef(s.title).includes(q));
+  return part.length === 1 ? part[0].id : undefined;
+}
+
+/** Links on a page. With the book given, each link is turned into the page id it points to (unresolved links stay as typed so the check can report them). */
+export const linksOf = (s: Section, book?: Book): string[] => [...s.draft.matchAll(GO_RE)].map((m) => (book ? resolveRef(book, m[1]) ?? m[1] : m[1]));
 const ENDING = /victory|finish|ending|summit|treasure|you win|the end|champion|reached/i;
 export const isEnding = (s: Section) => ENDING.test(s.title) || /\[END\]/i.test(s.draft);
 
@@ -16,9 +36,9 @@ export function pathCheck(book: Book): Finding[] {
   const add = (s: Section, text: string, level: Finding["level"] = "fix") => out.push({ sectionId: s.id, where: where(s), level, text });
   const edges = new Map<string, string[]>();
   for (const s of secs) {
-    const to = linksOf(s);
+    const to = linksOf(s, book);
     edges.set(s.id, to.filter((t) => ids.has(t)));
-    for (const t of to) if (!ids.has(t)) add(s, `Links to “${t}”, which is not a page id in this book. Use the id shown next to the page title.`);
+    for (const t of to) if (!ids.has(t)) add(s, `Links to “${t}”, which matches no page in this book (or matches more than one). Use the exact page title, the page number or the page id.`);
     if (!to.length && !isEnding(s) && s.draft.trim()) add(s, "This page has no [GO: …] link and is not marked as an ending (title with Victory/Finish, or [END] in the text). Readers get stuck here.");
   }
   const start = secs[0].id;
@@ -36,17 +56,32 @@ export function pathCheck(book: Book): Finding[] {
   for (const s of secs) if (seen.has(s.id) && !good.has(s.id) && !isEnding(s) && edges.get(s.id)?.length) add(s, "A reader can enter this page and never reach an ending (a loop with no exit). Add a way back or on.");
   // A page that asks a question needs two or more choices that go somewhere; the last page should not send a wrong answer back to the start.
   for (const s of secs) {
-    const n = linksOf(s).length;
+    const n = linksOf(s, book).length;
     if (/\bquestion\b/i.test(s.draft) && n === 1 && !isEnding(s)) add(s, "This page asks a question but has only one choice link. Readers need at least two choices (a right and a wrong one), each with its own [GO: …].");
     if (isEnding(s) && n > 0) {
       const first = secs[0].id, prev = secs[secs.indexOf(s) - 1]?.id;
-      const bad = linksOf(s).filter((t) => t === first);
+      const bad = linksOf(s, book).filter((t) => t === first);
       if (bad.length) add(s, `The ending sends a wrong answer all the way back to the first page. Link it to this page itself (retry) or to the page before it${prev ? ` (${prev})` : ""} instead.`);
     }
   }
   // Detours should lead back.
   for (const s of secs) if (s.kind === "detour" && !(edges.get(s.id)?.length)) add(s, "A detour page should link back with [GO: …].", "note");
   return out;
+}
+
+/** The "Field Fact" text of a page draft (empty when there is none). */
+export function fieldFactOf(draft: string): string {
+  const blocks = draft.split(/\n\s*(?:[-*_]{3,})\s*\n/);
+  for (const b of blocks) {
+    const lines = b.split("\n");
+    const i = lines.findIndex((l) => l.trim());
+    if (i < 0) continue;
+    const m = /^[\s#*_]*(?:[a-z' ]*field fact|[a-z' ]*micro-explanation)[\s*_:]*(.*)$/i.exec(lines[i]);
+    if (!m) continue;
+    const text = [m[1], ...lines.slice(i + 1)].join(" ").replace(/[*_]/g, "").replace(/\s+/g, " ").trim();
+    if (text) return text;
+  }
+  return "";
 }
 
 /** Explanations over 50 words (the style bible's rule). Looks at lines that start with Explanation, Why, Fact, Answer, Fun fact. */

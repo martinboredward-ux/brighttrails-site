@@ -82,6 +82,10 @@ export interface BookStudio {
   seriesNo?: string;
   /** Gamebook: draw the progress map at the top of every page (default on; false turns it off). */
   progressMap?: boolean;
+  /** Gamebook: add a "Facts to Remember" recap of every Field Fact at the back (default off). */
+  factKey?: boolean;
+  /** Gamebook: add a "My Mission Badges" tally page at the back, one badge per Victory page (default off). */
+  badgePage?: boolean;
   detailsFill?: { at: string; filled: string[]; kept: string[]; ideas: string[] };
   flags?: Flag[];
   snapshots?: Snapshot[];

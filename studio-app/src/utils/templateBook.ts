@@ -3,7 +3,7 @@ import { trimDims } from "./trims";
 import { fetchImageBlob } from "../api";
 import { blobToDataUrl, mdToHtml } from "../printableBook";
 import { pagePicture } from "./checks";
-import { GO_RE, pageNumbers, readerText, feedbackOf, linksOf, isEnding } from "./gamebook";
+import { GO_RE, pageNumbers, readerText, feedbackOf, linksOf, isEnding, resolveRef, fieldFactOf } from "./gamebook";
 import { MATTER_CSS, matterPages } from "./matter";
 import { LETTER_STROKES, LOWER_STROKES, NUM_STROKES, NUMBER_ITEMS, WARMUPS } from "../../../netlify/lib/templates";
 import type { Stroke } from "../../../netlify/lib/templates";
@@ -15,6 +15,8 @@ const rule = (n: number) => Array.from({ length: n }, () => `<div class="wl"></d
 // ---------- planner pages (full color) ----------
 /** The picture for the section being built, so every template page can show it under its title band. */
 let PIC = "";
+/** Resolves a [GO: …] link (id, page number or title) for the book being built. */
+let REF: (ref: string) => string | undefined = (r) => r;
 const head = (s: Section, kicker?: string) => `<div class="band">${kicker ? `<span class="kick">${esc(kicker)}</span>` : ""}<h2>${esc(s.title)}</h2></div>${PIC && !kicker ? `<img class="hdrpic" src="${PIC}" alt="">` : ""}`;
 const intro = (s: Section) => (s.data?.intro ? `<p class="intro">${esc(s.data.intro)}</p>` : "");
 const page = (cls: string, inner: string, extra = "") => `<section class="page ${cls}" ${extra}>${inner}</section>`;
@@ -212,7 +214,7 @@ function gbMap(book: Book, s: Book["sections"][number]): string {
   const pos = (i: number) => ({ x: x0 + step * i, y: 40 + (i % 2 ? 7 : -7) });
   const idx = new Map(main.map((m, i) => [m.id, i]));
   const anchorOf = (d: Book["sections"][number]) => {
-    const from = main.findIndex((m) => linksOf(m).includes(d.id));
+    const from = main.findIndex((m) => linksOf(m, book).includes(d.id));
     if (from >= 0) return from;
     let a = 0;
     for (const x of secs) { if (x.id === d.id) break; if (x.kind !== "detour") a = idx.get(x.id) ?? a; }
@@ -253,7 +255,23 @@ function gbBody(text: string, nums: Map<string, number>, fb?: { ok: boolean; tex
   return `${fbHtml}<div class="txt">${miniMd(story.trim(), nums)}</div>${choices ? `<div class="choices"><div class="chead">What will you do?</div>${miniMd(choices, nums)}</div>` : ""}`;
 }
 
-const miniMd = (t: string, nums: Map<string, number>) => mdToHtml(t.replace(GO_RE, (_m, id) => (nums.has(id) ? `**Turn to page ${nums.get(id)}**` : `**(missing page ${id})**`)).replace(/\[END\]/gi, "**THE END**"));
+/** Optional gamebook back pages: facts recap and mission-badge tally. Both are off unless switched on in Gamebook tools. */
+function gamebookBackPages(book: Book, nums: Map<string, number>): string[] {
+  const out: string[] = [];
+  if (book.studio?.factKey) {
+    const items = book.sections.map((s) => ({ s, f: fieldFactOf(s.draft) })).filter((x) => x.f);
+    for (let i = 0; i < items.length; i += 7) {
+      out.push(page("gb", `<div class="band"><span class="kick">Check your facts</span><h2>Facts to Remember${i ? " (continued)" : ""}</h2></div>${i ? "" : `<p class="intro">Every page of the adventure taught you something. Here is the whole field notebook in one place.</p>`}<ul class="fk">${items.slice(i, i + 7).map(({ s, f }) => `<li><b>Page ${nums.get(s.id) ?? ""}: ${esc(s.title)}</b><br>${esc(f)}</li>`).join("")}</ul>`));
+    }
+  }
+  if (book.studio?.badgePage) {
+    const wins = book.sections.filter((s) => s.kind !== "detour" && /victory/i.test(s.title));
+    if (wins.length) out.push(page("gb", `<div class="band"><span class="kick">Mission tally</span><h2>My Mission Badges</h2></div><p class="intro">Finished a mission? Color in its badge and write the date.</p><div class="badges">${wins.map((s, i) => `<div class="badge"><div class="ring">${i + 1}</div><b>${esc(s.title.replace(/\bvictory\b/i, "").trim() || `Mission ${i + 1}`)}</b><span class="wl"></span></div>`).join("")}</div>`));
+  }
+  return out;
+}
+
+const miniMd = (t: string, nums: Map<string, number>) => mdToHtml(t.replace(GO_RE, (_m, ref: string) => { const id = REF(ref); return id && nums.has(id) ? `**Turn to page ${nums.get(id)}**` : `**(missing page ${ref})**`; }).replace(/\[END\]/gi, "**THE END**"));
 
 const CSS = (w: number, h: number) => `
 @page { size: ${w}in ${h}in; margin: 0; }
@@ -327,6 +345,7 @@ ${MATTER_CSS}
 .gb.detour { border: 0.28in solid transparent; border-image: repeating-linear-gradient(45deg, #f2c200 0 0.22in, #222 0.22in 0.44in) 40; padding: 0.55in; }
 .gb .tag { display: inline-block; align-self: flex-start; background: #f2c200; color: #222; font: 700 11pt Fredoka, sans-serif; padding: 0.04in 0.14in; border-radius: 999px; letter-spacing: 1px; }
 .gb .fb { border-left: 0.07in solid #2f7d4f; background: #eef6ee; padding: 0.1in 0.16in; border-radius: 0.08in; font-size: 12.5pt; line-height: 1.4; font-style: italic; } .gb .fb.bad { border-left-color: #b4411f; background: #fbeee9; } .gb .fb p { margin: 0; } .gb .choices { margin-top: auto; border: 2.5pt solid #2c3a33; border-radius: 0.14in; padding: 0.14in 0.2in; background: #fff; } .gb .chead { font: 700 12pt Fredoka, sans-serif; letter-spacing: 1px; text-transform: uppercase; color: #b4411f; margin-bottom: 0.06in; } .gb .choices p { margin: 0 0 0.07in; } .gb .choices ul { margin: 0; padding-left: 0.25in; } .gb .gbmap { width: 100%; height: auto; max-height: 1.15in; align-self: center; } .gb img { max-width: 100%; max-height: 3in; object-fit: contain; align-self: center; }
+.gb .fk { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.12in; font-size: 11.5pt; line-height: 1.38; } .gb .fk li { border-bottom: 1px dashed #b9c9b5; padding-bottom: 0.08in; } .gb .badges { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.25in; } .gb .badge { display: flex; flex-direction: column; align-items: center; gap: 0.08in; text-align: center; font-size: 12pt; } .gb .badge .ring { width: 1.4in; height: 1.4in; border: 3pt dashed #c9a24b; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 600 28pt Fredoka, sans-serif; color: #c9a24b; } .gb .badge .wl { width: 80%; }
 @media print { html, body { background: #fff; } .page { margin: 0; } .tip { display: none; } }
 `;
 
@@ -351,6 +370,7 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
   const feedback = new Map<string, { ok: boolean; text: string }>();
   if (book.mode === "gamebook") for (const x of book.sections) for (const f of feedbackOf(x.draft)) if (!feedback.has(f.id)) feedback.set(f.id, f);
 
+  REF = (r) => resolveRef(book, r);
   const body: string[] = [];
   for (const s of book.sections) {
     const pic = imgs.get(s.id);
@@ -383,7 +403,9 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
     }
   }
   PIC = "";
-  const all = [...front, ...body, ...mat.back];
+  REF = (r) => r;
+  const extra: string[] = book.mode === "gamebook" ? gamebookBackPages(book, nums) : [];
+  const all = [...front, ...body, ...extra, ...mat.back];
   if (opts.evenPages !== false && all.length % 2) all.push(`<section class="page blank" aria-label="Blank page to make the page count even"></section>`);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

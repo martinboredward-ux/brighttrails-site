@@ -278,7 +278,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
               {open === s.id && (
                 <div className="space-y-2 border-t border-line p-3">
                   <input className="field" value={s.title} readOnly={running} onChange={(e) => setSection(s.id, { title: e.target.value })} />
-                  {book.mode === "gamebook" && <p className="text-xs text-muted">Page id for links: <code className="rounded bg-forest/10 px-1">{s.id}</code> (write [GO: {s.id}] in another page to send the reader here).</p>}
+                  {book.mode === "gamebook" && <p className="text-xs text-muted">Page id for links: <code className="rounded bg-forest/10 px-1">{s.id}</code> (or write [GO: {s.title}] in another page to send the reader here).</p>}
                   {(book.mode === "planner" || book.mode === "gamebook") && (
                     <label className="text-xs text-muted">Page type
                       <select className="field mt-1 !w-auto" value={s.kind ?? ""} onChange={(e) => setSection(s.id, { kind: (e.target.value || undefined) as Book["sections"][number]["kind"] })}>

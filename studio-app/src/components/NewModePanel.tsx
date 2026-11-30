@@ -63,10 +63,18 @@ export default function NewModePanel({ book, update, commit, run }: Props) {
       )}
       {mode === "gamebook" && (
         <>
-          <p className="hint">Write choices as [GO: page-id] (the id is shown next to each page title). At export Studio prints the real page numbers. A page whose title says Victory, or that contains [END], is an ending. Detour pages get a caution-tape border.</p>
+          <p className="hint">Write choices as [GO: The Page Title] (or the page number, or the page id). Titles are the easiest, and they keep working when you move pages. At export Studio prints the real page numbers. A page whose title says Victory, or that contains [END], is an ending. Detour pages get a caution-tape border.</p>
           <label className="flex cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" checked={book.studio?.progressMap !== false} onChange={(e) => update({ studio: { ...meta(book), progressMap: e.target.checked } as Book["studio"] })} />
             Draw a progress map at the top of every page (numbered stops, your current stop lit, detours as side loops). Drawn by Studio, no pictures needed.
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" checked={!!book.studio?.factKey} onChange={(e) => update({ studio: { ...meta(book), factKey: e.target.checked } as Book["studio"] })} />
+            Add a "Facts to Remember" recap at the back (every Field Fact, with its page number).
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" checked={!!book.studio?.badgePage} onChange={(e) => update({ studio: { ...meta(book), badgePage: e.target.checked } as Book["studio"] })} />
+            Add a "My Mission Badges" page at the back (one badge to color in per Victory page).
           </label>
           <div className="space-y-1 text-sm">
             <p className="label">Path &amp; rules check</p>
