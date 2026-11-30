@@ -1,10 +1,10 @@
 import type { Action, Book, Section } from "../types";
 import { PLANNER_PACK, letterPack, numberPack, warmupPack, namePage, certificatePage, type PackItem } from "../../../netlify/lib/templates";
-import { TooltipButton } from "./TooltipButton";
+import { TooltipButton, Tip } from "./TooltipButton";
 import JobStatus from "./JobStatus";
-import { pathCheck, fiftyWordCheck, cutOffCheck } from "../utils/gamebook";
+import { pathCheck, fiftyWordCheck, cutOffCheck, linkFixes, type LinkFix } from "../utils/gamebook";
 import MatterEditor from "./MatterEditor";
-import { meta } from "../utils/studioMeta";
+import { meta, withSnapshot } from "../utils/studioMeta";
 
 const toSections = (pack: PackItem[]): Section[] => pack.map((p, i) => ({ id: `s${Date.now().toString(36)}${i}`, title: p.title, summary: p.summary ?? "", draft: "", kind: p.kind, tpl: p.tpl, data: p.data }));
 
@@ -29,6 +29,15 @@ export default function NewModePanel({ book, update, commit, run }: Props) {
     const certAt = secs.findIndex((x) => x.tpl === "certificate");
     const at = where === "front" ? 0 : where === "beforeLetters" ? (firstLetter < 0 ? secs.length : firstLetter) : where === "afterLetters" ? (lastCounted >= 0 ? lastCounted + 1 : certAt >= 0 ? certAt : secs.length) : secs.length;
     update({ sections: [...secs.slice(0, at), ...news, ...secs.slice(at)] });
+  };
+  const fixes = mode === "gamebook" ? linkFixes(book) : [];
+  // A restore point is saved in the same update, so one click on Restore (Tab 6) undoes it.
+  const applyFixes = (list: LinkFix[]) => {
+    const sections = book.sections.map((x) => {
+      const d = list.filter((f) => f.sectionId === x.id).reduce((acc, f) => f.apply(acc), x.draft);
+      return d === x.draft ? x : { ...x, draft: d };
+    });
+    update({ studio: withSnapshot(book, "Before link fixes"), sections });
   };
   return (
     <section className="card space-y-3">
@@ -80,6 +89,21 @@ export default function NewModePanel({ book, update, commit, run }: Props) {
             <input type="checkbox" checked={!!book.studio?.badgePage} onChange={(e) => update({ studio: { ...meta(book), badgePage: e.target.checked } as Book["studio"] })} />
             Add a "My Mission Badges" page at the back (one badge to color in per Victory page).
           </label>
+          <div className="space-y-2 rounded-lg border border-line p-3 text-sm">
+            <p className="label"><Tip what="Studio looks for links you would otherwise type by hand and proposes them. Nothing changes until you press Apply. A restore point is saved first, and you can undo in Tab 6 (Studio Tools).">Link helper</Tip></p>
+            <p className="hint">Two things it can do: (1) an ending page such as a Victory with no link gets “Next stop” pointing at the page after it; (2) on a question page where you linked the right answer, the answers without a link get a try-again link to the same page.</p>
+            {fixes.length ? (
+              <>
+                <ul className="space-y-1">{fixes.map((f, i) => (
+                  <li key={i} className="flex flex-wrap items-start gap-2">
+                    <span className="flex-1"><b>{f.where}:</b> {f.what}</span>
+                    <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" disabled={running} tip={f.kind === "next" ? "Adds one line to the end of this page's draft: Next stop with a link to the page that follows it in your order. If you later move pages, the link still finds its page by title." : "Adds a try-again link to each answer line that has none, pointing back to this same page. Your linked right answer is not touched."} onClick={() => applyFixes([f])}>Apply</TooltipButton>
+                  </li>))}</ul>
+                <TooltipButton className="btn" disabled={running} tip="Applies every fix listed above in one go after saving a restore point. Review the list first; you can undo in Tab 6 (Studio Tools)." onClick={() => { if (confirm(`Apply all ${fixes.length} link fix(es)? A restore point is saved first.`)) applyFixes(fixes); }}>Apply all {fixes.length} fixes</TooltipButton>
+                <p className="hint">Applied fixes change the page text in the editor. Press Save afterwards, then check the Path &amp; rules check below.</p>
+              </>
+            ) : <p className="text-green">✓ Nothing to link. Every ending has a link and every question answer has a destination.</p>}
+          </div>
           <div className="space-y-1 text-sm">
             <p className="label">Path &amp; rules check</p>
             {gb.length ? <ul className="space-y-1">{gb.map((f, i) => <li key={i} className={f.level === "fix" ? "text-accent" : "text-muted"}>{f.level === "fix" ? "✗" : "○"} <b>{f.where}:</b> {f.text}</li>)}</ul> : <p className="text-green">✓ Every page can be reached and every reader can finish.</p>}

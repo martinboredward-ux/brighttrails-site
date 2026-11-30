@@ -172,3 +172,35 @@ export function cutOffCheck(book: Book): Finding[] {
   });
   return out;
 }
+
+export interface LinkFix { sectionId: string; where: string; kind: "next" | "retry"; what: string; apply: (draft: string) => string }
+
+const CHOICE_LINE = /^\s*(?:[-*]\s*)?[*_]*\(?[A-Da-d][).:][*_]*\s+\S/;
+const addBlock = (draft: string, text: string) => `${draft.replace(/\s+$/, "")}${/^\s*(?:[-*_]{3,})\s*$/m.test(draft) ? "\n\n---\n\n" : "\n\n"}${text}`;
+
+/**
+ * Link fixes Studio can propose (never applied silently):
+ *  - "next": an ending page (Victory) with no [GO: …] gets "Next stop: [GO: <the page after it>]".
+ *  - "retry": on a question page where a choice line has its own [GO: …] (the right answer), choice lines (A) B) C)) with no link get a retry link to the same page.
+ * Free (code). The person approves each fix, or all of them.
+ */
+export function linkFixes(book: Book): LinkFix[] {
+  const out: LinkFix[] = [];
+  const secs = book.sections;
+  secs.forEach((s, i) => {
+    if (!s.draft.trim()) return;
+    const where = `Page ${i + 1}: ${s.title}`;
+    const next = secs[i + 1];
+    if (isEnding(s) && !linksOf(s, book).length && next) {
+      out.push({ sectionId: s.id, where, kind: "next", what: `Add “Next stop: [GO: ${next.title}]” to the end of this ending page, so readers move on to page ${i + 2}.`, apply: (d) => (linksOf({ ...s, draft: d }, book).length ? d : addBlock(d, `Next stop: [GO: ${next.title}]`)) });
+    }
+    const lines = s.draft.split("\n");
+    const choice = lines.map((l, k) => (CHOICE_LINE.test(l) ? k : -1)).filter((k) => k >= 0);
+    const linked = choice.filter((k) => /\[GO:/i.test(lines[k]));
+    const bare = choice.filter((k) => !/\[GO:/i.test(lines[k]));
+    if (choice.length >= 2 && linked.length >= 1 && bare.length) {
+      out.push({ sectionId: s.id, where, kind: "retry", what: `${bare.length} answer line(s) have no link. Add [GO: ${s.title}] to ${bare.length === 1 ? "it" : "each"}, so a wrong answer lets the reader try this page again.`, apply: (d) => d.split("\n").map((l) => (CHOICE_LINE.test(l) && !/\[GO:/i.test(l) ? `${l.replace(/\s+$/, "")} [GO: ${s.title}]` : l)).join("\n") });
+    }
+  });
+  return out;
+}
