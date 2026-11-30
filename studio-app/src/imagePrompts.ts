@@ -105,6 +105,19 @@ export function mascotName(book: { characters?: { name: string; kind?: string }[
   return (book.characters ?? []).find((c) => (c.kind ?? "character") === "character")?.name?.trim() || "the mascot";
 }
 
+/** A calm scene for each planner template page (only used when the page has no scene of its own). {who} is the Library mascot, else a generic woman. */
+const PLANNER_SCENES: Record<string, string> = {
+  guided: "{who} sits at a light wooden desk by a bright window with a ceramic mug and a green plant, looking out thoughtfully at a calm morning view.",
+  thermometer: "{who} climbs a sunlit mountain trail toward a distant summit, seen from behind, with soft clouds and wide open sky.",
+  checklist: "{who} stands on a sunny terrace with a ceramic mug, smiling at a calm garden view, a potted plant beside her.",
+  funnel: "A winding stone path leads from a simple garden gate through blooming greenery toward a modern house in the distance, golden light.",
+  sprint: "{who} walks briskly along a bright city street at sunrise, coffee in hand, long soft shadows.",
+  weekly: "A calm sunrise over a quiet city skyline seen from a window, a ceramic mug and a plant on the sill.",
+  collage: "{who} sits at a light wooden desk, smiling as she holds one small picture and a pair of gold scissors; behind her stands a large, mostly empty cream pinboard on an easel with only a few soft blank color blocks on it, a ceramic mug on the desk.",
+  kpi: "{who} stands on a modern lookout terrace at golden hour, looking over a city skyline, one hand resting on the glass railing.",
+  quotes: "A quiet reading nook with a cushioned window seat, a throw blanket, a plant and warm afternoon light, no books open and no text.",
+};
+
 export function defaultScenePrompt(s: Section, mascot = "", mode = ""): string {
   // Tracing pages (letters, numbers, warm-ups, name, certificate): Studio draws the letters, numbers, strokes and rows in code, so the picture is the mascot only.
   if (s.tpl && PICTURE_TPLS.includes(s.tpl)) {
@@ -143,6 +156,11 @@ export function defaultScenePrompt(s: Section, mascot = "", mode = ""): string {
       ? "Each photograph is its own separate small rectangle with about an inch of empty white space around it, nothing overlapping. No poster panel, no frame around the whole page, no words."
       : "Each item stands alone as a flat sticker with its own clean outline, drawn on its own with about an inch of empty white space around it. No panels, boxes, frames, borders, scenery, landscapes or background tint, no words: only the separate items floating on plain white, every item at least half an inch from the page edges.";
     return `Tall portrait page (2:3, taller than wide), items in a neat grid with even spacing: ${items}. ${tail}`;
+  }
+  // Planner template pages (guided, checklist, collage...): the page layout is drawn in code, so the picture is one calm scene. The page title and summary are layout instructions, never the scene.
+  if (mode === "planner" && s.kind === "template" && s.tpl && PLANNER_SCENES[s.tpl]) {
+    const who = mascot && mascot !== "the mascot" ? mascot : "a polished professional woman";
+    return `One single calm editorial scene: ${PLANNER_SCENES[s.tpl].replace("{who}", who)} A cohesive lifestyle scene with real depth. No collage, no photo grid, no panels, no layout elements of any kind, no readable pictures on any board or wall, no text.`;
   }
   if (mode === "planner" && s.kind !== "template") {
     // Planner pictures are one calm scene. Layout words from the page spec (canvas, matrix, checklist...) made the AI draw whole collages.
