@@ -7,6 +7,7 @@ import { rescuePrompt } from "../rescuePrompt";
 import { lineOf } from "../utils/lines";
 import { checkKeywords } from "../kdpCheck";
 import { TooltipButton } from "../components/TooltipButton";
+import { withSnapshot } from "../utils/studioMeta";
 
 interface Props {
   book: Book;
@@ -42,6 +43,8 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
   const [busy, setBusy] = useState(false);
   const [rescueBusy, setRescueBusy] = useState(false);
   const [rescueMsg, setRescueMsg] = useState("");
+  const [unlock, setUnlock] = useState(false);
+  const [titleMsg, setTitleMsg] = useState("");
   const kdp = book.kdp ?? EMPTY;
   const set = (patch: Partial<KdpPackage>) => update({ kdp: { ...kdp, ...patch } });
 
@@ -51,6 +54,25 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
     for (const m of kdp.htmlDescription.matchAll(/<\/?([a-z0-9]+)/gi)) if (!ALLOWED.test(m[1])) found.add(m[1].toLowerCase());
     return [...found];
   }, [kdp.htmlDescription]);
+
+  /** "Title: Subtitle" ideas split on the first colon or dash so title and subtitle can be taken separately. */
+  const splitIdea = (idea: string): { title: string; subtitle: string } => {
+    const m = idea.match(/^(.+?)\s*(?::|\s[–—-]\s)\s*(.+)$/);
+    return m ? { title: m[1].trim(), subtitle: m[2].trim() } : { title: idea.trim(), subtitle: "" };
+  };
+  const applyTitle = (idea: string, part: "both" | "title" | "subtitle") => {
+    const sp = splitIdea(idea);
+    const nextTitle = part === "subtitle" ? book.title : sp.title;
+    const nextSub = part === "title" ? book.subtitle : part === "subtitle" ? (sp.subtitle || sp.title) : sp.subtitle;
+    if (nextTitle === book.title && nextSub === book.subtitle) { setTitleMsg("That is already your title and subtitle."); return; }
+    if (!confirm(`Change the book to:\n\nTitle: ${nextTitle}\nSubtitle: ${nextSub || "(none)"}\n\nA restore point of the current title is saved first. Continue?`)) return;
+    const c = book.cover ?? {};
+    // Cover text follows the book unless it was typed separately; only move it when it matched the old wording.
+    const cover = { ...c, ...(c.title === undefined || c.title === book.title ? { title: nextTitle } : {}), ...(c.subtitle === undefined || c.subtitle === book.subtitle ? { subtitle: nextSub } : {}) };
+    update({ title: nextTitle, subtitle: nextSub, cover, studio: withSnapshot(book, `Before title change (was "${book.title}")`) });
+    setUnlock(false);
+    setTitleMsg(`Title changed. A restore point "Before title change" was saved (Tab 1 restore points). Press Save to keep it, then re-check the keywords, the cover (it needs to be approved again) and the A+ wording.`);
+  };
 
   const generate = async () => {
     if (book.kdp && !confirm("Replace the current KDP package with a new AI draft?")) return;
@@ -106,17 +128,36 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
         <section className="card border-accent/40 text-sm text-accent">{kdp.warnings.map((w) => <p key={w}>{w}</p>)}</section>
       ) : null}
 
-      <StepBanner code="4B" title="Choose Title &amp; Subtitle" hint="If you change the title, copy it into tab 1 and tab 3" id="k-titles" />
+      <StepBanner code="4B" title="Choose Title &amp; Subtitle" hint="Your title is locked until you unlock it here" id="k-titles" />
       <section className="card space-y-2">
-        <h2 className="text-base font-bold text-forest">Title ideas</h2>
-        {kdp.titleIdeas.length === 0 && <p className="text-sm text-muted">None yet.</p>}
-        <ul className="space-y-1 text-sm">
-          {kdp.titleIdeas.map((t, i) => (
-            <li key={i} className="flex items-center gap-2">
-              <span className="flex-1">{t}</span>
-              <TooltipButton className="btn-alt !px-3 !py-1" onClick={() => update({ title: t })}>Use as title</TooltipButton>
-            </li>
-          ))}
+        <h2 className="text-base font-bold text-forest">Title and subtitle</h2>
+        <div className="rounded-lg border border-line bg-surface p-2 text-sm">
+          <p><b>Current title:</b> {book.title || "(none)"}</p>
+          <p><b>Current subtitle:</b> {book.subtitle || "(none)"}</p>
+          <p className={`mt-1 text-xs font-semibold ${unlock ? "text-accent" : "text-green"}`}>{unlock ? "Unlocked: the buttons below will change your book." : "🔒 Locked: regenerating the KDP package never changes your title."}</p>
+        </div>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={unlock} onChange={(e) => { setUnlock(e.target.checked); setTitleMsg(""); }} />
+          <span>Yes, I want to change my title or subtitle from these ideas. <span className="text-muted">A restore point is saved first, so you can always go back.</span></span>
+        </label>
+        {titleMsg && <p className="rounded-lg bg-sun/20 px-3 py-2 text-xs font-semibold text-forest">{titleMsg}</p>}
+        {kdp.titleIdeas.length === 0 && <p className="text-sm text-muted">None yet. Generate the KDP package in 4A.</p>}
+        <ul className="space-y-2 text-sm">
+          {kdp.titleIdeas.map((t, i) => {
+            const sp = splitIdea(t);
+            return (
+              <li key={i} className="rounded-lg border border-line p-2">
+                <p className="font-semibold text-forest">{sp.title}</p>
+                {sp.subtitle && <p className="text-muted">{sp.subtitle}</p>}
+                <p className="text-xs text-muted">{t.length} characters{t.length > 200 ? " (KDP allows 200 for title plus subtitle)" : ""}</p>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  <TooltipButton className="btn-alt !px-3 !py-1" disabled={!unlock} tip={unlock ? "Sets both the title and the subtitle." : "Tick the box above first."} onClick={() => applyTitle(t, "both")}>Use title + subtitle</TooltipButton>
+                  {sp.subtitle && <TooltipButton className="btn-alt !px-3 !py-1" disabled={!unlock} tip={unlock ? "Keeps your current title and only changes the subtitle." : "Tick the box above first."} onClick={() => applyTitle(t, "subtitle")}>Subtitle only</TooltipButton>}
+                  {sp.subtitle && <TooltipButton className="btn-alt !px-3 !py-1" disabled={!unlock} tip={unlock ? "Keeps your current subtitle and only changes the title." : "Tick the box above first."} onClick={() => applyTitle(t, "title")}>Title only</TooltipButton>}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </section>
 
