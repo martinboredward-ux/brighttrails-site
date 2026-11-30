@@ -82,6 +82,8 @@ export interface BookStudio {
   seriesNo?: string;
   /** Gamebook: draw the progress map at the top of every page (default on; false turns it off). */
   progressMap?: boolean;
+  /** Gamebook: show every page picture in the same 3:2 frame (square pictures are cropped to match). Default on; false keeps each picture at its own shape. */
+  picFrame?: boolean;
   /** Gamebook: add a "Facts to Remember" recap of every Field Fact at the back (default off). */
   factKey?: boolean;
   /** Gamebook: add a "My Mission Badges" tally page at the back, one badge per Victory page (default off). */

@@ -26,7 +26,13 @@ export function scanReserved(book: Book, r: Reserved): ReservedHit[] {
     const plural = kind === "animal" ? "(?:s|es)?" : "";
     // Names are matched exactly as written (capitalized), so the ordinary word "dot" or "dash" is not mistaken for a character. Animals match in any case.
     const re = new RegExp(`\\b${esc(i.name)}${plural}\\b`, kind === "name" ? "" : "i");
-    for (const sp of spots) if (re.test(sp.text)) hits.push({ word: i.name, kind, where: sp.where, owner: i.owner });
+    const found = spots.filter((sp) => re.test(sp.text));
+    if (kind === "name") { for (const sp of found) hits.push({ word: i.name, kind, where: sp.where, owner: i.owner }); return; }
+    // An animal only matters when it is the star: named in the notes or a page title, or showing up on 3 or more pages. A passing "the otter swam past" is fine.
+    const inTitle = book.sections.some((s) => re.test(s.title ?? "")) || re.test(`${book.title ?? ""} ${book.subtitle ?? ""} ${book.seriesName ?? ""}`);
+    const inNotes = re.test(book.notes ?? "");
+    const pages = found.filter((sp) => sp.where !== "Notes");
+    if (inTitle || inNotes || pages.length >= 3) for (const sp of found) hits.push({ word: i.name, kind, where: sp.where, owner: i.owner });
   };
   f.names.forEach((i) => test(i, "name"));
   f.animals.forEach((i) => test(i, "animal"));

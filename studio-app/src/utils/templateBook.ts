@@ -342,6 +342,7 @@ ${MATTER_CSS}
 .tline { border-bottom: 0; } .target { flex: 0 0 auto; }
 /* gamebook */
 .gb h2 { font-size: 22pt; margin: 0; } .gb .txt { font-size: 13pt; line-height: 1.45; } .gb .txt p { margin: 0 0 0.1in; } .gb .txt strong { color: #b4411f; }
+.gb img.gpic { width: 4.5in; height: 3in; max-height: none; max-width: 100%; object-fit: cover; object-position: center 22%; border-radius: 0; }
 .gb.detour { border: 0.28in solid transparent; border-image: repeating-linear-gradient(45deg, #f2c200 0 0.22in, #222 0.22in 0.44in) 40; padding: 0.55in; }
 .gb .tag { display: inline-block; align-self: flex-start; background: #f2c200; color: #222; font: 700 11pt Fredoka, sans-serif; padding: 0.04in 0.14in; border-radius: 999px; letter-spacing: 1px; }
 .gb .fb { border-left: 0.07in solid #2f7d4f; background: #eef6ee; padding: 0.1in 0.16in; border-radius: 0.08in; font-size: 12.5pt; line-height: 1.4; font-style: italic; } .gb .fb.bad { border-left-color: #b4411f; background: #fbeee9; } .gb .fb p { margin: 0; } .gb .choices { margin-top: auto; border: 2.5pt solid #2c3a33; border-radius: 0.14in; padding: 0.14in 0.2in; background: #fff; } .gb .chead { font: 700 12pt Fredoka, sans-serif; letter-spacing: 1px; text-transform: uppercase; color: #b4411f; margin-bottom: 0.06in; } .gb .choices p { margin: 0 0 0.07in; } .gb .choices ul { margin: 0; padding-left: 0.25in; } .gb .gbmap { width: 100%; height: auto; max-height: 1.15in; align-self: center; } .gb img { max-width: 100%; max-height: 3in; object-fit: contain; align-self: center; }
@@ -381,7 +382,7 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
     if (s.kind === "cutout") { body.push(page("cutpic", pic ? `<img src="${pic}" alt="${esc(s.title)}">` : `<div class="hint">Cut-out picture not added yet for: ${esc(s.title)}</div>`), `<section class="page blank" aria-label="Blank back of cut-out sheet"></section>`); continue; }
     if (book.mode === "gamebook") {
       const n = nums.get(s.id) ?? 0;
-      body.push(page(`gb${s.kind === "detour" ? " detour" : ""}`, `${book.studio?.progressMap === false ? "" : gbMap(book, s)}${s.kind === "detour" ? `<span class="tag">DETOUR</span>` : ""}<h2>${esc(s.title)}</h2>${pic ? `<img src="${pic}" alt="">` : ""}${gbBody(readerText(s.draft) || s.summary, nums, feedback.get(s.id))}<div class="pgno">${n}</div>`));
+      body.push(page(`gb${s.kind === "detour" ? " detour" : ""}`, `${book.studio?.progressMap === false ? "" : gbMap(book, s)}${s.kind === "detour" ? `<span class="tag">DETOUR</span>` : ""}<h2>${esc(s.title)}</h2>${pic ? `<img${book.studio?.picFrame === false ? "" : ' class="gpic"'} src="${pic}" alt="">` : ""}${gbBody(readerText(s.draft) || s.summary, nums, feedback.get(s.id))}<div class="pgno">${n}</div>`));
       continue;
     }
     switch (s.tpl) {

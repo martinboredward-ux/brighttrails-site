@@ -69,6 +69,10 @@ export default function NewModePanel({ book, update, commit, run }: Props) {
             Draw a progress map at the top of every page (numbered stops, your current stop lit, detours as side loops). Drawn by Studio, no pictures needed.
           </label>
           <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" checked={book.studio?.picFrame !== false} onChange={(e) => update({ studio: { ...meta(book), picFrame: e.target.checked } as Book["studio"] })} />
+            Show every page picture in the same size frame (3:2 landscape; a square picture is trimmed slightly top and bottom so it matches). Best fix: make pictures 1536 × 1024 in ChatGPT.
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" checked={!!book.studio?.factKey} onChange={(e) => update({ studio: { ...meta(book), factKey: e.target.checked } as Book["studio"] })} />
             Add a "Facts to Remember" recap at the back (every Field Fact, with its page number).
           </label>
