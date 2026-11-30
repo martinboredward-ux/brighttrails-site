@@ -80,7 +80,7 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
   };
 
   const copyPrompt = async () => {
-    const text = `Create an Amazon KDP listing for: ${book.title}${book.subtitle ? `: ${book.subtitle}` : ""}. Mode: ${book.mode}. Audience: ${book.audience}. Notes: ${book.notes}.\nReturn: 3 title ideas; an HTML description using only <b>, <i>, <br>, <p>, <ul>, <li>, <h4>; exactly 7 keyword boxes (50 characters or fewer each, no duplicates, no words already in the title); 3 categories; whether it is low-content (coloring, tracing, activity books, storybooks and workbooks are not); 3 A+ content modules (970x600, 970x300, 300x300) with headline and body and none of: free, bonus, affordable, cheap, discount, sale, buy now, order now, add to cart, best seller, #1, guarantee, new, latest, review, 5 star.`;
+    const text = `Create an Amazon KDP listing for: ${book.title}${book.subtitle ? `: ${book.subtitle}` : ""}. Mode: ${book.mode}. Audience: ${book.audience}. Notes: ${book.notes}.\nReturn: 3 title ideas; an HTML description using only <b>, <i>, <br>, <p>, <ul>, <li>, <h4>; exactly 7 keyword boxes (each 44 to 50 characters, filled as close to 50 as possible with 6 to 8 different search words or phrases; no word may appear in more than one box; no words already in the title or subtitle; no brand names); 3 categories; whether it is low-content (coloring, tracing, activity books, storybooks and workbooks are not); 3 A+ content modules (970x600, 970x300, 300x300) with headline and body and none of: free, bonus, affordable, cheap, discount, sale, buy now, order now, add to cart, best seller, #1, guarantee, new, latest, review, 5 star.`;
     try { await navigator.clipboard.writeText(text); } catch { /* clipboard blocked */ }
   };
 
@@ -130,7 +130,7 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
               <div className="flex items-center gap-2">
                 <span className="w-5 text-xs text-muted">{i + 1}</span>
                 <input className={`field ${is.tooLong ? "!border-accent" : ""}`} value={k} onChange={(e) => set({ keywords: kdp.keywords.map((x, j) => (j === i ? e.target.value : x)) })} />
-                <span className={`w-14 text-right text-xs font-semibold ${is.tooLong ? "text-accent" : is.length > 44 ? "font-bold text-forest" : "text-muted"}`}>{is.length}/50</span>
+                <span className={`w-14 text-right text-xs font-semibold ${is.tooLong ? "text-accent" : is.length >= 44 ? "font-bold text-forest" : is.length > 0 ? "text-accent" : "text-muted"}`}>{is.length}/50</span>
               </div>
               {(is.overTitle.length > 0 || is.overOthers.length > 0) && (
                 <p className="ml-7 mt-1 text-xs text-accent">
@@ -141,7 +141,7 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
             </div>
           );
         })}
-        <p className="text-xs text-muted">KDP allows 50 characters per box. Words already in your title or subtitle, or repeated across boxes, add nothing.</p>
+        <p className="text-xs text-muted">KDP allows 50 characters per box. Aim for 44 to 50 in every box (the count turns green); a short box wastes search space. Words already in your title or subtitle, or repeated across boxes, add nothing.</p>
       </section>
 
       <StepBanner code="4D" title="Check Description (HTML)" hint="Allowed HTML only" id="k-desc" />

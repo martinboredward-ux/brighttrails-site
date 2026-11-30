@@ -8,7 +8,9 @@ export interface Pill { key: string; label: string; ok: boolean; why: string }
 
 /** The four gates behind "Stamp Final Approval". All live, nothing stored except the final stamp. */
 export function readiness(book: Book): { pills: Pill[]; allOk: boolean } {
-  const drafted = book.sections.filter((s) => s.draft.trim()).length;
+  // Picture-only pages (coloring, cut-out, full-page picture) have no text to draft, so they never block this gate.
+  const textual = book.sections.filter((s) => s.kind !== "coloring" && s.kind !== "cutout" && s.kind !== "picture");
+  const drafted = textual.filter((s) => s.draft.trim()).length;
   const k = book.kdp;
   const kdpProblems: string[] = [];
   if (!k) kdpProblems.push("make the KDP package (tab 4)");
@@ -22,7 +24,7 @@ export function readiness(book: Book): { pills: Pill[]; allOk: boolean } {
   }
   const pills: Pill[] = [
     { key: "idea", label: "Idea & Age-Fit Reviewed", ok: !!book.preReview.trim(), why: "Run Review #1 on tab 1." },
-    { key: "proof", label: "Manuscript Proofread & Formatted", ok: !!book.review.trim() && drafted > 0 && drafted === book.sections.length, why: drafted < book.sections.length ? "Draft every section, then run Review #2 at the end of tab 2." : "Run Review #2 at the end of tab 2." },
+    { key: "proof", label: "Manuscript Proofread & Formatted", ok: !!book.review.trim() && drafted > 0 && drafted === textual.length, why: drafted < textual.length ? "Draft every section, then run Review #2 at the end of tab 2." : "Run Review #2 at the end of tab 2." },
     { key: "cover", label: "Cover Checked & Approved", ok: coverApproved(coverDefaults(book)), why: "Open tab 3 and press Mark Cover Approved." },
     { key: "kdp", label: "KDP Keywords & A+ Policy Clear", ok: kdpProblems.length === 0, why: kdpProblems.join("; ") },
   ];
