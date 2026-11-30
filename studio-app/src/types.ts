@@ -6,6 +6,10 @@ export type SectionKind = "coloring" | "template" | "cutout" | "detour" | "pictu
 export type WidgetKind = "wordbank" | "compass" | "mapgrid" | "steps" | "dots" | "tracing" | "dotmarker";
 export interface Section { id: string; title: string; summary: string; draft: string; /** "coloring": a picture-only page with no text (a blank back is added). */ kind?: SectionKind; /** Template sections (planner, gamebook, tracing): which template and its fields. */ tpl?: string; data?: Record<string, string>; widget?: WidgetKind; rank?: 0 | 1 | 2 | 3 }
 export interface APlusModule {
+  /** Stable id so a page can hold two modules of the same size. Books made before this have none; use aplusKey(). */
+  id?: string;
+  /** What this module is for, e.g. "hero", "inside", "character", "series", "imprint" (set by Auto-build). */
+  slot?: string;
   size: "970x600" | "970x300" | "300x300";
   headline: string;
   body: string;
@@ -13,6 +17,8 @@ export interface APlusModule {
   fit?: "fit" | "fill";
   textBar?: boolean;
 }
+export const aplusKey = (m: { id?: string; size: string }) => m.id ?? m.size;
+export const MAX_APLUS = 5;
 export interface KdpPackage {
   titleIdeas: string[];
   htmlDescription: string;

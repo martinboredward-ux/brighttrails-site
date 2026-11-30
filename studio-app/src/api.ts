@@ -150,3 +150,7 @@ export const putSettings = (p: { reserved?: Reserved; limits?: { imagesPerDay: n
 export interface PictureCheck { ok: boolean; summary: string; checks: { what: string; wanted: string; seen: string; pass: boolean }[]; fix: string }
 export const pictureCheck = (bookId: string, sectionId: string, imageId: string) =>
   call<PictureCheck>("/api/studio/picture-check", { method: "POST", body: JSON.stringify({ bookId, sectionId, imageId }) });
+
+export interface AplusAutoModule { slot: string; size: "970x600" | "970x300" | "300x300"; imageId: string; headline: string; body: string; fit: "fit" | "fill"; textBar: boolean; why: string }
+export const aplusAuto = (payload: { bookId: string; candidates: { id: string; label: string; jpeg: string }[]; model?: "haiku" | "sonnet" }) =>
+  call<{ modules: AplusAutoModule[] }>("/api/studio/aplus-auto", { method: "POST", body: JSON.stringify(payload) });

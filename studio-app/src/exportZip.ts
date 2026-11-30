@@ -45,13 +45,13 @@ export async function exportBundle(book: Book, assets: ExportAssets): Promise<{ 
   kdpDir.file("keywords.txt", (k?.keywords ?? []).join("\n"));
 
   ap.file("a-plus-copy.json", JSON.stringify(k?.aPlusModules ?? [], null, 2));
-  for (const spec of SPECS) {
-    const m = k?.aPlusModules.find((x) => x.size === spec.size);
-    if (!m) continue;
+  for (const [n, m] of (k?.aPlusModules ?? []).entries()) {
+    const spec = SPECS.find((x) => x.size === m.size);
+    if (!spec) continue;
     const img = m.imageId ? await getImage(m.imageId).catch(() => null) : null;
     const canvas = document.createElement("canvas");
     drawBanner(canvas, spec, m.headline, m.body, img, { fit: m.fit ?? DEFAULT_OPTIONS.fit, textBar: m.textBar ?? DEFAULT_OPTIONS.textBar });
-    ap.file(`module-${spec.size}.png`, await canvasToPng(canvas));
+    ap.file(`module-${n + 1}-${spec.size}.png`, await canvasToPng(canvas));
   }
 
   if (book.cover && !assets.ebookCover) {

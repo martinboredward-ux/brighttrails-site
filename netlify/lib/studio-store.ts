@@ -24,6 +24,8 @@ export interface Section {
 }
 
 export interface APlusModule {
+  id?: string;
+  slot?: string;
   size: "970x600" | "970x300" | "300x300";
   headline: string;
   body: string;

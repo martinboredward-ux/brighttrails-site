@@ -3,14 +3,15 @@ import StepBanner from "../components/StepBanner";
 import ReadinessCard from "../components/ReadinessCard";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import type { APlusModule, Book, GeneratedImage, KdpPackage } from "../types";
+import { aplusKey, MAX_APLUS, type APlusModule, type Book, type GeneratedImage, type KdpPackage } from "../types";
+import { aplusPictures, thumbBase64 } from "../utils/aplusPictures";
 import ImageEngine from "../components/ImageEngine";
 import { scanBanned } from "../banned";
 import { DEFAULT_OPTIONS, SPECS, canvasToPng, drawBanner, type Spec } from "../aplus";
 import { download } from "../exportZip";
 import { compressImage, blobToImage } from "../imageTools";
 import { getImage, primeImage } from "../imageCache";
-import { uploadImage } from "../api";
+import { aplusAuto, uploadImage } from "../api";
 import { TooltipButton } from "../components/TooltipButton";
 
 interface Props {
@@ -21,9 +22,17 @@ interface Props {
   fail: (e: unknown) => void;
 }
 
-function Module({ spec, mod, onChange, book, onGenerated, fail }: {
-  spec: Spec; mod: APlusModule; onChange: (patch: Partial<APlusModule>) => void; book: Book; onGenerated: (img: GeneratedImage) => void; fail: (e: unknown) => void;
+const SLOT_NAMES: Record<string, string> = { hero: "Hero", inside: "What's inside", character: "Meet the character", series: "More from the series", imprint: "About the imprint" };
+
+function Module({ spec, mod, num, onChange, onRemove, book, onGenerated, fail }: {
+  spec: Spec; mod: APlusModule; num: number; onChange: (patch: Partial<APlusModule>) => void; onRemove?: () => void; book: Book; onGenerated: (img: GeneratedImage) => void; fail: (e: unknown) => void;
 }) {
+  const choices = aplusPictures(book, 40);
+  const tryAnother = () => {
+    if (!choices.length) return;
+    const at = choices.findIndex((c) => c.id === mod.imageId);
+    onChange({ imageId: choices[(at + 1) % choices.length].id });
+  };
   const canvas = useRef<HTMLCanvasElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [msg, setMsg] = useState("");
@@ -60,13 +69,16 @@ function Module({ spec, mod, onChange, book, onGenerated, fail }: {
   };
 
   const png = async () => {
-    if (canvas.current) download(`${book.slug}-aplus-${spec.size}.png`, await canvasToPng(canvas.current));
+    if (canvas.current) download(`${book.slug}-aplus-${num}-${spec.size}.png`, await canvasToPng(canvas.current));
   };
 
   const square = spec.size === "300x300";
   return (
     <section className="card space-y-3">
-      <h2 className="text-base font-bold text-forest">Module {spec.size}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-forest">Module {num}{mod.slot ? `: ${SLOT_NAMES[mod.slot] ?? mod.slot}` : ""} <span className="text-sm font-normal text-muted">({spec.size})</span></h2>
+        {onRemove && <TooltipButton className="btn-alt !px-3 !py-1" tip="Removes this module from the A+ page. The picture stays in the book." onClick={() => { if (window.confirm(`Remove module ${num}?`)) onRemove(); }}>Remove module</TooltipButton>}
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-3">
           <div>
@@ -88,6 +100,7 @@ function Module({ spec, mod, onChange, book, onGenerated, fail }: {
               {busy ? "Uploading…" : "Upload Cover / Page Image"}
               <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
+            {choices.length > 1 && <TooltipButton className="btn-alt" tip="Swap in the next picture from your cover and page pictures." onClick={tryAnother}>Try another picture</TooltipButton>}
             {mod.imageId && <TooltipButton className="btn-alt" onClick={() => { onChange({ imageId: undefined }); setImg(null); setMsg(""); }}>Remove image</TooltipButton>}
           </div>
           {msg && <p className="hint">Shrunk in your browser before saving: {msg}</p>}
@@ -102,7 +115,7 @@ function Module({ spec, mod, onChange, book, onGenerated, fail }: {
                 <label className="block text-xs text-muted">Or use a picture from Book images
                   <select className="field mt-1" value="" onChange={(e) => { if (e.target.value) onChange({ imageId: e.target.value }); }}>
                     <option value="">Choose…</option>
-                    {book.images.map((i) => <option key={i.id} value={i.id}>{i.prompt.slice(0, 60)} · {i.modelUsed}</option>)}
+                    {choices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                   </select>
                 </label>
               )}
@@ -113,7 +126,7 @@ function Module({ spec, mod, onChange, book, onGenerated, fail }: {
             <fieldset className="flex items-center gap-1 rounded-lg border border-line p-1 text-sm" aria-label="Image placement">
               {(["fit", "fill"] as const).map((m) => (
                 <label key={m} className={`cursor-pointer rounded-md px-3 py-1 font-semibold ${fit === m ? "bg-sun text-onsun" : "text-muted"}`}>
-                  <input type="radio" className="sr-only" name={`fit-${spec.size}`} checked={fit === m} onChange={() => onChange({ fit: m })} />
+                  <input type="radio" className="sr-only" name={`fit-${aplusKey(mod)}`} checked={fit === m} onChange={() => onChange({ fit: m })} />
                   {m === "fit" ? "Fit" : "Fill"}
                 </label>
               ))}
@@ -140,41 +153,85 @@ function Module({ spec, mod, onChange, book, onGenerated, fail }: {
   );
 }
 
+const emptyKdp = (): KdpPackage => ({ titleIdeas: [], htmlDescription: "", keywords: ["", "", "", "", "", "", ""], categories: ["", "", ""], isLowContent: false, aPlusModules: [] });
+
 export default function Tab4APlus({ book, update, commit, setBook, fail }: Props) {
-  const modules = book.kdp?.aPlusModules ?? [];
-  const setModule = (size: Spec["size"], patch: Partial<APlusModule>) => {
-    const base: KdpPackage = book.kdp ?? {
-      titleIdeas: [], htmlDescription: "", keywords: ["", "", "", "", "", "", ""], categories: ["", "", ""], isLowContent: false, aPlusModules: [],
-    };
-    const have = base.aPlusModules.some((m) => m.size === size);
-    const next = have
-      ? base.aPlusModules.map((m) => (m.size === size ? { ...m, ...patch } : m))
-      : [...base.aPlusModules, { size, headline: "", body: "", ...patch }];
-    update({ kdp: { ...base, aPlusModules: next } });
+  const stored = book.kdp?.aPlusModules ?? [];
+  // A book with no modules yet still shows the three classic empty ones so it can be typed by hand.
+  const modules: APlusModule[] = stored.length ? stored : SPECS.map((sp) => ({ size: sp.size, headline: "", body: "" }));
+  const [auto, setAuto] = useState(false);
+  const [autoMsg, setAutoMsg] = useState("");
+  const [sonnet, setSonnet] = useState(false);
+
+  const setAll = (next: APlusModule[]) => update({ kdp: { ...(book.kdp ?? emptyKdp()), aPlusModules: next } });
+  const setModule = (key: string, patch: Partial<APlusModule>) => {
+    const base = book.kdp ?? emptyKdp();
+    const have = base.aPlusModules.some((m) => aplusKey(m) === key);
+    if (have) { setAll(base.aPlusModules.map((m) => (aplusKey(m) === key ? { ...m, ...patch } : m))); return; }
+    const seed = modules.find((m) => aplusKey(m) === key);
+    setAll([...base.aPlusModules, { size: seed?.size ?? "970x600", headline: "", body: "", ...patch }]);
   };
+  const addModule = (size: Spec["size"]) => {
+    if (modules.length >= MAX_APLUS) return;
+    const keep = stored.length ? stored : [];
+    setAll([...keep, { id: `a${Date.now().toString(36)}`, size, headline: "", body: "" }]);
+  };
+  const removeModule = (key: string) => setAll(modules.filter((m) => aplusKey(m) !== key));
+
+  const pics = aplusPictures(book);
+  const autoBuild = async () => {
+    const filled = stored.some((m) => m.headline.trim() || m.imageId);
+    if (filled && !window.confirm("Auto-build replaces the pictures and wording in all A+ modules with a fresh plan. Continue? (Use Restore on the book if you want the old text back.)")) return;
+    setAuto(true); setAutoMsg("");
+    try {
+      const candidates = await Promise.all(pics.map(async (p) => ({ id: p.id, label: p.label, jpeg: await thumbBase64(p.id) })));
+      const r = await aplusAuto({ bookId: book.id, candidates, model: sonnet ? "sonnet" : "haiku" });
+      const old = stored;
+      const next: APlusModule[] = r.modules.map((m, i) => ({
+        id: old[i]?.id ?? `a${Date.now().toString(36)}${i}`, slot: m.slot, size: m.size, imageId: m.imageId || undefined,
+        headline: m.headline, body: m.body, fit: m.fit, textBar: m.textBar,
+      }));
+      await commit({ kdp: { ...(book.kdp ?? emptyKdp()), aPlusModules: next } });
+      setAutoMsg(r.modules.map((m, i) => `${i + 1}. ${m.why}`).filter((x) => x.length > 4).join("  "));
+    } catch (e) { fail(e); } finally { setAuto(false); }
+  };
+
   const all = modules.map((m) => `${m.headline} ${m.body}`).join(" ");
   const total = scanBanned(all);
 
   return (
     <div className="space-y-4">
       <TabSteps prefix="5" title="Tab 5 order: work down this list, then go to tab 6" steps={[
-        { label: "Confirm the KDP copy source", hint: "The module copy comes from tab 4", target: "a-top", done: modules.length > 0 },
-        { label: "Build each A+ module", hint: "Headline and text, then picture, then download", target: "a-build", done: modules.length > 0 && modules.every((m) => m.headline.trim() && m.body.trim() && !!m.imageId) },
+        { label: "Auto-build the A+ page (or confirm the copy)", hint: "Claude looks at your pictures and fills the modules", target: "a-top", done: stored.length > 0 },
+        { label: "Check each A+ module", hint: "Swap a picture, edit the wording, then download", target: "a-build", done: stored.length > 0 && stored.every((m) => m.headline.trim() && m.body.trim() && !!m.imageId) },
         { label: "Publish readiness and final approval", hint: "All four pills green, then stamp", target: "a-ready", done: !!book.approvedAt },
       ]} />
-      <StepBanner id="a-top" code="5A" title="Confirm KDP Copy Source" hint="Tab 4 writes the module copy" />
-      <section className="card text-sm">
-        <h2 className="mb-1 text-base font-bold text-forest">A+ Content Builder</h2>
-        <p className={modules.length ? "font-semibold text-green" : "font-semibold text-accent"}>{modules.length ? "✓ The KDP package from tab 4 has A+ copy. You can edit it below." : "No A+ copy yet. Make the KDP package in tab 4 first, or type the headline and text in each module below."}</p>
-        <p className="text-muted">Upload a cover or interior page for each module and edit the copy. The banner is drawn in your browser as a clean opaque RGB PNG at the exact pixel size. Pictures are shrunk to under 400 KB first and saved with the book. Press Save to keep your choices.</p>
+      <StepBanner id="a-top" code="5A" title="Auto-build the A+ Page" hint="Claude looks at your pictures and plans all five modules" />
+      <section className="card space-y-2 text-sm">
+        <h2 className="text-base font-bold text-forest">A+ Content Builder</h2>
+        <p className="text-muted">Claude looks at your cover and page pictures plus the book's text, then chooses a picture for each of five modules (hero, what's inside, meet the character, more from the series, about the imprint) and writes the headline and text to match. Nothing is uploaded to Amazon; you review everything below first.</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <TooltipButton className="btn" disabled={auto || !pics.length} tip="One text-and-pictures call to Claude. It sees up to 14 small thumbnails of your cover and pages." engine="Haiku (small cost)" onClick={autoBuild}>{auto ? "Looking at your pictures…" : stored.length ? "Auto-build again" : "Auto-build A+ page"}</TooltipButton>
+          <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={sonnet} onChange={(e) => setSonnet(e.target.checked)} /> Use the stronger model (Sonnet, costs more)</label>
+          <span className="text-xs text-muted">{pics.length ? `${pics.length} picture${pics.length === 1 ? "" : "s"} available` : "Add a cover or page pictures first."}</span>
+        </div>
+        {autoMsg && <p className="hint">Why these pictures: {autoMsg}</p>}
+        <p className={stored.length ? "font-semibold text-green" : "text-muted"}>{stored.length ? `✓ ${stored.length} module${stored.length === 1 ? "" : "s"} ready. You can edit anything below.` : "No A+ modules yet. Press Auto-build, or type them by hand below."}</p>
+        <p className="text-muted">The banner is drawn in your browser as a clean opaque RGB PNG at the exact pixel size. Pictures are shrunk to under 400 KB first and saved with the book. Press Save to keep your choices.</p>
         {total.length > 0 && <p className="mt-2 font-semibold text-accent">Banned words across all modules: {total.join(", ")}</p>}
       </section>
-      <StepBanner id="a-build" code="5B" title="Build Each A+ Module" hint="Headline and text, then the picture, then Download last" />
-      {SPECS.map((spec) => {
-        const m = modules.find((x) => x.size === spec.size) ?? { size: spec.size, headline: "", body: "" };
-        return <Module key={spec.size} spec={spec} mod={m} onChange={(p) => setModule(spec.size, p)} book={book} fail={fail}
-          onGenerated={(img) => setBook((b) => (b ? { ...b, images: [...b.images.filter((i) => i.id !== img.id), img] } : b))} />;
+      <StepBanner id="a-build" code="5B" title="Check Each A+ Module" hint="Swap the picture, edit the wording, Download last" />
+      {modules.map((m, i) => {
+        const spec = SPECS.find((x) => x.size === m.size) ?? SPECS[0];
+        return <Module key={aplusKey(m)} spec={spec} mod={m} num={i + 1} onChange={(p) => setModule(aplusKey(m), p)} onRemove={stored.length > 1 ? () => removeModule(aplusKey(m)) : undefined} book={book} fail={fail}
+          onGenerated={(img) => setBook((b) => (b ? { ...b, images: [...b.images.filter((x) => x.id !== img.id), img] } : b))} />;
       })}
+      {stored.length > 0 && stored.length < MAX_APLUS && (
+        <section className="card flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold text-forest">Add a module ({stored.length} of {MAX_APLUS}):</span>
+          {SPECS.map((sp) => <TooltipButton key={sp.size} className="btn-alt !px-3 !py-1" onClick={() => addModule(sp.size)}>+ {sp.size}</TooltipButton>)}
+        </section>
+      )}
       <StepBanner id="a-ready" code="5C" title="Publish Readiness &amp; Final Approval" hint="Stamp it when all four pills are green" />
       <ReadinessCard book={book} commit={commit} />
     </div>

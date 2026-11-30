@@ -72,15 +72,20 @@ Return ONLY a JSON object with exactly these keys:
     const raw = JSON.parse(text) as Partial<KdpPackage>;
 
     const warnings: string[] = [];
+    const usedOld = new Set<APlusModule>();
     const modules: APlusModule[] = SIZES.map((size, i) => {
       const m = (raw.aPlusModules ?? [])[i] ?? ({} as Partial<APlusModule>);
       const headline = String(m.headline ?? "").slice(0, 60);
       const bodyText = String(m.body ?? "").slice(0, 200);
       const hits = scanBanned(`${headline} ${bodyText}`);
       if (hits.length) warnings.push(`A+ ${size}: contains banned word(s): ${hits.join(", ")}. Edit before use.`);
-      const old = book.kdp?.aPlusModules?.find((x) => x.size === size);
-      return { size, headline, body: bodyText, ...(old?.imageId ? { imageId: old.imageId } : {}), ...(old?.fit ? { fit: old.fit } : {}), ...(old?.textBar !== undefined ? { textBar: old.textBar } : {}) };
+      const old = book.kdp?.aPlusModules?.find((x) => x.size === size && !usedOld.has(x));
+      if (old) usedOld.add(old);
+      return { ...(old?.id ? { id: old.id } : {}), ...(old?.slot ? { slot: old.slot } : {}), size, headline, body: bodyText, ...(old?.imageId ? { imageId: old.imageId } : {}), ...(old?.fit ? { fit: old.fit } : {}), ...(old?.textBar !== undefined ? { textBar: old.textBar } : {}) };
     });
+
+    // Regenerating the copy must not throw away extra modules the author or Auto-build added (a page can hold up to 5).
+    for (const old of book.kdp?.aPlusModules ?? []) if (!usedOld.has(old) && modules.length < 5) modules.push(old);
 
     const pkg: KdpPackage = {
       titleIdeas: (raw.titleIdeas ?? []).map(String).slice(0, 3),
