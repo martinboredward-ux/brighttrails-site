@@ -335,10 +335,10 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                   )}
                   <textarea className="field min-h-16" value={s.summary} readOnly={running} onChange={(e) => setSection(s.id, { summary: e.target.value })} placeholder="Summary" />
                   {!s.tpl && s.kind !== "cutout" && s.kind !== "picture" && <textarea className="field min-h-48 font-mono" value={s.draft} readOnly={running} onChange={(e) => setSection(s.id, { draft: e.target.value })} placeholder="Draft spec (paste from your web chat or let the Draft button write it)" />}
-                  <h3 className="pt-1 text-sm font-bold text-forest">Pictures for this section</h3>
+                  <details className="rounded-lg border border-line p-2"><summary className="cursor-pointer text-sm font-bold text-forest">Pictures for this section ({book.images.filter((i) => i.sectionId === s.id).length}) <span className="text-xs font-normal text-muted">click to open or close</span></summary><div className="space-y-2 pt-2">
                   <ImageEngine key={`${s.id}:${defaultScenePrompt(s, mascotName(book), book.mode)}`} book={book} sectionId={s.id} initialPrompt={defaultScenePrompt(s, mascotName(book), book.mode)} defaultAspect={book.trim === "8.5x8.5" ? "square" : book.mode === "activity" || newMode ? "portrait" : "landscape"} defaultPreset={presetFor(s)} onDone={addImage} fail={fail} commit={commit} pinned={pins[s.id]} />
                   <ImageGallery book={book} images={book.images.filter((i) => i.sectionId === s.id)} selected={pdfPick} onToggle={togglePick} onCharacter={toggleLibrary} onRemoved={removeImage} fail={fail} />
-                  <PictureCheck book={book} sectionId={s.id} fail={fail} />
+                  <PictureCheck book={book} sectionId={s.id} fail={fail} /></div></details>
                 </div>
               )}
             </li>

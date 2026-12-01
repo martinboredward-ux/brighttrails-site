@@ -14,6 +14,7 @@ import Dashboard from "./components/Dashboard";
 import { ThemeToggle, useTheme } from "./theme";
 import { TooltipButton } from "./components/TooltipButton";
 import StudioSettings from "./components/StudioSettings";
+import ScrollNav from "./components/ScrollNav";
 import { lineOf } from "./utils/lines";
 
 const TABS = ["1 · Research & Style Bible", "2 · Book Builder", "3 · Cover Studio", "4 · KDP Package", "5 · A+ Content", "6 · Studio Tools"] as const;
@@ -225,6 +226,7 @@ export default function App() {
         </div>
       </aside>
 
+      <ScrollNav />
       <main className="min-w-0 flex-1 space-y-4">
         {error && (
           <div className="card flex items-start justify-between gap-3 border-accent/40 text-sm text-accent">
