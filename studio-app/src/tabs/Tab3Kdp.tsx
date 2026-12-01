@@ -7,7 +7,7 @@ import { rescuePrompt } from "../rescuePrompt";
 import { lineOf } from "../utils/lines";
 import { checkKeywords } from "../kdpCheck";
 import { TooltipButton } from "../components/TooltipButton";
-import { withSnapshot } from "../utils/studioMeta";
+import { withSnapshot, meta } from "../utils/studioMeta";
 import { listingCheck } from "../utils/listingCheck";
 
 interface Props {
@@ -46,6 +46,17 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
   const [rescueMsg, setRescueMsg] = useState("");
   const [unlock, setUnlock] = useState(false);
   const [titleMsg, setTitleMsg] = useState("");
+  const rs = meta(book).rescue ?? {};
+  const setRs = (p: Partial<NonNullable<ReturnType<typeof meta>["rescue"]>>) => update({ studio: { ...meta(book), rescue: { ...rs, ...p } } });
+  const pickedIds = rs.sectionIds ?? book.sections.slice(0, 3).map((s) => s.id);
+  const togglePicked = (id: string) => setRs({ sectionIds: pickedIds.includes(id) ? pickedIds.filter((x) => x !== id) : [...pickedIds, id] });
+  const readExcerpt = async (f?: File) => {
+    if (!f) return;
+    if (!/\.(txt|md|markdown|html?|csv)$/i.test(f.name) && !f.type.startsWith("text/")) { setRescueMsg("Upload a text file (.txt, .md or .html), or paste the passage into the box. Word and PDF files are not read here."); return; }
+    const text = (await f.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    setRs({ excerpt: text.slice(0, 6000) });
+    setRescueMsg(`Read ${Math.min(text.length, 6000)} characters from ${f.name}${text.length > 6000 ? " (only the first 6,000 are used)" : ""}.`);
+  };
   const kdp = book.kdp ?? EMPTY;
   const set = (patch: Partial<KdpPackage>) => update({ kdp: { ...kdp, ...patch } });
 
@@ -228,6 +239,26 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
         <summary className="cursor-pointer text-base font-bold text-forest">Optional / Client Audit: Book Rescue Audit (listing makeovers and client proposals)</summary>
         <div className="mt-3 space-y-3">
           <p className="hint">Paste the struggling book&apos;s current Amazon blurb, price, page count and BSR into Notes on tab 1, set the title, subtitle and audience, then generate a one-page proposal.</p>
+          <div className="rounded-lg border border-line p-3 text-sm space-y-2">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1" checked={rs.own === true} onChange={(e) => setRs({ own: e.target.checked })} />
+              <span><b>Rescue pass on one of our own books.</b> Adds this book&apos;s own description, keywords, categories and page count, plus the text of the sections you pick below, so the AI can judge whether the listing matches what is really inside.</span>
+            </label>
+            {rs.own && (
+              <>
+                <p className="label">Sections the AI should read (first three are ticked by default)</p>
+                <ul className="grid max-h-48 gap-1 overflow-auto sm:grid-cols-2">
+                  {book.sections.map((s, i) => (
+                    <li key={s.id}><label className="flex items-center gap-2"><input type="checkbox" checked={pickedIds.includes(s.id)} onChange={() => togglePicked(s.id)} /> {i + 1}. {s.title || "(untitled)"}</label></li>
+                  ))}
+                </ul>
+                <p className="label">Extra passage (optional): paste it, or upload a .txt, .md or .html file</p>
+                <textarea className="field min-h-24" value={rs.excerpt ?? ""} onChange={(e) => setRs({ excerpt: e.target.value })} placeholder="Paste a chapter or a portion of the book here. Only the first 6,000 characters are used." />
+                <label className="btn-alt cursor-pointer inline-block">Upload a text file<input type="file" accept=".txt,.md,.markdown,.html,.htm,.csv,text/*" className="sr-only" onChange={(e) => { void readExcerpt(e.target.files?.[0]); e.target.value = ""; }} /></label>
+                <p className="hint">The AI reads about 9,000 characters from the ticked sections plus the passage. Save the book first so the settings go with the Gemini button (the $0 copy button includes them straight away).</p>
+              </>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <TooltipButton className="btn" onClick={rescue} disabled={rescueBusy}>{rescueBusy ? "Writing proposal…" : "Generate Book Rescue Audit (Gemini)"}</TooltipButton>
             <TooltipButton className="btn-alt" onClick={() => copyText(rescuePrompt(book), "Rescue prompt copied. Paste it into a web chat.")}>$0 Copy Rescue Prompt</TooltipButton>

@@ -1,8 +1,31 @@
 import type { Book } from "./types";
 
 // Same wording as netlify/lib/rescue-prompt.ts, so the free copy-paste prompt matches the Gemini button.
-export function rescuePrompt(book: Pick<Book, "title" | "subtitle" | "notes" | "audience" | "mode">): string {
-  return `You are a KDP listing strategist helping a small publisher rescue a struggling book on Amazon.
+export interface RescueOpts { own?: boolean; sectionIds?: string[]; excerpt?: string }
+export function rescuePrompt(book: Pick<Book, "title" | "subtitle" | "notes" | "audience" | "mode"> & Partial<Pick<Book, "studio" | "kdp" | "cover" | "sections">>): string {
+  const r = ((book as { studio?: { rescue?: RescueOpts } }).studio?.rescue ?? {}) as RescueOpts;
+  const own = r.own === true;
+  const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
+  const plain = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  let ownBlocks = "";
+  if (own) {
+    const b = book as unknown as { kdp?: { htmlDescription?: string; keywords?: string[]; categories?: string[] }; cover?: { pageCount?: number }; sections?: { id: string; title: string; draft: string }[] };
+    const secs = (b.sections ?? []).filter((s) => !r.sectionIds || r.sectionIds.includes(s.id));
+    let budget = 9000;
+    const parts: string[] = [];
+    for (const s of secs) { if (budget <= 0) break; const body = clip((s.draft || "").replace(/\s+/g, " ").trim(), Math.min(1500, budget)); budget -= body.length; if (body) parts.push(`### ${s.title}\n${body}`); }
+    ownBlocks = `
+THE PUBLISHER'S OWN LISTING AS IT STANDS IN STUDIO
+Description: ${clip(plain(b.kdp?.htmlDescription ?? "") || "(none yet)", 2500)}
+Keywords: ${(b.kdp?.keywords ?? []).filter(Boolean).join(" | ") || "(none yet)"}
+Categories: ${(b.kdp?.categories ?? []).filter(Boolean).join(" | ") || "(none yet)"}
+Page count: ${b.cover?.pageCount ?? "(not set)"}
+
+SAMPLE OF WHAT THE BOOK ACTUALLY CONTAINS (use it to judge whether the listing matches the book and what is missing)
+${parts.join("\n\n") || "(no section text selected)"}${r.excerpt?.trim() ? `\n\nEXTRA EXCERPT PASTED OR UPLOADED BY THE PUBLISHER\n${clip(r.excerpt.trim(), 6000)}` : ""}
+`;
+  }
+  return `You are a KDP listing strategist ${own ? "doing a rescue pass on one of the publisher's OWN books, to find out why it is not selling and how to improve it" : "helping a small publisher rescue a struggling book on Amazon"}.
 
 CURRENT BOOK
 Title: ${book.title || "(not set)"}
@@ -11,11 +34,11 @@ Format/mode: ${book.mode}
 Audience: ${book.audience || "(not set)"}
 Notes from the publisher (current Amazon blurb, price, page count, BSR and anything else pasted in):
 ${(book.notes || "(none given)").slice(0, 6000)}
-
+${ownBlocks}
 Write a ONE-PAGE Book Rescue Proposal (about 450 to 650 words) as clean Markdown, using exactly these four headings in this order:
 
 ## 1. Why the Current Listing Is Stuck
-Positioning gaps, pricing and format friction, and keyword and A+ blind spots. Use the figures in the notes (price, page count, BSR, blurb). If a figure is missing, say so in one short line instead of guessing.
+${own ? "Compare the listing with the book sample: say where the promise and the book disagree, and what the book has that the listing never mentions. " : ""}Positioning gaps, pricing and format friction, and keyword and A+ blind spots. Use the figures in the notes (price, page count, BSR, blurb). If a figure is missing, say so in one short line instead of guessing.
 
 ## 2. Recommended Niche Repositioning Angle
 Give four labelled lines: **New Title/Subtitle**, **Best For**, **Positioning Angle**, **Why It Fits the Market**.
