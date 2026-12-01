@@ -283,6 +283,8 @@ ${w * h < 90 ? `.story { font-size: 12pt; } .head h2 { font-size: 20pt; } .title
 .corner img { width: 0.55in; height: 0.55in; object-fit: contain; }
 .corner img.rankart { width: 0.52in; height: 0.52in; }
 .corner:has(.rankart) { top: 0.07in; }
+.cornerprop { position: absolute; top: 0.07in; left: 0.6in; }
+.cornerprop img { width: 0.55in; height: 0.55in; object-fit: contain; display: block; }
 .corner .rk { font-family: 'Fredoka', sans-serif; font-size: 10pt; border: 2px solid #000; border-radius: 999px; padding: 0.02in 0.1in; background: #fff; }
 .widget { flex: 0 0 auto; padding: 0.1in 0.14in; }
 .widget svg { width: 100%; height: auto; max-height: 2.7in !important; }
@@ -331,18 +333,24 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
 
   const storybook = book.mode === "storybook";
   // Corner prop (a Library item of type Prop) and rank badge, stamped on every page of a section.
-  let propUrl = "";
-  if (book.mode === "activity" && book.cornerPropId) { try { propUrl = await imgData(book.cornerPropId); } catch { /* no corner prop */ } }
+  // The prop sits in the top-left corner so it never clashes with the rank badge (top-right). A section can pick its own prop (propId), or "none"; blank uses the book's prop.
+  const propById = new Map<string, string>();
+  if (book.mode === "activity") {
+    const ids = new Set<string>([book.cornerPropId, ...book.sections.map((x) => x.propId ?? "")].filter((x) => x && x !== "none"));
+    for (const id of ids) { try { propById.set(id, await imgData(id)); } catch { /* no corner prop */ } }
+  }
   // Rank badge art: Library badges named "... Rank 1/2/3" are printed in the corner instead of the plain text label.
   const rankArt = new Map<number, string>();
   for (const c of (book.characters ?? []).filter((x) => x.kind === "badge")) {
     const m = /rank\s*([123])\b/i.exec(c.name);
     if (m && !rankArt.has(Number(m[1]))) { try { rankArt.set(Number(m[1]), await imgData(c.id)); } catch { /* text label instead */ } }
   }
-  const corner = (rank?: number) => {
+  const corner = (rank?: number, sec?: { propId?: string }) => {
     const r = rankText(rank);
     const art = rank ? rankArt.get(rank) : undefined;
-    return propUrl || r ? `<div class="corner">${propUrl ? `<img src="${propUrl}" alt="">` : ""}${art ? `<img class="rankart" src="${art}" alt="${esc(r)}">` : r ? `<span class="rk">${r}</span>` : ""}</div>` : "";
+    const pid = sec?.propId === "none" ? "" : sec?.propId || book.cornerPropId;
+    const propUrl = pid ? propById.get(pid) ?? "" : "";
+    return (propUrl ? `<div class="cornerprop"><img src="${propUrl}" alt=""></div>` : "") + (r ? `<div class="corner">${art ? `<img class="rankart" src="${art}" alt="${esc(r)}">` : `<span class="rk">${r}</span>`}</div>` : "");
   };
   const pages: string[] = [];
   const add = (html: string) => {
@@ -433,19 +441,19 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   <div class="head">${num}<h2>${esc(s.title)}</h2></div>
   ${picHtml}
   ${textBlocks}
-  ${corner(s.rank)}
+  ${corner(s.rank, s)}
 </section>`);
     } else {
       add(`<section class="page">
   <div class="head">${num}<h2>${esc(s.title)}</h2></div>
   ${picHtml}
-  ${corner(s.rank)}
+  ${corner(s.rank, s)}
 </section>`);
       if (story || p.WHILE_YOU_LISTEN) {
         add(`<section class="page">
   <div class="head">${num}<h2>${esc(s.title)}</h2></div>
   ${textBlocks}
-  ${corner(s.rank)}
+  ${corner(s.rank, s)}
 </section>`);
       }
     }
@@ -464,7 +472,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   <div class="head">${num}<h2>${esc(s.title)}</h2></div>
   <div class="kicker">Parent &amp; Teacher Quick-Prep Guide</div>
   <div class="guide">${guide}</div>
-  ${corner(s.rank)}
+  ${corner(s.rank, s)}
 </section>`);
     }
 
@@ -478,7 +486,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
       add(`<section class="page${hasPic && bank.length ? " tight" : ""}">
   <div class="head">${num}<h2>${esc(s.title)}: Explorer Worksheet</h2></div>
   <div class="namedate"><div>Name:</div><div>Date:</div></div>
-  ${corner(s.rank)}
+  ${corner(s.rank, s)}
   ${p.WORKSHEET_INSTRUCTIONS ? `<p class="instr">${esc(p.WORKSHEET_INSTRUCTIONS.replace(/\n+/g, " "))}</p>` : ""}
   ${p.WORKSHEET_BODY ? `<div class="frame ws">${md(p.WORKSHEET_BODY)}</div>` : ""}
   ${bank.length ? `<div class="frame${hasPic ? " bankrow" : ""}"><div class="label">Word bank</div><div class="words">${bank.map((w) => `<div class="word">${esc(w)}</div>`).join("")}</div></div>` : ""}
@@ -489,7 +497,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
         add(`<section class="page">
   <div class="head">${num}<h2>${esc(s.title)}: Bonus Doodle</h2></div>
   <div class="namedate"><div>Name:</div><div>Date:</div></div>
-  ${corner(s.rank)}
+  ${corner(s.rank, s)}
   <div class="frame doodle bigdoodle"><p class="prompt">${esc((p.BONUS_DOODLE ?? "").replace(/\n+/g, " "))}</p><div class="area"></div></div>
 </section>`);
       }

@@ -333,6 +333,13 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                       </label>
                     </div>
                   )}
+                  {book.mode === "activity" && <label className="block text-xs text-muted">Corner prop for this page group (top-left; the rank badge stays top-right)
+                    <select className="field mt-1" value={s.propId ?? ""} onChange={(e) => setSection(s.id, { propId: e.target.value })}>
+                      <option value="">Use the book's corner prop</option>
+                      <option value="none">No prop on this section</option>
+                      {(book.characters ?? []).filter((c) => c.kind === "prop").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </label>}
                   {book.mode === "activity" && <label className="block text-xs text-muted">Bonus doodle answer (printed in the Answer Key)<input className="field mt-1" value={s.doodleAnswer ?? ""} readOnly={running} onChange={(e) => setSection(s.id, { doodleAnswer: e.target.value })} placeholder="e.g. compass" /></label>}
                   <textarea className="field min-h-16" value={s.summary} readOnly={running} onChange={(e) => setSection(s.id, { summary: e.target.value })} placeholder="Summary" />
                   {!s.tpl && s.kind !== "cutout" && s.kind !== "picture" && <textarea className="field min-h-48 font-mono" value={s.draft} readOnly={running} onChange={(e) => setSection(s.id, { draft: e.target.value })} placeholder="Draft spec (paste from your web chat or let the Draft button write it)" />}
@@ -405,7 +412,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
             </label>
           )}
           {book.mode === "activity" && (
-            <label className="flex items-center gap-2 text-sm">Corner prop (stamped on every section page)
+            <label className="flex items-center gap-2 text-sm">Corner prop (top-left of every section page; a section can override it)
               <select className="field !w-auto" value={book.cornerPropId} onChange={(e) => update({ cornerPropId: e.target.value })}>
                 <option value="">None</option>
                 {(book.characters ?? []).filter((c) => c.kind === "prop").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
