@@ -252,6 +252,7 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
         {s.fit === "fit" && <div><label className="label">Pad color (sky)</label><input type="color" className="h-9 w-16 rounded border border-line" value={s.padColor} onChange={(e) => set({ padColor: e.target.value })} /></div>}
         <Seg label="Vertical image shift" value={s.shift ?? "center"} onPick={(v) => set({ shift: v })} opts={[["top", "Top"], ["center", "Center"], ["bottom", "Bottom"]]} />
         <Seg label="Title placement" value={s.titlePlacement ?? "top"} onPick={(v) => set({ titlePlacement: v })} opts={[["top", "Top"], ["bottom", "Bottom"], ["split", "Split"]]} />
+        <Seg label="Author name position" value={s.authorPlace ?? "bottom"} onPick={(v) => set({ authorPlace: v })} opts={[["bottom", "Bottom"], ["top", "Under the title (top)"]]} />
         <Seg label="Series pill position" value={s.seriesPillPlace ?? "bottom"} onPick={(v) => set({ seriesPillPlace: v })} opts={[["bottom", "Above bottom text"], ["top", "Under top text"], ["hide", "Hide"]]} />
         {(s.titlePlacement ?? "top") !== "bottom" && <Seg label="Extra Top Sky Space (Shift Art Down)" value={s.topSky ?? "off"} onPick={(v) => set({ topSky: v })} opts={[["off", "Off"], ["20", "20%"], ["30", "30%"]]} />}
         <Seg label="Scrim behind text (never over the middle)" value={s.scrim ?? "softLight"} onPick={(v) => set({ scrim: v })} opts={[["none", "None"], ["softDark", "Soft Dark"], ["softLight", "Soft Light"], ["pill", "Banner Pill"]]} />
@@ -259,7 +260,7 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
           <div><label className="label">Text color</label><input type="color" className="h-9 w-16 rounded border border-line" value={s.textColor} onChange={(e) => set({ textColor: e.target.value })} /></div>
           <Seg label="Text effect" value={s.textEffect ?? "none"} onPick={(v) => set({ textEffect: v })} opts={[["none", "None"], ["shadow", "Shadow"], ["outline", "Outline"]]} />
         </div>
-        <p className="hint">Wide art is cropped to the cover shape. If the sides of your picture are cut off, choose Fit with a sky color, or move the picture up or down with the shift buttons. The author name always sits at the bottom.</p>
+        <p className="hint">Wide art is cropped to the cover shape. If the sides of your picture are cut off, choose Fit with a sky color, or move the picture up or down with the shift buttons. Move the author name with the Author name position buttons (Under the title only works when the title is at the top or split).</p>
       </section>
 
       <section className="card space-y-3">

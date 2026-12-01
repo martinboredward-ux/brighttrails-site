@@ -122,6 +122,8 @@ export interface CoverSettings {
   textColor?: string; textEffect?: "none" | "shadow" | "outline";
   /** Extra sky above the picture for Top and Split titles: the art moves down and the top color blends into the header band. */
   topSky?: "off" | "20" | "30";
+  /** Where the author name sits: the bottom (default) or right under the title and subtitle. */
+  authorPlace?: "bottom" | "top";
   /** The settings snapshot the author approved. The cover counts as approved while it matches. */
   approvedSig?: string; approvedAt?: string; checkNotes?: string; checkedAt?: string;
   /** Saved Cover Ideas so they are not paid for twice. */

@@ -42,13 +42,14 @@ export function coverDefaults(book: Book): CoverSettings {
     textColor: c.textColor ?? "#15382a",
     textEffect: c.textEffect ?? "none",
     topSky: c.topSky ?? "off",
+    authorPlace: c.authorPlace ?? "bottom",
     approvedSig: c.approvedSig, approvedAt: c.approvedAt, checkNotes: c.checkNotes, checkedAt: c.checkedAt, ideas: c.ideas, refCoverIds: c.refCoverIds,
   };
 }
 
 /** What the author approved: everything that changes how the cover looks. */
 export const coverSig = (s: CoverSettings) =>
-  JSON.stringify([s.title, s.subtitle, s.author, s.seriesPill, s.seriesPillPlace, s.trim, s.frontArtId, s.backArtId, s.backCoverId, s.backArtStrength, s.fit, s.padColor, s.shift, s.titlePlacement, s.scrim, s.textColor, s.textEffect, s.topSky]);
+  JSON.stringify([s.title, s.subtitle, s.author, s.seriesPill, s.seriesPillPlace, s.trim, s.frontArtId, s.backArtId, s.backCoverId, s.backArtStrength, s.fit, s.padColor, s.shift, s.titlePlacement, s.scrim, s.textColor, s.textEffect, s.topSky, s.authorPlace]);
 export const coverApproved = (s: CoverSettings) => !!s.approvedSig && s.approvedSig === coverSig(s);
 
 const FONT = '"Nunito","Poppins","Segoe UI",system-ui,sans-serif';
@@ -224,7 +225,7 @@ function drawFront(ctx: Ctx, s: CoverSettings, art: Img | null, rect: { x: numbe
   if (place === "top") { topBlocks.push({ b: title, weight: "t" }); if (sub) topBlocks.push({ b: sub, weight: "s" }); }
   else if (place === "bottom") { botBlocks.push({ b: title, weight: "t" }); if (sub) botBlocks.push({ b: sub, weight: "s" }); }
   else { topBlocks.push({ b: title, weight: "t" }); if (sub) botBlocks.push({ b: sub, weight: "s" }); }
-  if (author) botBlocks.push({ b: author, weight: "a" });
+  if (author) (s.authorPlace === "top" && place !== "bottom" ? topBlocks : botBlocks).push({ b: author, weight: "a" });
 
   const stack = (blocks: typeof topBlocks) => blocks.reduce((h, x, i) => h + x.b.height + (i ? gap : 0), 0);
   const drawStack = (blocks: typeof topBlocks, top: number) => {
