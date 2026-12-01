@@ -17,7 +17,7 @@ const count = (text: string, re: RegExp) => (text.match(new RegExp(re.source, "g
 /** Things a listing can promise that the book must really contain. Claim words are looked for in the listing; evidence in the book. */
 const FEATURES: { name: string; claim: RegExp; evidence: (book: Book, text: string) => boolean }[] = [
   { name: "a glossary", claim: /\bglossary\b/i, evidence: (_b, t) => /\bglossary\b/.test(t) },
-  { name: "an answer key", claim: /\banswer key\b|\banswers? (?:in the back|included)\b/i, evidence: (_b, t) => /\banswer key\b|\banswers\b/.test(t) },
+  { name: "an answer key", claim: /\banswer key\b|\banswers? (?:in the back|included)\b/i, evidence: (b, t) => /\banswer key\b|\banswers\b/.test(t) || b.sections.some((s) => /\[ANSWER_KEY\]/i.test(s.draft) || !!s.doodleAnswer?.trim()) },
   { name: "stickers", claim: /\bstickers?\b/i, evidence: (_b, t) => /\bsticker/.test(t) },
   { name: "quizzes", claim: /\bquiz(?:zes)?\b/i, evidence: (_b, t) => /\bquiz/.test(t) },
   { name: "mazes", claim: /\bmazes?\b/i, evidence: (_b, t) => /\bmaze/.test(t) },
@@ -56,9 +56,10 @@ export function listingCheck(book: Book): Finding[] {
   const text = bookText(book);
 
   // 3. Numbers in the listing ("32 pages", "eight coloring pages") against the real book.
-  const pages = estimatePages(book);
+  const pages = book.cover?.pageCount && book.cover.pageCount > 0 ? book.cover.pageCount : estimatePages(book);
   const colorPages = book.sections.filter((s) => s.kind === "coloring").length;
-  const descAndA = norm([k.htmlDescription ? strip(k.htmlDescription) : "", ...k.aPlusModules.map((m) => `${m.headline} ${m.body}`)].join(" "));
+  // Trim sizes like "8.5 x 11 pages" are not a page count: drop them before looking for numbers.
+  const descAndA = norm([k.htmlDescription ? strip(k.htmlDescription) : "", ...k.aPlusModules.map((m) => `${m.headline} ${m.body}`)].join(" ")).replace(/\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?/g, " ");
   const seen = new Set<string>();
   for (const m of descAndA.matchAll(WORD_NUM)) {
     const n = /^\d/.test(m[1]) ? Number(m[1]) : NUM_WORDS[m[1].toLowerCase()];
