@@ -32,7 +32,7 @@ import BookChecks from "../components/BookChecks";
 import TemplateSection from "../components/TemplateSection";
 import NewModePanel from "../components/NewModePanel";
 import { buildTemplateBook } from "../utils/templateBook";
-import { addFlag } from "../utils/studioMeta";
+import { addFlag, meta } from "../utils/studioMeta";
 import MatterEditor from "../components/MatterEditor";
 import ExportFormats from "../components/ExportFormats";
 import { matterOf } from "../utils/matter";
@@ -64,12 +64,20 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
   const [pdfPick, setPdfPick] = useState<Set<string>>(new Set());
   const [pdfBusy, setPdfBusy] = useState(false);
   const [htmlBusy, setHtmlBusy] = useState(false);
-  const [backing, setBacking] = useState(false);
-  const [copyrightPage, setCopyrightPage] = useState(true);
-  const [evenPages, setEvenPages] = useState(true);
+  // Export choices are saved with the book, so they survive a reload or switching books.
+  const eo = meta(book).exportOpts ?? {};
+  const setEo = (p: NonNullable<typeof eo>) => void commit({ studio: { ...meta(book), exportOpts: { ...eo, ...p } } });
+  const backing = eo.backing ?? false;
+  const copyrightPage = eo.copyrightPage ?? true;
+  const evenPages = eo.evenPages ?? true;
+  const setBacking = (v: boolean) => setEo({ backing: v });
+  const setCopyrightPage = (v: boolean) => setEo({ copyrightPage: v });
+  const setEvenPages = (v: boolean) => setEo({ evenPages: v });
   const [htmlMsg, setHtmlMsg] = useState("");
-  const [doodleLayout, setDoodleLayout] = useState<"inline" | "page">("inline");
-  const [picLayout, setPicLayout] = useState<"page" | "inline">(book.mode === "storybook" ? "inline" : "page");
+  const doodleLayout = eo.doodleLayout ?? "inline";
+  const picLayout = eo.pictureLayout ?? (book.mode === "storybook" ? "inline" : "page");
+  const setDoodleLayout = (v: "inline" | "page") => setEo({ doodleLayout: v });
+  const setPicLayout = (v: "page" | "inline") => setEo({ pictureLayout: v });
   const exactPages = useExactPages(book, { copyrightPage, backingPages: backing, evenPages, pictureLayout: picLayout, doodleLayout });
   const makeHtml = async () => {
     setHtmlBusy(true);

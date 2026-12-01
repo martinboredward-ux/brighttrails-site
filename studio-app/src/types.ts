@@ -81,6 +81,8 @@ export interface Flag { id: string; sectionId?: string; where: string; note: str
 export interface Snapshot { id: string; at: string; label: string; title: string; subtitle: string; notes: string; styleBible: string; sections: Section[] }
 export interface GuideChar { on: boolean; name: string; look: string; voice: string }
 export interface BookStudio {
+  /** Printable-book export choices, saved per book so they survive a reload. */
+  exportOpts?: { doodleLayout?: "inline" | "page"; pictureLayout?: "page" | "inline"; backing?: boolean; copyrightPage?: boolean; evenPages?: boolean };
   /** Narrator / guide character that can be switched on or off (adds or removes its lines in the Style Bible and notes). */
   guide?: GuideChar;
   /** Bright Trails collection id (tiny, happy, rising, quiet, mellow, alone) and the book's number in its series. */
