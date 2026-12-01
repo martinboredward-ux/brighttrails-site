@@ -253,7 +253,7 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
         <Seg label="Vertical image shift" value={s.shift ?? "center"} onPick={(v) => set({ shift: v })} opts={[["top", "Top"], ["center", "Center"], ["bottom", "Bottom"]]} />
         <Seg label="Title placement" value={s.titlePlacement ?? "top"} onPick={(v) => set({ titlePlacement: v })} opts={[["top", "Top"], ["bottom", "Bottom"], ["split", "Split"]]} />
         <Seg label="Author name position" value={s.authorPlace ?? "bottom"} onPick={(v) => set({ authorPlace: v })} opts={[["bottom", "Bottom"], ["top", "Under the title (top)"]]} />
-        <Seg label="Series pill position" value={s.seriesPillPlace ?? "bottom"} onPick={(v) => set({ seriesPillPlace: v })} opts={[["bottom", "Above bottom text"], ["top", "Under top text"], ["hide", "Hide"]]} />
+        <Seg label="Series pill position" value={s.seriesPillPlace ?? "bottom"} onPick={(v) => set({ seriesPillPlace: v })} opts={[["bottom", "Above bottom text"], ["top", "Under top text"], ["hide", "Hide"], ["back", "Back cover only"]]} />
         {(s.titlePlacement ?? "top") !== "bottom" && <Seg label="Extra Top Sky Space (Shift Art Down)" value={s.topSky ?? "off"} onPick={(v) => set({ topSky: v })} opts={[["off", "Off"], ["20", "20%"], ["30", "30%"]]} />}
         <Seg label="Scrim behind text (never over the middle)" value={s.scrim ?? "softLight"} onPick={(v) => set({ scrim: v })} opts={[["none", "None"], ["softDark", "Soft Dark"], ["softLight", "Soft Light"], ["pill", "Banner Pill"]]} />
         <div className="flex flex-wrap items-end gap-4">

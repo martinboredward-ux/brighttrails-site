@@ -113,7 +113,7 @@ export interface BookStudio {
 export interface TitleIdeas { at: string; options: { title: string; subtitle: string; why: string }[]; searches: string[]; results?: string }
 export type Action = "generate_outline" | "draft_section" | "draft_all" | "review_book" | "extract_workbook" | "market_research" | "pre_review" | "apply_review" | "apply_polish" | "import_review" | "title_ideas" | "originality_review" | "fill_template" | "fill_details" | "shorten_section" | "split_section" | "extend_outline" | "back_blurb";
 export interface CoverSettings {
-  title?: string; subtitle?: string; author?: string; seriesPill?: string; seriesPillPlace?: "bottom" | "top" | "hide";
+  title?: string; subtitle?: string; author?: string; seriesPill?: string; seriesPillPlace?: "bottom" | "top" | "hide" | "back";
   pageCount?: number; trim?: Trim; paper?: PaperType;
   frontArtId?: string; /** Optional faint picture behind the back-cover blurb. */ backArtId?: string; backArtStrength?: number; /** A finished back cover made outside (fills the whole back panel; the drawn title and blurb are skipped). */ backCoverId?: string; backBlurb?: string; barcodeCorner?: boolean;
   /** Framing and contrast controls. */

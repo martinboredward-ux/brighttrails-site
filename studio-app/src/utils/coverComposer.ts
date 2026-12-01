@@ -249,7 +249,7 @@ function drawFront(ctx: Ctx, s: CoverSettings, art: Img | null, rect: { x: numbe
     drawStack(botBlocks, top);
   }
   // Series pill sits just above the bottom stack (default), just under the top text, or is hidden.
-  if (s.seriesPill?.trim() && s.seriesPillPlace !== "hide") {
+  if (s.seriesPill?.trim() && s.seriesPillPlace !== "hide" && s.seriesPillPlace !== "back") {
     const px = trim.w * 0.03;
     ctx.font = `800 ${px}px ${FONT}`;
     const t = s.seriesPill.trim();
@@ -344,6 +344,15 @@ export function renderWrapCanvas(s: CoverSettings, fallbackTrim: Trim, art: Img 
     backText(ctx, s.backBlurb, safe, y0 + 0.1 * DPI, maxW, Math.max(room - 0.1 * DPI, 1), tw * 0.05);
   }
   if (s.barcodeCorner !== false) { ctx.fillStyle = "#ffffff"; ctx.fillRect(bx, by, bw, bh); }
+  if (s.seriesPillPlace === "back" && s.seriesPill?.trim()) {
+    // Series pill on the back only: bottom-left, level with the barcode box.
+    const px = tw * 0.03;
+    ctx.font = `800 ${px}px ${FONT}`;
+    const pt = s.seriesPill.trim(), pw2 = ctx.measureText(pt).width + px * 1.8, ph = px * 1.9;
+    ctx.fillStyle = "#ffc94d"; ctx.beginPath(); ctx.roundRect(safe, by + bh - ph, pw2, ph, ph / 2); ctx.fill();
+    ctx.fillStyle = "#15382a"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pt, safe + pw2 / 2, by + bh - ph / 2 + px * 0.04);
+    ctx.textAlign = "left"; ctx.textBaseline = "top";
+  }
   if ((s.pageCount ?? 0) > 79 && sp > 0.25 * DPI) {
     ctx.save();
     ctx.translate(spineX + sp / 2, c.height / 2);
