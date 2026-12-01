@@ -36,6 +36,7 @@ export function coverDefaults(book: Book): CoverSettings {
     fit: c.fit ?? "fill",
     padColor: c.padColor ?? "#bfe3f5",
     shift: c.shift ?? "center",
+    seriesPillPlace: c.seriesPillPlace ?? "bottom",
     titlePlacement: c.titlePlacement ?? "top",
     scrim: c.scrim ?? "softLight",
     textColor: c.textColor ?? "#15382a",
@@ -47,7 +48,7 @@ export function coverDefaults(book: Book): CoverSettings {
 
 /** What the author approved: everything that changes how the cover looks. */
 export const coverSig = (s: CoverSettings) =>
-  JSON.stringify([s.title, s.subtitle, s.author, s.seriesPill, s.trim, s.frontArtId, s.backArtId, s.backCoverId, s.backArtStrength, s.fit, s.padColor, s.shift, s.titlePlacement, s.scrim, s.textColor, s.textEffect, s.topSky]);
+  JSON.stringify([s.title, s.subtitle, s.author, s.seriesPill, s.seriesPillPlace, s.trim, s.frontArtId, s.backArtId, s.backCoverId, s.backArtStrength, s.fit, s.padColor, s.shift, s.titlePlacement, s.scrim, s.textColor, s.textEffect, s.topSky]);
 export const coverApproved = (s: CoverSettings) => !!s.approvedSig && s.approvedSig === coverSig(s);
 
 const FONT = '"Nunito","Poppins","Segoe UI",system-ui,sans-serif';
@@ -246,14 +247,15 @@ function drawFront(ctx: Ctx, s: CoverSettings, art: Img | null, rect: { x: numbe
     else scrimFor(ctx, s.scrim, { x: trim.x, y: top - pad * 2.2, w: trim.w, h: safeBottom - top + pad * 2.2 + (trim.y + trim.h - safeBottom) + (rect.y + rect.h - (trim.y + trim.h)) }, color, "bottom", artBox);
     drawStack(botBlocks, top);
   }
-  // Series pill sits just above the bottom stack.
-  if (s.seriesPill?.trim()) {
+  // Series pill sits just above the bottom stack (default), just under the top text, or is hidden.
+  if (s.seriesPill?.trim() && s.seriesPillPlace !== "hide") {
     const px = trim.w * 0.03;
     ctx.font = `800 ${px}px ${FONT}`;
     const t = s.seriesPill.trim();
     const w = ctx.measureText(t).width + px * 1.8, h = px * 1.9;
     const bottomH = botBlocks.length ? stack(botBlocks) + pad * 2.5 : 0;
-    const py = safeBottom - bottomH - h / 2 - gap;
+    const topH = topBlocks.length ? stack(topBlocks) + pad * 2.2 : 0;
+    const py = s.seriesPillPlace === "top" ? safeTop + topH + h / 2 + gap : safeBottom - bottomH - h / 2 - gap;
     ctx.fillStyle = "#ffc94d"; ctx.beginPath(); ctx.roundRect(cx - w / 2, py - h / 2, w, h, h / 2); ctx.fill();
     ctx.fillStyle = "#15382a"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, cx, py + px * 0.04);
   }

@@ -178,7 +178,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
     update({ sections: next });
   };
   const newMode = book.mode === "planner" || book.mode === "tracing" || book.mode === "gamebook";
-  const presetFor = (sec: Book["sections"][number]) => (sec.kind === "cutout" ? "cutout" : sec.kind === "picture" ? "planner" : book.mode === "planner" ? "planner" : book.mode === "tracing" ? "library_bw" : book.mode === "activity" ? "coloring" : "storybook") as import("../types").StylePreset;
+  const presetFor = (sec: Book["sections"][number]) => (sec.kind === "cutout" ? "cutout" : sec.kind === "picture" ? "planner" : sec.kind === "coloring" && book.mode !== "planner" ? "coloring" : book.mode === "planner" ? "planner" : book.mode === "tracing" ? "library_bw" : book.mode === "activity" ? "coloring" : "storybook") as import("../types").StylePreset;
   const [tplBusy, setTplBusy] = useState(false);
   const makeTemplateHtml = async () => {
     setTplBusy(true);

@@ -2,6 +2,7 @@ import type { Book, Section } from "../types";
 import { trimDims } from "./trims";
 import { fetchImageBlob } from "../api";
 import { blobToDataUrl, mdToHtml } from "../printableBook";
+import { plainPageHtml } from "./pageText";
 import { pagePicture } from "./checks";
 import { GO_RE, pageNumbers, readerText, feedbackOf, linksOf, isEnding, resolveRef, fieldFactOf } from "./gamebook";
 import { MATTER_CSS, matterPages } from "./matter";
@@ -316,6 +317,8 @@ h1,h2,h3,.kick,.lbl,.mh,.bigl,.trcue { font-family: 'Fredoka','Nunito',sans-seri
 .rv { list-style: none; margin: 0; padding: 0; font-size: 11.5pt; }
 .kpi { width: 100%; border-collapse: collapse; font-size: 11.5pt; flex: 1; }
 .kpi th { background: #b9c9b5; padding: 0.07in; border: 1.5px solid #fff; font-family: Fredoka, sans-serif; }
+.mdt { width: 100%; border-collapse: collapse; font-size: 11pt; margin: 0.06in 0 0.1in; } .mdt th { background: #b9c9b5; padding: 0.06in; border: 1.5px solid #fff; text-align: left; font-family: Fredoka, sans-serif; } .mdt td { border: 1.5px solid #b9c9b5; background: #fff; height: 0.42in; padding: 0 0.08in; vertical-align: middle; } .mdt td.k { font-weight: 700; width: 28%; }
+.pl .txt { font-size: 12pt; line-height: 1.4; } .pl .txt p { margin: 0 0 0.08in; } .pl .txt ul, .pl .txt ol { margin: 0 0 0.08in; padding-left: 0.3in; }
 .kpi.hab { flex: none; margin-bottom: 0.08in; } .kpi.hab td { height: 0.36in; } .kpi.hab td:first-child, .kpi.hab th:first-child { width: 2.4in; text-align: left; }
 .kpi td { border: 1.5px solid #b9c9b5; background: #fff; height: 0.52in; padding: 0 0.08in; }
 .page.fullpic { padding: 0; } .fullpic img { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -409,7 +412,7 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
       case "warmup": body.push(...warmup(s, pic)); break;
       case "name": body.push(...namePage(s, pic)); break;
       case "certificate": body.push(...certificate(s, pic)); break;
-      default: body.push(page("pl", `${head(s)}<div class="txt">${mdToHtml(s.draft || s.summary)}</div>`));
+      default: body.push(page("pl", `${head(s)}<div class="txt">${plainPageHtml(s.draft || s.summary)}</div>`));
     }
   }
   PIC = "";
@@ -421,7 +424,8 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Nunito:wght@400;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Caveat:wght@700&display=swap" rel="stylesheet">
 <style>${CSS(w, h)}</style></head><body>
-<div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, paper size ${w} × ${h} in, Margins None, Background graphics ON. ${all.length} pages. This note does not print.</div>
+<div class="tip" id="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, paper size ${w} × ${h} in, Margins None, Background graphics ON. ${all.length} pages. This note does not print.</div>
 ${all.join("\n")}
+<script>(function(){var bad=[];document.querySelectorAll("section.page").forEach(function(e,i){if(e.scrollHeight>e.clientHeight+3)bad.push(i+1)});if(bad.length){var t=document.getElementById("tip");if(t){t.style.background="#ffe3dc";t.style.borderColor="#b4411f";t.insertAdjacentHTML("beforeend","<br><b>Warning: "+bad.length+" page(s) run off the bottom and would be cut off when printed: "+bad.join(", ")+". Shorten the text on those pages, or split them in two.</b>")}}})();</script>
 </body></html>`;
 }
