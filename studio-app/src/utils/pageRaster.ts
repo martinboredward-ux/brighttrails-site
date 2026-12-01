@@ -28,7 +28,8 @@ export async function rasterPages(html: string, opts: { dpi: number; quality: nu
     doc.querySelectorAll(".tip").forEach((n) => n.remove());
     doc.body.style.background = "#fff";
     const style = doc.createElement("style");
-    style.textContent = ".page{margin:0 !important;} html,body{background:#fff !important;}";
+    // Kerning off: html2canvas draws text without kerning pairs while the page lays it out with them, which crushes spaces ("NightProcession") and opens gaps ("T HE").
+    style.textContent = ".page{margin:0 !important;} html,body{background:#fff !important;} *{font-kerning:none !important;text-rendering:optimizeSpeed !important;}";
     doc.head.appendChild(style);
 
     const pages = [...doc.querySelectorAll<HTMLElement>("section.page")];
