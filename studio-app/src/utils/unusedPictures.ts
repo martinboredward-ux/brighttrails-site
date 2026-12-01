@@ -20,7 +20,7 @@ export function protectedImageIds(book: Book): Set<string> {
   return keep;
 }
 
-export interface UnusedPicture { img: GeneratedImage; reason: string }
+export interface UnusedPicture { img: GeneratedImage; reason: string; kind: "older" | "removed" | "loose" }
 
 /** Pictures nothing in the book points to, with a plain reason for each. */
 export function unusedPictures(book: Book): UnusedPicture[] {
@@ -29,6 +29,6 @@ export function unusedPictures(book: Book): UnusedPicture[] {
   return book.images.filter((i) => !keep.has(i.id)).map((img) => {
     const n = pageOf(img.sectionId);
     const reason = n >= 0 ? `An older picture for page ${n + 1} (a newer one is in use)` : img.sectionId ? "Was on a page that no longer exists" : "Not attached to any page";
-    return { img, reason };
+    return { img, reason, kind: (n >= 0 ? "older" : img.sectionId ? "removed" : "loose") as UnusedPicture["kind"] };
   });
 }

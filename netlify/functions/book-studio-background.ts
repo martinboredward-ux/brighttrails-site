@@ -182,6 +182,13 @@ async function setJob(id: string, patch: Partial<Book>): Promise<Book | null> {
   const fresh = await getBook(id);
   if (!fresh) return null;
   const next = { ...fresh, ...patch, jobUpdatedAt: new Date().toISOString() } as Book;
+  // When exactly one page was replaced (for example a page split in two), its pictures stay with the page now at that spot, so they are not left unattached.
+  if (patch.sections) {
+    const newIds = new Set(patch.sections.map((x) => x.id));
+    const gone = fresh.sections.map((x, i) => ({ id: x.id, i })).filter((x) => !newIds.has(x.id));
+    const target = gone.length === 1 ? patch.sections[gone[0].i] : undefined;
+    if (target) next.images = (next.images ?? []).map((im) => (im.sectionId === gone[0].id ? { ...im, sectionId: target.id } : im));
+  }
   await putBook(next);
   return next;
 }

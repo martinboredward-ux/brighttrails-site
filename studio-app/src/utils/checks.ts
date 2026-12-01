@@ -67,7 +67,13 @@ const firstLineOf = (t?: string) => (t ?? "").split("\n").map((l) => l.replace(/
  * two for a coloring page (blank back), plus title, copyright and matter pages; "blank backing page after every page" doubles all but coloring pages.
  * Other modes are a close estimate. Pass the same options the export uses so the numbers agree.
  */
+/** Exact page counts worked out by the real export (see utils/pageCount.ts); filled in while a book is open. */
+const exactCounts = new Map<string, number>();
+export const rememberExactPages = (bookId: string, n: number | undefined) => { if (n) exactCounts.set(bookId, n); };
+
 export function estimatePages(book: Book, o: PageOpts = {}): number {
+  const known = exactCounts.get(book.id);
+  if (known && o.copyrightPage !== false && !o.backingPages && o.evenPages !== false) return known;
   const back = o.backingPages ? 2 : 1;
   const m = matterOf(book);
   const matterN = [m.belongs, m.dedication, m.howTo, m.drawIt, m.favorite, m.about, m.alsoBy, m.review].filter((x) => x.trim()).length;

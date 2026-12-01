@@ -361,13 +361,14 @@ ${MATTER_CSS}
 @media print { html, body { background: #fff; } .page { margin: 0; } .tip { display: none; } }
 `;
 
-export interface TemplateBookOptions { copyrightPage?: boolean; evenPages?: boolean }
+export interface TemplateBookOptions { copyrightPage?: boolean; evenPages?: boolean; /** Count the pages only: no pictures are fetched. */ countOnly?: boolean }
 
 /** Printable HTML for planner, preschool tracing and gamebook books (full color, built from the section templates). */
 export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = {}): Promise<string> {
+  const imgData = async (id: string) => (opts.countOnly ? "data:," : blobToDataUrl(await fetchImageBlob(id)));
   const { w, h } = trimDims(book.trim);
   const imgs = new Map<string, string>();
-  for (const s of book.sections) { const p = pagePicture(book, s); if (p) { try { imgs.set(s.id, await blobToDataUrl(await fetchImageBlob(p.id))); } catch { /* skip */ } } }
+  for (const s of book.sections) { const p = pagePicture(book, s); if (p) { try { imgs.set(s.id, await imgData(p.id)); } catch { /* skip */ } } }
   const mat = matterPages(book);
   const who = ((book.cover as { author?: string } | undefined)?.author ?? "").trim() || "Bright Trails Publishing";
   const front: string[] = [

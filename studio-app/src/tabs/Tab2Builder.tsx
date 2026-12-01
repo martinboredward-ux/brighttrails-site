@@ -12,6 +12,7 @@ import { buildDocx, buildPrintInterior } from "../utils/nonfictionExporter";
 import ImageEngine from "../components/ImageEngine";
 import ImageGallery from "../components/ImageGallery";
 import UnusedPictures from "../components/UnusedPictures";
+import MatchPictures from "../components/MatchPictures";
 import { download, type ExportAssets } from "../exportZip";
 import AssetDetector from "../components/AssetDetector";
 import ArtChecklist from "../components/ArtChecklist";
@@ -19,6 +20,7 @@ import WidgetLibrary from "../components/WidgetLibrary";
 import BulkUpload from "../components/BulkUpload";
 import TabSteps from "../components/TabSteps";
 import { estimatePages } from "../utils/checks";
+import { useExactPages } from "../utils/pageCount";
 import { trimDims } from "../utils/trims";
 import StepBanner from "../components/StepBanner";
 import PolishPanel from "../components/PolishPanel";
@@ -67,6 +69,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
   const [htmlMsg, setHtmlMsg] = useState("");
   const [doodleLayout, setDoodleLayout] = useState<"inline" | "page">("inline");
   const [picLayout, setPicLayout] = useState<"page" | "inline">(book.mode === "storybook" ? "inline" : "page");
+  const exactPages = useExactPages(book, { copyrightPage, backingPages: backing, evenPages, pictureLayout: picLayout, doodleLayout });
   const makeHtml = async () => {
     setHtmlBusy(true);
     try {
@@ -224,7 +227,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
         </div>
         <p className="text-xs text-muted">Outline uses Gemini Flash and builds from your reviewed Notes + Style Bible. Section drafts, polish and workbook extraction use the Claude model you pick. These run on Netlify AI Gateway and use Netlify credits. The “copy prompt” buttons cost nothing: paste into your Claude or Gemini web chat.</p>
         <div className="flex flex-wrap gap-2">
-          <TooltipButton className="btn" disabled={running} onClick={() => run("generate_outline")}>Generate outline + style bible</TooltipButton>
+          <TooltipButton className="btn" disabled={running} onClick={() => { const attached = book.images.filter((i) => book.sections.some((x) => x.id === i.sectionId)).length; if (book.sections.length && !confirm(`Generating a new outline replaces all ${book.sections.length} pages${attached ? ` and unattaches the ${attached} picture${attached === 1 ? "" : "s"} on them (they stay in Book images and can be put back with "Suggest matches")` : ""}. Continue?`)) return; run("generate_outline"); }}>Generate outline + style bible</TooltipButton>
           <TooltipButton className="btn-alt" onClick={() => copy("outline", hybridPrompt("outline"))}>{copied === "outline" ? "Copied" : "$0 copy outline prompt"}</TooltipButton>
         </div>
         <JobStatus book={book} only={["generate_outline"]} />
@@ -346,6 +349,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
         <h2 className="text-base font-bold text-forest">Book images ({book.images.length})</h2>
         <p className="hint">Every picture you generate is kept here, saved separately from the book text. Pick a character reference for Nano Banana, tick pictures for the PDF, or download them.</p>
         <ImageGallery book={book} images={book.images} selected={pdfPick} onToggle={togglePick} onCharacter={toggleLibrary} onRemoved={removeImage} onPlace={placeFromGallery} fail={fail} />
+        <MatchPictures book={book} place={placeFromGallery} fail={fail} />
         <UnusedPictures book={book} onRemoved={removeImage} fail={fail} />
       </section>
 
@@ -360,8 +364,11 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
 
       <StepBanner code="2H" title="Export Printable Book" hint="Export, then scroll every page" id="b-export" />
       <section className="card flex flex-wrap items-center gap-3">
-        <span className="rounded-lg bg-sun px-4 py-2 text-lg font-extrabold text-onsun">Interior pages: {estimatePages(book, { copyrightPage, backingPages: backing, evenPages })}</span>
-        <span className="text-sm text-muted">Enter this number as the page count in tab 3 (Cover details). It sets the spine width. Cover Studio currently says {(book.cover as { pageCount?: number } | undefined)?.pageCount ?? "not set"}.</span>
+        <span className="rounded-lg bg-sun px-4 py-2 text-lg font-extrabold text-onsun">Interior pages: {exactPages ?? estimatePages(book, { copyrightPage, backingPages: backing, evenPages })}</span>
+        <span className="text-sm text-muted">{exactPages ? "Counted from the real printable book with the options below. " : "A close estimate. "}It sets the spine width. Cover Studio currently says {(book.cover as { pageCount?: number } | undefined)?.pageCount ?? "not set"}.</span>
+        {exactPages !== undefined && (book.cover as { pageCount?: number } | undefined)?.pageCount !== exactPages && (
+          <TooltipButton className="btn" tip="Puts this page count into Cover Studio so the spine width is right." onClick={() => void commit({ cover: { ...(book.cover as object), pageCount: exactPages } as Book["cover"] })}>Use {exactPages} as the cover page count</TooltipButton>
+        )}
       </section>
       {book.mode === "nonfiction" && (
         <section className="card space-y-3">

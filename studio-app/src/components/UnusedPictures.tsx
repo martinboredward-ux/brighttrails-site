@@ -39,9 +39,9 @@ export default function UnusedPictures({ book, onRemoved, fail }: { book: Book; 
   return (
     <div className="space-y-2 rounded-lg border border-sun p-3">
       <h3 className="text-sm font-bold text-forest">Unused pictures ({list.length})</h3>
-      <p className="hint">These are not on a page, not in the Character Library and not on the cover or A+ pages, so the book does not need them. Tick the ones to delete. Character sheets, badges, props, widgets and puzzle pictures in the Library are never listed.</p>
+      <p className="hint">These are not on a page, not in the Character Library and not on the cover or A+ pages, so the book does not need them. Tick the ones to delete. Pictures from removed pages are never ticked for you: they may only need putting back with Suggest matches. Character sheets, badges, props, widgets and puzzle pictures in the Library are never listed.</p>
       <div className="flex flex-wrap items-center gap-2">
-        <TooltipButton className="btn-alt !px-2 !py-1 !text-xs" onClick={() => setPick(new Set(list.map((u) => u.img.id)))}>Tick all</TooltipButton>
+        <TooltipButton className="btn-alt !px-2 !py-1 !text-xs" onClick={() => setPick(new Set(list.filter((u) => u.kind === "older").map((u) => u.img.id)))}>Tick older versions</TooltipButton>
         <TooltipButton className="btn-alt !px-2 !py-1 !text-xs" onClick={() => setPick(new Set())}>Untick all</TooltipButton>
         <TooltipButton className="btn !px-2 !py-1 !text-xs" disabled={busy || !chosen.length} onClick={remove}>{busy ? "Deleting…" : `Delete ticked (${chosen.length})`}</TooltipButton>
         {msg && <span className="text-xs font-semibold text-forest">{msg}</span>}

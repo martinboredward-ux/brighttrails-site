@@ -11,6 +11,7 @@ import ImageEngine from "../components/ImageEngine";
 import CoverIdeas from "../components/CoverIdeas";
 import { TooltipButton, Tip } from "../components/TooltipButton";
 import { estimatePages } from "../utils/checks";
+import { useExactPages } from "../utils/pageCount";
 import { TRIMS, trimAspect, trimDims, type Trim } from "../utils/trims";
 import { PAPER_LABEL, coverApproved, coverDefaults, coverSig, renderCheckJpeg, renderEbookCanvas, renderEbookCover, renderPrintFront, renderPrintFrontCanvas, renderWrapCanvas, renderWrapPdf, renderWrapPng, spineWidth, wrapGeometry } from "../utils/coverComposer";
 
@@ -56,6 +57,7 @@ function htmlToPlain(html: string): string {
 
 export default function TabCover({ book, update, commit, setBook, fail }: Props) {
   const s = coverDefaults(book);
+  useExactPages(book, { copyrightPage: true, backingPages: false, evenPages: true });
   const set = (p: Partial<CoverSettings>) => update({ cover: { ...book.cover, ...s, ...p } });
   const [art, setArt] = useState<HTMLImageElement | null>(null);
   const [backArt, setBackArt] = useState<HTMLImageElement | null>(null);

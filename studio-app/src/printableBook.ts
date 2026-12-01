@@ -9,6 +9,8 @@ export interface PrintableOptions {
   backingPages: boolean;
   /** "page": each picture gets a full page of its own (best for coloring). "inline": picture shares the story page. */
   pictureLayout?: "page" | "inline";
+  /** Count the pages only: no pictures are fetched (used for the live page count). */
+  countOnly?: boolean;
   /** "page": the Bonus Doodle gets a full page of its own after the worksheet. Default "inline": a box at the bottom of the worksheet. */
   doodleLayout?: "inline" | "page";
   /** Copyright page after the title page. Default on. */
@@ -312,29 +314,30 @@ ${MATTER_CSS}
 
 /** Builds a self-contained HTML book at the book's trim size from the drafted sections and generated pictures. */
 export async function buildPrintableBook(book: Book, opts: PrintableOptions): Promise<string> {
+  const imgData = async (id: string) => (opts.countOnly ? "data:," : blobToDataUrl(await fetchImageBlob(id)));
   const { w: tw, h: th } = trimDims(book.trim);
   const chosen = pickPictures(book);
   const pics = new Map<string, string>();
   for (const [sectionId, imageId] of chosen) {
-    try { pics.set(sectionId, await blobToDataUrl(await fetchImageBlob(imageId))); } catch { /* leave the frame empty */ }
+    try { pics.set(sectionId, await imgData(imageId)); } catch { /* leave the frame empty */ }
   }
 
   // A puzzle picture (slot "puzzle") fills the worksheet box of its page. Newest one wins.
   const puzzles = new Map<string, string>();
   for (const s of book.sections) {
     const pz = book.images.filter((i) => i.sectionId === s.id && i.slot === "puzzle");
-    if (pz.length) { try { puzzles.set(s.id, await blobToDataUrl(await fetchImageBlob(pz[pz.length - 1].id))); } catch { /* no puzzle picture */ } }
+    if (pz.length) { try { puzzles.set(s.id, await imgData(pz[pz.length - 1].id)); } catch { /* no puzzle picture */ } }
   }
 
   const storybook = book.mode === "storybook";
   // Corner prop (a Library item of type Prop) and rank badge, stamped on every page of a section.
   let propUrl = "";
-  if (book.mode === "activity" && book.cornerPropId) { try { propUrl = await blobToDataUrl(await fetchImageBlob(book.cornerPropId)); } catch { /* no corner prop */ } }
+  if (book.mode === "activity" && book.cornerPropId) { try { propUrl = await imgData(book.cornerPropId); } catch { /* no corner prop */ } }
   // Rank badge art: Library badges named "... Rank 1/2/3" are printed in the corner instead of the plain text label.
   const rankArt = new Map<number, string>();
   for (const c of (book.characters ?? []).filter((x) => x.kind === "badge")) {
     const m = /rank\s*([123])\b/i.exec(c.name);
-    if (m && !rankArt.has(Number(m[1]))) { try { rankArt.set(Number(m[1]), await blobToDataUrl(await fetchImageBlob(c.id))); } catch { /* text label instead */ } }
+    if (m && !rankArt.has(Number(m[1]))) { try { rankArt.set(Number(m[1]), await imgData(c.id)); } catch { /* text label instead */ } }
   }
   const corner = (rank?: number) => {
     const r = rankText(rank);
@@ -503,7 +506,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   for (let i = 0; i < book.sections.length; i++) { const c = numbered(i); if (c) { usedStamp.add(c.id); libBadges.set(i, c.id); } }
   const spare = stampPool.filter((c) => !usedStamp.has(c.id) && !/stamp\s*\d/i.test(c.name));
   for (let i = 0, k = 0; i < book.sections.length && k < spare.length; i++) if (!libBadges.has(i)) libBadges.set(i, spare[k++].id);
-  for (const [i, id] of [...libBadges]) { try { libBadges.set(i, await blobToDataUrl(await fetchImageBlob(id))); } catch { libBadges.delete(i); } }
+  for (const [i, id] of [...libBadges]) { try { libBadges.set(i, await imgData(id)); } catch { libBadges.delete(i); } }
   if (book.sections.length) {
     const brand = book.nameplateLabel?.trim() ? book.nameplateLabel.trim() : /barnaby/i.test(`${book.title} ${book.seriesName ?? ""} ${book.styleBible}`) ? "Barnaby Explorer Passport" : "Explorer Passport";
     const badges = book.sections.map((s, i) => `<div class="frame badge"><div class="stamp${libBadges.has(i) ? " art" : ""}">${libBadges.has(i) ? `<img src="${libBadges.get(i)}" alt="">` : `<span>${i + 1}</span>`}</div><div class="bt">${esc(s.title)}</div><div class="bs">${parts[i].GUIDE_SKILL ? esc(parts[i].GUIDE_SKILL!.replace(/\n+/g, " ")) : "Stamp when finished"}</div></div>`).join("");
