@@ -64,11 +64,12 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
   const [copyrightPage, setCopyrightPage] = useState(true);
   const [evenPages, setEvenPages] = useState(true);
   const [htmlMsg, setHtmlMsg] = useState("");
+  const [doodleLayout, setDoodleLayout] = useState<"inline" | "page">("inline");
   const [picLayout, setPicLayout] = useState<"page" | "inline">(book.mode === "storybook" ? "inline" : "page");
   const makeHtml = async () => {
     setHtmlBusy(true);
     try {
-      const html = await buildPrintableBook(book, { backingPages: backing, pictureLayout: picLayout, copyrightPage, evenPages });
+      const html = await buildPrintableBook(book, { backingPages: backing, pictureLayout: picLayout, doodleLayout, copyrightPage, evenPages });
       setHtmlMsg(`This printable book has ${(html.match(/<section class="page/g) ?? []).length} pages. Put that number in Cover Studio so the spine is right.`);
       download(`${book.slug}-printable-book.html`, new Blob([html], { type: "text/html" }));
     } catch (e) { fail(e); } finally { setHtmlBusy(false); }
@@ -384,6 +385,14 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
             </select>
           </label>
           {book.mode === "activity" && (
+            <label className="flex items-center gap-2 text-sm">Bonus doodle
+              <select className="field !w-auto" value={doodleLayout} onChange={(e) => setDoodleLayout(e.target.value as "inline" | "page")}>
+                <option value="inline">Small box at the bottom of the worksheet</option>
+                <option value="page">Large: its own full page after the worksheet</option>
+              </select>
+            </label>
+          )}
+          {book.mode === "activity" && (
             <label className="flex items-center gap-2 text-sm">Corner prop (stamped on every section page)
               <select className="field !w-auto" value={book.cornerPropId} onChange={(e) => update({ cornerPropId: e.target.value })}>
                 <option value="">None</option>
@@ -402,8 +411,8 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
             <span className="hint">Open the downloaded HTML in Chrome/Edge and press Ctrl+P → Save as PDF (Margins: None, Background graphics ON, Size: {trimDims(book.trim).w === 8.5 && trimDims(book.trim).h === 11 ? "Letter" : `custom ${trimDims(book.trim).w} × ${trimDims(book.trim).h} in`}) for a print-ready KDP interior!</span>
           </div>
         <ExportFormats book={book} assets={assets} fail={fail}
-            getPrintHtml={() => buildPrintableBook(book, { backingPages: backing, pictureLayout: picLayout, copyrightPage, evenPages })}
-            getEbookHtml={() => buildPrintableBook(book, { backingPages: false, pictureLayout: picLayout, copyrightPage, evenPages: false })} />
+            getPrintHtml={() => buildPrintableBook(book, { backingPages: backing, pictureLayout: picLayout, doodleLayout, copyrightPage, evenPages })}
+            getEbookHtml={() => buildPrintableBook(book, { backingPages: false, pictureLayout: picLayout, doodleLayout, copyrightPage, evenPages: false })} />
         </section>
       )}
 

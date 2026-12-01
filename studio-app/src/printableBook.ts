@@ -9,6 +9,8 @@ export interface PrintableOptions {
   backingPages: boolean;
   /** "page": each picture gets a full page of its own (best for coloring). "inline": picture shares the story page. */
   pictureLayout?: "page" | "inline";
+  /** "page": the Bonus Doodle gets a full page of its own after the worksheet. Default "inline": a box at the bottom of the worksheet. */
+  doodleLayout?: "inline" | "page";
   /** Copyright page after the title page. Default on. */
   copyrightPage?: boolean;
   /** Add one blank page at the end when the page count is odd. Default on. */
@@ -250,6 +252,8 @@ h1, h2, h3, .label { font-family: 'Fredoka', 'Nunito', 'Segoe UI', Arial, sans-s
 .doodle { flex: 1 1 auto; min-height: 1.1in; display: flex; flex-direction: column; }
 .doodle .area { flex: 1; border: 2px dashed #000; border-radius: 0.14in; margin-top: 0.04in; }
 .doodle .prompt { font-size: 12pt; margin: 0; }
+.bigdoodle .prompt { font-size: 15pt; margin: 0 0 0.1in; }
+.bigdoodle { padding: 0.25in; }
 .kicker { font-family: 'Fredoka', sans-serif; font-size: 13pt; margin: -0.06in 0 0; }
 .meta { display: grid; grid-template-columns: 0.7fr 1.3fr 1fr; gap: 0.14in; }
 .meta p { margin: 0; font-size: 12pt; }
@@ -456,7 +460,8 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
     const bank = wordList(p.WORD_BANK);
     const hasPic = !!(svg || pz);
     if (p.WORKSHEET_BODY || p.WORKSHEET_INSTRUCTIONS || bank.length || svg || pz || p.BONUS_DOODLE) {
-      add(`<section class="page${hasPic && bank.length ? " tight" : ""}">
+      const doodleOwnPage = opts.doodleLayout === "page" && !!p.BONUS_DOODLE;
+      add(`<section class="page${hasPic && bank.length && !doodleOwnPage ? " tight" : ""}">
   <div class="head">${num}<h2>${esc(s.title)}: Explorer Worksheet</h2></div>
   <div class="namedate"><div>Name:</div><div>Date:</div></div>
   ${corner(s.rank)}
@@ -464,8 +469,16 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   ${p.WORKSHEET_BODY ? `<div class="frame ws">${md(p.WORKSHEET_BODY)}</div>` : ""}
   ${bank.length ? `<div class="frame${hasPic ? " bankrow" : ""}"><div class="label">Word bank</div><div class="words">${bank.map((w) => `<div class="word">${esc(w)}</div>`).join("")}</div></div>` : ""}
   ${pz ? `<div class="frame widget"><div class="label">Puzzle</div><img src="${pz}" alt="Puzzle" style="display:block"></div>` : svg ? `<div class="frame widget"><div class="label">${esc(WIDGET_TITLE[s.widget as string] ?? "Activity")}</div>${svg}</div>` : ""}
-  ${p.BONUS_DOODLE ? `<div class="frame doodle"><div class="label">Bonus doodle</div><p class="prompt">${esc(p.BONUS_DOODLE.replace(/\n+/g, " "))}</p><div class="area"></div></div>` : ""}
+  ${p.BONUS_DOODLE && !doodleOwnPage ? `<div class="frame doodle"><div class="label">Bonus doodle</div><p class="prompt">${esc(p.BONUS_DOODLE.replace(/\n+/g, " "))}</p><div class="area"></div></div>` : ""}
 </section>`);
+      if (doodleOwnPage) {
+        add(`<section class="page">
+  <div class="head">${num}<h2>${esc(s.title)}: Bonus Doodle</h2></div>
+  <div class="namedate"><div>Name:</div><div>Date:</div></div>
+  ${corner(s.rank)}
+  <div class="frame doodle bigdoodle"><p class="prompt">${esc((p.BONUS_DOODLE ?? "").replace(/\n+/g, " "))}</p><div class="area"></div></div>
+</section>`);
+      }
     }
   });
 
