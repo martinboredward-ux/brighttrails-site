@@ -288,10 +288,12 @@ ${w * h < 90 ? `.story { font-size: 12pt; } .head h2 { font-size: 20pt; } .title
 .corner .rk { font-family: 'Fredoka', sans-serif; font-size: 10pt; border: 2px solid #000; border-radius: 999px; padding: 0.02in 0.1in; background: #fff; }
 .widget { flex: 0 0 auto; padding: 0.1in 0.14in; }
 .widget svg { width: 100%; height: auto; max-height: 2.7in !important; }
+.widget.w-compass svg { max-height: 3.9in !important; }
 .bankrow { padding: 0.08in 0.2in; }
 .bankrow .words { gap: 0.06in; }
 .bankrow .word { height: 0.34in; font-size: 11pt; border-width: 1.5px; }
 .page.tight .widget svg { max-height: 2.1in !important; }
+.page.tight .widget.w-compass svg { max-height: 2.6in !important; }
 .page.tight .widget img { max-height: 2in !important; }
 .page.tight { gap: 0.14in; }
 .page.tight .ws { font-size: 12pt; }
@@ -490,7 +492,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   ${p.WORKSHEET_INSTRUCTIONS ? `<p class="instr">${esc(p.WORKSHEET_INSTRUCTIONS.replace(/\n+/g, " "))}</p>` : ""}
   ${p.WORKSHEET_BODY ? `<div class="frame ws">${md(p.WORKSHEET_BODY)}</div>` : ""}
   ${bank.length ? `<div class="frame${hasPic ? " bankrow" : ""}"><div class="label">Word bank</div><div class="words">${bank.map((w) => `<div class="word">${esc(w)}</div>`).join("")}</div></div>` : ""}
-  ${pz ? `<div class="frame widget"><div class="label">Puzzle</div><img src="${pz}" alt="Puzzle" style="display:block"></div>` : svg ? `<div class="frame widget"><div class="label">${esc(WIDGET_TITLE[s.widget as string] ?? "Activity")}</div>${svg}</div>` : ""}
+  ${pz ? `<div class="frame widget"><div class="label">Puzzle</div><img src="${pz}" alt="Puzzle" style="display:block"></div>` : svg ? `<div class="frame widget w-${esc(String(s.widget ?? ""))}"><div class="label">${esc(WIDGET_TITLE[s.widget as string] ?? "Activity")}</div>${svg}</div>` : ""}
   ${p.BONUS_DOODLE && !doodleOwnPage ? `<div class="frame doodle"><div class="label">Bonus doodle</div><p class="prompt">${esc(p.BONUS_DOODLE.replace(/\n+/g, " "))}</p><div class="area"></div></div>` : ""}
 </section>`);
       if (doodleOwnPage) {
