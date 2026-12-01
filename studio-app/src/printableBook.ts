@@ -524,7 +524,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
     const badges = book.sections.map((s, i) => s.skipPassport ? "" : `<div class="frame badge"><div class="stamp${libBadges.has(i) ? " art" : ""}">${libBadges.has(i) ? `<img src="${libBadges.get(i)}" alt="">` : `<span>${i + 1}</span>`}</div><div class="bt">${esc(s.title)}</div><div class="bs">${parts[i].GUIDE_SKILL ? esc(parts[i].GUIDE_SKILL!.replace(/\n+/g, " ")) : "Stamp when finished"}</div></div>`).join("");
     add(`<section class="page">
   <div class="head"><h2>${brand}</h2></div>
-  <div class="kicker">${esc(book.title || "")}: collect a stamp for every adventure.</div>
+  <div class="kicker">${esc(book.title || "")} &mdash; collect a stamp for every adventure.</div>
   <div class="badges${book.sections.filter((x) => !x.skipPassport).length > 9 ? " many" : ""}">${badges}</div>
   <div class="namedate"><div>Explorer name:</div><div>Date:</div></div>
 </section>`);
