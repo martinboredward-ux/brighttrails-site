@@ -519,7 +519,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   }
 
   // Answer key, six sections to a page.
-  const keyed = book.sections.map((s, i) => ({ s, i, key: parts[i].ANSWER_KEY })).filter((x) => x.key);
+  const keyed = book.sections.map((s, i) => ({ s, i, key: [parts[i].ANSWER_KEY, s.doodleAnswer?.trim() ? `**Bonus doodle:** ${s.doodleAnswer.trim()}` : ""].filter(Boolean).join("\n\n") })).filter((x) => x.key);
   for (let c = 0; c < keyed.length; c += 6) {
     const chunk = keyed.slice(c, c + 6);
     add(`<section class="page">

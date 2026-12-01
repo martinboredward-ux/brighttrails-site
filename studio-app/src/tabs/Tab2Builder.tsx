@@ -281,9 +281,9 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
           {book.sections.map((s, i) => (
             <li key={s.id} className="rounded-lg border border-line">
               <div className="flex flex-wrap items-center gap-2 p-2">
-                <TooltipButton className="flex-1 text-left text-sm font-semibold" onClick={() => setOpen(open === s.id ? null : s.id)}>
+                <button type="button" className="flex-1 text-left text-sm font-semibold" onClick={() => setOpen(open === s.id ? null : s.id)}>
                   {i + 1}. {s.title} {s.draft ? <span className="text-xs font-normal text-green">· drafted</span> : null}
-                </TooltipButton>
+                </button>
                 <TooltipButton className="btn-alt !px-2 !py-1" disabled={running || i === 0} tip="Move this page up one place. Links use page ids, so they keep working." onClick={() => moveSection(s.id, i - 1)}>↑</TooltipButton>
                 <TooltipButton className="btn-alt !px-2 !py-1" disabled={running || i === book.sections.length - 1} tip="Move this page down one place." onClick={() => moveSection(s.id, i + 1)}>↓</TooltipButton>
                 <TooltipButton className="btn-alt !px-2 !py-1" disabled={running} tip="Move this page to a page number you type (e.g. 10). Page numbers and the map update; links use ids so they keep working." onClick={() => { const v = window.prompt(`Move “${s.title}” to which page number (1-${book.sections.length})?`, String(i + 1)); const n = Math.round(Number(v)); if (v && n >= 1 && n <= book.sections.length) moveSection(s.id, n - 1); }}>Move to…</TooltipButton>
@@ -333,6 +333,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                       </label>
                     </div>
                   )}
+                  {book.mode === "activity" && <label className="block text-xs text-muted">Bonus doodle answer (printed in the Answer Key)<input className="field mt-1" value={s.doodleAnswer ?? ""} readOnly={running} onChange={(e) => setSection(s.id, { doodleAnswer: e.target.value })} placeholder="e.g. compass" /></label>}
                   <textarea className="field min-h-16" value={s.summary} readOnly={running} onChange={(e) => setSection(s.id, { summary: e.target.value })} placeholder="Summary" />
                   {!s.tpl && s.kind !== "cutout" && s.kind !== "picture" && <textarea className="field min-h-48 font-mono" value={s.draft} readOnly={running} onChange={(e) => setSection(s.id, { draft: e.target.value })} placeholder="Draft spec (paste from your web chat or let the Draft button write it)" />}
                   <details className="rounded-lg border border-line p-2"><summary className="cursor-pointer text-sm font-bold text-forest">Pictures for this section ({book.images.filter((i) => i.sectionId === s.id).length}) <span className="text-xs font-normal text-muted">click to open or close</span></summary><div className="space-y-2 pt-2">
