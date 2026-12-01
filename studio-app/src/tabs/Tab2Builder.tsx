@@ -341,6 +341,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                       </label>
                     </div>
                   )}
+                  {book.mode === "activity" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!s.skipPassport} onChange={(e) => setSection(s.id, { skipPassport: e.target.checked })} /> Leave this page out of the Explorer Passport and Answer Key (for a certificate page)</label>}
                   {book.mode === "activity" && <label className="block text-xs text-muted">Corner prop for this page group (top-left; the rank badge stays top-right)
                     <select className="field mt-1" value={s.propId ?? ""} onChange={(e) => setSection(s.id, { propId: e.target.value })}>
                       <option value="">Use the book's corner prop</option>

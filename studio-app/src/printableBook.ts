@@ -515,23 +515,23 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
     const hits = stampPool.filter((c) => new RegExp(`stamp\\s*${i + 1}\\b`, "i").test(c.name));
     return hits.find((c) => /passport/i.test(c.name)) ?? hits[0];
   };
-  for (let i = 0; i < book.sections.length; i++) { const c = numbered(i); if (c) { usedStamp.add(c.id); libBadges.set(i, c.id); } }
+  for (let i = 0; i < book.sections.length; i++) { if (book.sections[i].skipPassport) continue; const c = numbered(i); if (c) { usedStamp.add(c.id); libBadges.set(i, c.id); } }
   const spare = stampPool.filter((c) => !usedStamp.has(c.id) && !/stamp\s*\d/i.test(c.name));
-  for (let i = 0, k = 0; i < book.sections.length && k < spare.length; i++) if (!libBadges.has(i)) libBadges.set(i, spare[k++].id);
+  for (let i = 0, k = 0; i < book.sections.length && k < spare.length; i++) if (!libBadges.has(i) && !book.sections[i].skipPassport) libBadges.set(i, spare[k++].id);
   for (const [i, id] of [...libBadges]) { try { libBadges.set(i, await imgData(id)); } catch { libBadges.delete(i); } }
   if (book.sections.length) {
     const brand = book.nameplateLabel?.trim() ? book.nameplateLabel.trim() : /barnaby/i.test(`${book.title} ${book.seriesName ?? ""} ${book.styleBible}`) ? "Barnaby Explorer Passport" : "Explorer Passport";
-    const badges = book.sections.map((s, i) => `<div class="frame badge"><div class="stamp${libBadges.has(i) ? " art" : ""}">${libBadges.has(i) ? `<img src="${libBadges.get(i)}" alt="">` : `<span>${i + 1}</span>`}</div><div class="bt">${esc(s.title)}</div><div class="bs">${parts[i].GUIDE_SKILL ? esc(parts[i].GUIDE_SKILL!.replace(/\n+/g, " ")) : "Stamp when finished"}</div></div>`).join("");
+    const badges = book.sections.map((s, i) => s.skipPassport ? "" : `<div class="frame badge"><div class="stamp${libBadges.has(i) ? " art" : ""}">${libBadges.has(i) ? `<img src="${libBadges.get(i)}" alt="">` : `<span>${i + 1}</span>`}</div><div class="bt">${esc(s.title)}</div><div class="bs">${parts[i].GUIDE_SKILL ? esc(parts[i].GUIDE_SKILL!.replace(/\n+/g, " ")) : "Stamp when finished"}</div></div>`).join("");
     add(`<section class="page">
   <div class="head"><h2>${brand}</h2></div>
   <div class="kicker">${esc(book.title || "")}: collect a stamp for every adventure.</div>
-  <div class="badges${book.sections.length > 9 ? " many" : ""}">${badges}</div>
+  <div class="badges${book.sections.filter((x) => !x.skipPassport).length > 9 ? " many" : ""}">${badges}</div>
   <div class="namedate"><div>Explorer name:</div><div>Date:</div></div>
 </section>`);
   }
 
   // Answer key, six sections to a page.
-  const keyed = book.sections.map((s, i) => ({ s, i, key: [parts[i].ANSWER_KEY, s.doodleAnswer?.trim() ? `**Bonus doodle:** ${s.doodleAnswer.trim()}` : ""].filter(Boolean).join("\n\n") })).filter((x) => x.key);
+  const keyed = book.sections.map((s, i) => ({ s, i, key: [parts[i].ANSWER_KEY, s.doodleAnswer?.trim() ? `**Bonus doodle:** ${s.doodleAnswer.trim()}` : ""].filter(Boolean).join("\n\n") })).filter((x) => x.key && !x.s.skipPassport);
   for (let c = 0; c < keyed.length; c += 6) {
     const chunk = keyed.slice(c, c + 6);
     add(`<section class="page">
