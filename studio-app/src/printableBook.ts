@@ -281,16 +281,16 @@ ${w * h < 90 ? `.story { font-size: 12pt; } .head h2 { font-size: 20pt; } .title
 .corner img { width: 0.55in; height: 0.55in; object-fit: contain; }
 .corner .rk { font-family: 'Fredoka', sans-serif; font-size: 10pt; border: 2px solid #000; border-radius: 999px; padding: 0.02in 0.1in; background: #fff; }
 .widget { flex: 0 0 auto; padding: 0.1in 0.14in; }
-.widget svg { width: 100%; height: auto; max-height: 2.7in; }
+.widget svg { width: 100%; height: auto; max-height: 2.7in !important; }
 .bankrow { padding: 0.08in 0.2in; }
 .bankrow .words { gap: 0.06in; }
 .bankrow .word { height: 0.34in; font-size: 11pt; border-width: 1.5px; }
-.page.tight .widget svg { max-height: 2.1in; }
-.page.tight .widget img { max-height: 2in; }
+.page.tight .widget svg { max-height: 2.1in !important; }
+.page.tight .widget img { max-height: 2in !important; }
 .page.tight { gap: 0.14in; }
 .page.tight .ws { font-size: 12pt; }
 .page.tight .doodle { min-height: 0.9in; }
-.widget img { display: block; width: auto; max-width: 100%; max-height: 2.8in; margin: 0 auto; object-fit: contain; }
+.widget img { display: block; width: auto; max-width: 100%; max-height: 2.8in !important; margin: 0 auto; object-fit: contain; }
 .sb-art { align-items: center; justify-content: center; }
 .sb-art .frame.pic { flex: 1 1 auto; width: 100%; border-width: 5px; border-radius: 0.3in; }
 .sb-story { gap: 0.2in; }
@@ -461,7 +461,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
     const hasPic = !!(svg || pz);
     if (p.WORKSHEET_BODY || p.WORKSHEET_INSTRUCTIONS || bank.length || svg || pz || p.BONUS_DOODLE) {
       const doodleOwnPage = opts.doodleLayout === "page" && !!p.BONUS_DOODLE;
-      add(`<section class="page${hasPic && bank.length && !doodleOwnPage ? " tight" : ""}">
+      add(`<section class="page${hasPic && bank.length ? " tight" : ""}">
   <div class="head">${num}<h2>${esc(s.title)}: Explorer Worksheet</h2></div>
   <div class="namedate"><div>Name:</div><div>Date:</div></div>
   ${corner(s.rank)}
