@@ -278,6 +278,14 @@ ${w * h < 90 ? `.story { font-size: 12pt; } .head h2 { font-size: 20pt; } .title
 .corner .rk { font-family: 'Fredoka', sans-serif; font-size: 10pt; border: 2px solid #000; border-radius: 999px; padding: 0.02in 0.1in; background: #fff; }
 .widget { flex: 0 0 auto; padding: 0.1in 0.14in; }
 .widget svg { width: 100%; height: auto; max-height: 2.7in; }
+.bankrow { padding: 0.08in 0.2in; }
+.bankrow .words { gap: 0.06in; }
+.bankrow .word { height: 0.34in; font-size: 11pt; border-width: 1.5px; }
+.page.tight .widget svg { max-height: 2.1in; }
+.page.tight .widget img { max-height: 2in; }
+.page.tight { gap: 0.14in; }
+.page.tight .ws { font-size: 12pt; }
+.page.tight .doodle { min-height: 0.9in; }
 .widget img { display: block; width: auto; max-width: 100%; max-height: 2.8in; margin: 0 auto; object-fit: contain; }
 .sb-art { align-items: center; justify-content: center; }
 .sb-art .frame.pic { flex: 1 1 auto; width: 100%; border-width: 5px; border-radius: 0.3in; }
@@ -445,15 +453,17 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
     // Page 3: the child's explorer worksheet.
     const pz = puzzles.get(s.id);
     const svg = pz ? "" : widgetSvg(s.widget, i);
-    const bank = svg || pz ? [] : wordList(p.WORD_BANK);
+    const bank = wordList(p.WORD_BANK);
+    const hasPic = !!(svg || pz);
     if (p.WORKSHEET_BODY || p.WORKSHEET_INSTRUCTIONS || bank.length || svg || pz || p.BONUS_DOODLE) {
-      add(`<section class="page">
+      add(`<section class="page${hasPic && bank.length ? " tight" : ""}">
   <div class="head">${num}<h2>${esc(s.title)}: Explorer Worksheet</h2></div>
   <div class="namedate"><div>Name:</div><div>Date:</div></div>
   ${corner(s.rank)}
   ${p.WORKSHEET_INSTRUCTIONS ? `<p class="instr">${esc(p.WORKSHEET_INSTRUCTIONS.replace(/\n+/g, " "))}</p>` : ""}
   ${p.WORKSHEET_BODY ? `<div class="frame ws">${md(p.WORKSHEET_BODY)}</div>` : ""}
-  ${pz ? `<div class="frame widget"><div class="label">Puzzle</div><img src="${pz}" alt="Puzzle" style="display:block"></div>` : svg ? `<div class="frame widget"><div class="label">${esc(WIDGET_TITLE[s.widget as string] ?? "Activity")}</div>${svg}</div>` : bank.length ? `<div class="frame"><div class="label">Word bank</div><div class="words">${bank.map((w) => `<div class="word">${esc(w)}</div>`).join("")}</div></div>` : ""}
+  ${bank.length ? `<div class="frame${hasPic ? " bankrow" : ""}"><div class="label">Word bank</div><div class="words">${bank.map((w) => `<div class="word">${esc(w)}</div>`).join("")}</div></div>` : ""}
+  ${pz ? `<div class="frame widget"><div class="label">Puzzle</div><img src="${pz}" alt="Puzzle" style="display:block"></div>` : svg ? `<div class="frame widget"><div class="label">${esc(WIDGET_TITLE[s.widget as string] ?? "Activity")}</div>${svg}</div>` : ""}
   ${p.BONUS_DOODLE ? `<div class="frame doodle"><div class="label">Bonus doodle</div><p class="prompt">${esc(p.BONUS_DOODLE.replace(/\n+/g, " "))}</p><div class="area"></div></div>` : ""}
 </section>`);
     }
