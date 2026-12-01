@@ -1,8 +1,8 @@
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
-import type { Action, Book, GeneratedImage, RefKind, WidgetKind } from "../types";
+import type { Action, Book, GeneratedImage, ImageAspect, RefKind, WidgetKind } from "../types";
 import { startJob } from "../api";
 import { PATTERNS, buildActivityPdf, type ImagePage, type Pattern } from "../activityPdf";
-import { fetchImageBlob } from "../api";
+import { fetchImageBlob, copyLibraryToSection } from "../api";
 import { blobToImage } from "../imageTools";
 import { buildPrintableBook, parseTagged } from "../printableBook";
 import { defaultScenePrompt, mascotName } from "../imagePrompts";
@@ -75,6 +75,18 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
   };
 
   // New pictures arrive from the server (already saved there), so they are added without marking the book unsaved.
+  /** Gallery picture -> page picture. Library items are copied; every other picture is moved, so no duplicate appears. */
+  const placeFromGallery = async (img: GeneratedImage, sectionId: string) => {
+    const inLib = (book.characters ?? []).some((c) => c.id === img.id);
+    const blob = await fetchImageBlob(img.id);
+    const bmp = await createImageBitmap(blob);
+    const r = bmp.width / bmp.height; bmp.close();
+    const shape: ImageAspect = r > 1.15 ? "landscape" : r < 0.87 ? "portrait" : "square";
+    const placed = await copyLibraryToSection(book.id, sectionId, img.id, img.prompt.slice(0, 40), shape, img.stylePreset, img.slot, !inLib);
+    addImage(placed);
+    const n = (book.sections ?? []).findIndex((s) => s.id === sectionId) + 1;
+    return `Now the picture on page ${n}.`;
+  };
   const addImage = (img: GeneratedImage) => {
     setBook((b) => (b ? { ...b, images: [...b.images.filter((i) => i.id !== img.id), img] } : b));
     if (img.stylePreset === "coloring") setPdfPick((s) => new Set(s).add(img.id));
@@ -331,7 +343,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
       <section className="card space-y-3">
         <h2 className="text-base font-bold text-forest">Book images ({book.images.length})</h2>
         <p className="hint">Every picture you generate is kept here, saved separately from the book text. Pick a character reference for Nano Banana, tick pictures for the PDF, or download them.</p>
-        <ImageGallery book={book} images={book.images} selected={pdfPick} onToggle={togglePick} onCharacter={toggleLibrary} onRemoved={removeImage} fail={fail} />
+        <ImageGallery book={book} images={book.images} selected={pdfPick} onToggle={togglePick} onCharacter={toggleLibrary} onRemoved={removeImage} onPlace={placeFromGallery} fail={fail} />
       </section>
 
       <StepBanner code="2F" title="Free Checks &amp; Preview" hint="No AI. Fix every red item" id="b-checks" />

@@ -36,6 +36,15 @@ export default async (req: Request): Promise<Response> => {
         if (!src) return json({ error: "That library picture was not found" }, 404);
         const book = await getBook(bookId);
         if (!book || !book.sections.some((s) => s.id === sid)) return json({ error: "Page not found" }, 404);
+        // move=1: a gallery picture that is not a Library item is re-attached to this page as it is (no duplicate is made).
+        const existing = book.images.find((i) => i.id === copyFrom);
+        if (url.searchParams.get("move") === "1" && existing && !(book.characters ?? []).some((c) => c.id === copyFrom)) {
+          const moved = { ...existing, sectionId: sid, createdAt: new Date().toISOString(), ...(url.searchParams.get("slot") === "puzzle" ? { slot: "puzzle" as const } : {}) };
+          book.images = [...book.images.filter((i) => i.id !== copyFrom), moved];
+          book.updatedAt = new Date().toISOString();
+          await putBook(book);
+          return json({ id: copyFrom, image: moved }, 200);
+        }
         const contentType = String((src.metadata as { contentType?: string } | null)?.contentType ?? "image/png");
         const newId = `${bookId}__${crypto.randomUUID()}`;
         await store.set(newId, src.data, { metadata: { contentType, bookId, bytes: src.data.byteLength } });
