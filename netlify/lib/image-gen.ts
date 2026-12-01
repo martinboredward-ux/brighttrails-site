@@ -132,7 +132,7 @@ async function loadRefs(req: ImageRequest, notes: string[]): Promise<LoadedRef[]
 
 /** Text that tells the engine what the attached pictures are. */
 function refInstruction(refs: LoadedRef[]): string {
-  const list = refs.map((r, i) => `picture ${i + 1} is ${({ character: "the character ", badge: "the badge ", prop: "the prop ", cover: "the cover style ", page: "the page design " })[r.kind]}${r.name}`).join("; ");
+  const list = refs.map((r, i) => `picture ${i + 1} is ${({ character: "the character ", badge: "the badge ", prop: "the prop ", cover: "the cover style ", page: "the page design ", puzzle: "the puzzle design " } as Record<string, string>)[r.kind] ?? "the reference "}${r.name}`).join("; ");
   const chars = refs.some((r) => r.kind === "character")
     ? "Draw each named character exactly as in its reference: same face, hair, skin tone, outfit and proportions. Do not add characters that are not named in the scene. "
     : "";

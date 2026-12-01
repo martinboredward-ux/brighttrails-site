@@ -58,10 +58,10 @@ export default function BookChecks({ book }: { book: Book }) {
               {book.sections.map((s, i) => {
                 const pic = pagePicture(book, s);
                 // Template pages keep their words in fields (cue, prompts, items...), not in the draft text, so count both.
-                const text = `${s.draft} ${s.data ? Object.values(s.data).join(" ") : ""}`;
+                const text = `${s.draft.replace(/^\s*\[[A-Z_ ]+\]\s*$/gm, " ")} ${s.data ? Object.values(s.data).join(" ") : ""}`;
                 const words = text.trim().split(/\s+/).filter(Boolean).length;
                 const picOnly = s.kind === "coloring" || s.kind === "cutout" || s.kind === "picture";
-                const flag = !picOnly && book.mode !== "nonfiction" && !words ? "empty" : words > 330 ? "long" : "";
+                const flag = !picOnly && book.mode !== "nonfiction" && !words ? "empty" : words > (book.mode === "activity" ? 650 : 330) ? "long" : "";
                 return (
                   <li key={s.id} className={`space-y-1 rounded p-1 text-[11px] ${flag ? "bg-accent/10" : ""}`}>
                     <Thumb id={pic?.id} />

@@ -13,6 +13,7 @@ import ImageEngine from "../components/ImageEngine";
 import ImageGallery from "../components/ImageGallery";
 import UnusedPictures from "../components/UnusedPictures";
 import MatchPictures from "../components/MatchPictures";
+import BulkSuggestions from "../components/BulkSuggestions";
 import { download, type ExportAssets } from "../exportZip";
 import AssetDetector from "../components/AssetDetector";
 import ArtChecklist from "../components/ArtChecklist";
@@ -349,6 +350,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
         <h2 className="text-base font-bold text-forest">Book images ({book.images.length})</h2>
         <p className="hint">Every picture you generate is kept here, saved separately from the book text. Pick a character reference for Nano Banana, tick pictures for the PDF, or download them.</p>
         <ImageGallery book={book} images={book.images} selected={pdfPick} onToggle={togglePick} onCharacter={toggleLibrary} onRemoved={removeImage} onPlace={placeFromGallery} fail={fail} />
+        <BulkSuggestions book={book} update={update} />
         <MatchPictures book={book} place={placeFromGallery} fail={fail} />
         <UnusedPictures book={book} onRemoved={removeImage} fail={fail} />
       </section>
