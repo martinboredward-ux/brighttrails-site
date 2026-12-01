@@ -352,10 +352,12 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   const frame = (label: string, body: string, cls = "") => `<div class="frame blk ${cls}"><div class="label">${label}</div>${body}</div>`;
   const md = (t?: string) => (t ? mdToHtml(t) : "");
 
+  // When the front matter has its own belongs-to page, the title page does not repeat it.
+  const hasBelongsPage = matterPages(book).front.some((x) => x.includes("matter bel"));
   add(`<section class="page title-page">
   <h1>${esc(book.title || "Untitled")}</h1>
   ${book.subtitle ? `<p class="sub">${esc(book.subtitle)}</p>` : ""}
-  ${storybook ? "" : `<div class="frame belongs"><div class="label">This ${esc(book.nameplateLabel?.trim() || "Explorer Guide")} belongs to:</div><div class="line"></div></div>`}
+  ${storybook || hasBelongsPage ? "" : `<div class="frame belongs"><div class="label">This ${esc(book.nameplateLabel?.trim() || "Explorer Guide")} belongs to:</div><div class="line"></div></div>`}
   <div class="pub">Bright Trails Publishing</div>
 </section>`);
 
