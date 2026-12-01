@@ -279,6 +279,8 @@ ${w * h < 90 ? `.story { font-size: 12pt; } .head h2 { font-size: 20pt; } .title
 /* Corner prop and rank badge */
 .corner { position: absolute; top: 0.18in; right: 0.28in; display: flex; align-items: center; gap: 0.08in; }
 .corner img { width: 0.55in; height: 0.55in; object-fit: contain; }
+.corner img.rankart { width: 0.52in; height: 0.52in; }
+.corner:has(.rankart) { top: 0.07in; }
 .corner .rk { font-family: 'Fredoka', sans-serif; font-size: 10pt; border: 2px solid #000; border-radius: 999px; padding: 0.02in 0.1in; background: #fff; }
 .widget { flex: 0 0 auto; padding: 0.1in 0.14in; }
 .widget svg { width: 100%; height: auto; max-height: 2.7in !important; }
@@ -328,9 +330,16 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   // Corner prop (a Library item of type Prop) and rank badge, stamped on every page of a section.
   let propUrl = "";
   if (book.mode === "activity" && book.cornerPropId) { try { propUrl = await blobToDataUrl(await fetchImageBlob(book.cornerPropId)); } catch { /* no corner prop */ } }
+  // Rank badge art: Library badges named "... Rank 1/2/3" are printed in the corner instead of the plain text label.
+  const rankArt = new Map<number, string>();
+  for (const c of (book.characters ?? []).filter((x) => x.kind === "badge")) {
+    const m = /rank\s*([123])\b/i.exec(c.name);
+    if (m && !rankArt.has(Number(m[1]))) { try { rankArt.set(Number(m[1]), await blobToDataUrl(await fetchImageBlob(c.id))); } catch { /* text label instead */ } }
+  }
   const corner = (rank?: number) => {
     const r = rankText(rank);
-    return propUrl || r ? `<div class="corner">${propUrl ? `<img src="${propUrl}" alt="">` : ""}${r ? `<span class="rk">${r}</span>` : ""}</div>` : "";
+    const art = rank ? rankArt.get(rank) : undefined;
+    return propUrl || r ? `<div class="corner">${propUrl ? `<img src="${propUrl}" alt="">` : ""}${art ? `<img class="rankart" src="${art}" alt="${esc(r)}">` : r ? `<span class="rk">${r}</span>` : ""}</div>` : "";
   };
   const pages: string[] = [];
   const add = (html: string) => {
@@ -484,10 +493,17 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
 
   // Explorer Passport: one badge per section. Library badges (type Badge) fill the stamps in order.
   const libBadges = new Map<number, string>();
-  const badgeRefs = (book.characters ?? []).filter((c) => c.kind === "badge");
-  for (let i = 0; i < Math.min(badgeRefs.length, book.sections.length); i++) {
-    try { libBadges.set(i, await blobToDataUrl(await fetchImageBlob(badgeRefs[i].id))); } catch { /* plain stamp */ }
-  }
+  // Stamp N goes on section N when the Library has a badge named "Stamp N" (an "Explorer Passport Stamp N" wins). Other stamps fill the gaps in order. Rank, award, emblem and certificate badges are never used as stamps.
+  const stampPool = (book.characters ?? []).filter((c) => c.kind === "badge" && !/rank|award|emblem|official|certificate/i.test(c.name));
+  const usedStamp = new Set<string>();
+  const numbered = (i: number) => {
+    const hits = stampPool.filter((c) => new RegExp(`stamp\\s*${i + 1}\\b`, "i").test(c.name));
+    return hits.find((c) => /passport/i.test(c.name)) ?? hits[0];
+  };
+  for (let i = 0; i < book.sections.length; i++) { const c = numbered(i); if (c) { usedStamp.add(c.id); libBadges.set(i, c.id); } }
+  const spare = stampPool.filter((c) => !usedStamp.has(c.id) && !/stamp\s*\d/i.test(c.name));
+  for (let i = 0, k = 0; i < book.sections.length && k < spare.length; i++) if (!libBadges.has(i)) libBadges.set(i, spare[k++].id);
+  for (const [i, id] of [...libBadges]) { try { libBadges.set(i, await blobToDataUrl(await fetchImageBlob(id))); } catch { libBadges.delete(i); } }
   if (book.sections.length) {
     const brand = book.nameplateLabel?.trim() ? book.nameplateLabel.trim() : /barnaby/i.test(`${book.title} ${book.seriesName ?? ""} ${book.styleBible}`) ? "Barnaby Explorer Passport" : "Explorer Passport";
     const badges = book.sections.map((s, i) => `<div class="frame badge"><div class="stamp${libBadges.has(i) ? " art" : ""}">${libBadges.has(i) ? `<img src="${libBadges.get(i)}" alt="">` : `<span>${i + 1}</span>`}</div><div class="bt">${esc(s.title)}</div><div class="bs">${parts[i].GUIDE_SKILL ? esc(parts[i].GUIDE_SKILL!.replace(/\n+/g, " ")) : "Stamp when finished"}</div></div>`).join("");
