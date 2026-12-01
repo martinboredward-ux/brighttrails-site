@@ -247,19 +247,22 @@ h1, h2, h3, .label { font-family: 'Fredoka', 'Nunito', 'Segoe UI', Arial, sans-s
 .namedate div { border-bottom: 3px solid #000; padding-top: 0.28in; font-family: 'Fredoka', sans-serif; font-size: 13pt; }
 .words { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.1in; }
 .word { border: 2px solid #000; border-radius: 0.12in; height: 0.5in; display: flex; align-items: center; justify-content: center; font-size: 13pt; text-align: center; padding: 0 0.05in; }
-.doodle { flex: 1 1 auto; min-height: 1.5in; display: flex; flex-direction: column; }
+.doodle { flex: 1 1 auto; min-height: 1.1in; display: flex; flex-direction: column; }
 .doodle .area { flex: 1; border: 2px dashed #000; border-radius: 0.14in; margin-top: 0.04in; }
 .doodle .prompt { font-size: 12pt; margin: 0; }
 .kicker { font-family: 'Fredoka', sans-serif; font-size: 13pt; margin: -0.06in 0 0; }
 .meta { display: grid; grid-template-columns: 0.7fr 1.3fr 1fr; gap: 0.14in; }
 .meta p { margin: 0; font-size: 12pt; }
 .instr { font-size: 14pt; margin: 0; }
-.ws { font-size: 14pt; line-height: 1.9; }
-.ws p, .ws li { margin: 0 0 0.08in; }
+.ws { font-size: 13pt; line-height: 1.5; }
+.ws p, .ws li { margin: 0 0 0.05in; }
 .ws ol, .ws ul { margin: 0 0 0 0.3in; padding: 0; }
 .guide .blk { min-height: 0; }
 .badges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.14in; align-content: start; flex: 1; }
 .badge { text-align: center; padding: 0.12in; }
+.badges.many { grid-template-columns: repeat(4, 1fr); gap: 0.1in; }
+.badges.many .badge { padding: 0.08in; }
+.badges.many .badge img { max-height: 1.15in; width: auto; max-width: 100%; }
 .stamp { width: 0.95in; height: 0.95in; border: 3px dashed #000; border-radius: 50%; margin: 0 auto 0.08in; display: flex; align-items: center; justify-content: center; font-family: 'Fredoka', sans-serif; font-size: 20pt; }
 .stamp.art { border: none; width: 1.15in; height: 1.15in; }
 .stamp.art img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -274,7 +277,8 @@ ${w * h < 90 ? `.story { font-size: 12pt; } .head h2 { font-size: 20pt; } .title
 .corner img { width: 0.55in; height: 0.55in; object-fit: contain; }
 .corner .rk { font-family: 'Fredoka', sans-serif; font-size: 10pt; border: 2px solid #000; border-radius: 999px; padding: 0.02in 0.1in; background: #fff; }
 .widget { flex: 0 0 auto; padding: 0.1in 0.14in; }
-.widget svg { width: 100%; height: auto; max-height: 3.6in; }
+.widget svg { width: 100%; height: auto; max-height: 2.7in; }
+.widget img { display: block; width: auto; max-width: 100%; max-height: 2.8in; margin: 0 auto; object-fit: contain; }
 .sb-art { align-items: center; justify-content: center; }
 .sb-art .frame.pic { flex: 1 1 auto; width: 100%; border-width: 5px; border-radius: 0.3in; }
 .sb-story { gap: 0.2in; }
@@ -449,7 +453,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   ${corner(s.rank)}
   ${p.WORKSHEET_INSTRUCTIONS ? `<p class="instr">${esc(p.WORKSHEET_INSTRUCTIONS.replace(/\n+/g, " "))}</p>` : ""}
   ${p.WORKSHEET_BODY ? `<div class="frame ws">${md(p.WORKSHEET_BODY)}</div>` : ""}
-  ${pz ? `<div class="frame widget"><div class="label">Puzzle</div><img src="${pz}" alt="Puzzle" style="display:block;width:100%;max-height:100%;object-fit:contain"></div>` : svg ? `<div class="frame widget"><div class="label">${esc(WIDGET_TITLE[s.widget as string] ?? "Activity")}</div>${svg}</div>` : bank.length ? `<div class="frame"><div class="label">Word bank</div><div class="words">${bank.map((w) => `<div class="word">${esc(w)}</div>`).join("")}</div></div>` : ""}
+  ${pz ? `<div class="frame widget"><div class="label">Puzzle</div><img src="${pz}" alt="Puzzle" style="display:block"></div>` : svg ? `<div class="frame widget"><div class="label">${esc(WIDGET_TITLE[s.widget as string] ?? "Activity")}</div>${svg}</div>` : bank.length ? `<div class="frame"><div class="label">Word bank</div><div class="words">${bank.map((w) => `<div class="word">${esc(w)}</div>`).join("")}</div></div>` : ""}
   ${p.BONUS_DOODLE ? `<div class="frame doodle"><div class="label">Bonus doodle</div><p class="prompt">${esc(p.BONUS_DOODLE.replace(/\n+/g, " "))}</p><div class="area"></div></div>` : ""}
 </section>`);
     }
@@ -467,7 +471,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
     add(`<section class="page">
   <div class="head"><h2>${brand}</h2></div>
   <div class="kicker">${esc(book.title || "")}: collect a stamp for every adventure.</div>
-  <div class="badges">${badges}</div>
+  <div class="badges${book.sections.length > 9 ? " many" : ""}">${badges}</div>
   <div class="namedate"><div>Explorer name:</div><div>Date:</div></div>
 </section>`);
   }
