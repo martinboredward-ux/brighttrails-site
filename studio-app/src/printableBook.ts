@@ -288,12 +288,12 @@ ${w * h < 90 ? `.story { font-size: 12pt; } .head h2 { font-size: 20pt; } .title
 .corner .rk { font-family: 'Fredoka', sans-serif; font-size: 10pt; border: 2px solid #000; border-radius: 999px; padding: 0.02in 0.1in; background: #fff; }
 .widget { flex: 0 0 auto; padding: 0.1in 0.14in; }
 .widget svg { width: 100%; height: auto; max-height: 2.7in !important; }
-.widget.w-compass svg { max-height: 3.9in !important; }
+.widget.w-compass svg, .widget.w-dots svg { max-height: 3.9in !important; }
 .bankrow { padding: 0.08in 0.2in; }
 .bankrow .words { gap: 0.06in; }
 .bankrow .word { height: 0.34in; font-size: 11pt; border-width: 1.5px; }
 .page.tight .widget svg { max-height: 2.1in !important; }
-.page.tight .widget.w-compass svg { max-height: 2.6in !important; }
+.page.tight .widget.w-compass svg, .page.tight .widget.w-dots svg { max-height: 2.6in !important; }
 .page.tight .widget img { max-height: 2in !important; }
 .page.tight { gap: 0.14in; }
 .page.tight .ws { font-size: 12pt; }
