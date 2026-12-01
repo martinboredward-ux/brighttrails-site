@@ -20,7 +20,13 @@ export function cleanFixes(raw: unknown, targets: ReviewFix["target"][]): Review
 }
 
 export function parseJson<T>(text: string): T {
-  return JSON.parse(text.replace(/^```(?:json)?|```$/g, "").trim()) as T;
+  const clean = text.replace(/^```(?:json)?|```$/g, "").trim();
+  try { return JSON.parse(clean) as T; } catch (first) {
+    // The AI sometimes adds a sentence around the JSON: keep only the outermost { ... }.
+    const a = clean.indexOf("{"), z = clean.lastIndexOf("}");
+    if (a >= 0 && z > a) { try { return JSON.parse(clean.slice(a, z + 1)) as T; } catch { /* fall through */ } }
+    throw first;
+  }
 }
 
 /** Word-level before/after summary, computed here so the change log is proof and not the AI's say-so. */

@@ -79,9 +79,16 @@ Return ONLY JSON: {"modules":[{"slot":"hero"|"inside"|"character"|"series"|"impr
     const which = b.model === "sonnet" ? "sonnet" : "haiku";
     const client = new Anthropic();
     await logUsage(`text:${MODELS[which]}:aplus_auto`);
-    const msg = await client.messages.create({ model: MODELS[which], max_tokens: 2500, messages: [{ role: "user", content }] });
-    const text = msg.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim();
-    const raw = parseJson<{ modules?: Record<string, unknown>[] }>(text);
+    // The reply is sometimes cut off or malformed JSON: ask again (up to three tries) before giving up.
+    let raw: { modules?: Record<string, unknown>[] } = {};
+    let lastErr = "";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const msg = await client.messages.create({ model: MODELS[which], max_tokens: 4000, messages: [{ role: "user", content }] });
+      const text = msg.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim();
+      try { raw = parseJson<{ modules?: Record<string, unknown>[] }>(text); if ((raw.modules ?? []).length >= 5) { lastErr = ""; break; } lastErr = "The AI returned fewer than five modules."; }
+      catch (e) { lastErr = e instanceof Error ? e.message : String(e); }
+    }
+    if (lastErr) throw new Error(`The A+ builder got an unreadable answer three times (${lastErr}). Try again, or pick Sonnet instead of Haiku.`);
 
     const ids = new Set(cands.map((c) => c.id));
     const used = new Set<string>();
