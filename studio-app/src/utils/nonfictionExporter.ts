@@ -6,7 +6,8 @@ type Blk =
   | { t: "h"; level: 1 | 2 | 3; text: string }
   | { t: "p"; text: string }
   | { t: "li"; text: string; ordered: boolean; n: number; check: boolean }
-  | { t: "quote"; text: string };
+  | { t: "quote"; text: string }
+  | { t: "table"; rows: string[][] };
 
 export function parseMd(md: string): Blk[] {
   const out: Blk[] = [];
@@ -14,6 +15,15 @@ export function parseMd(md: string): Blk[] {
   for (const raw of (md || "").split("\n")) {
     const line = raw.trimEnd();
     if (!line.trim()) { n = 0; continue; }
+    if (/^(-{3,}|\*{3,}|_{3,}|={3,})$/.test(line.trim())) { n = 0; continue; }
+    if (/^\|.*\|$/.test(line.trim())) {
+      const cells = line.trim().slice(1, -1).split("|").map((c) => c.trim());
+      if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
+      const last = out[out.length - 1];
+      if (last && last.t === "table") last.rows.push(cells); else out.push({ t: "table", rows: [cells] });
+      n = 0;
+      continue;
+    }
     const h = /^(#{1,6})\s+(.*)$/.exec(line.trim());
     if (h) { out.push({ t: "h", level: Math.min(3, h[1].length) as 1 | 2 | 3, text: h[2].trim() }); n = 0; continue; }
     const q = /^>\s?(.*)$/.exec(line.trim());
@@ -31,7 +41,7 @@ export function parseMd(md: string): Blk[] {
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const inlineHtml = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "$1");
+const inlineHtml = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "$1").replace(/_{4,}/g, '<span class="blank"></span>').replace(/\*\*/g, "");
 
 const author = (b: Book) => String((b.cover as { author?: string })?.author ?? "").trim();
 const REFLECT = /reflect|scenario|journal|prompt|write|your turn/i;
@@ -40,7 +50,15 @@ const REFLECT = /reflect|scenario|journal|prompt|write|your turn/i;
 function parts(book: Book) {
   const chapters = book.sections.map((s, i) => ({ n: i + 1, title: s.title, blocks: parseMd(s.draft?.trim() ? s.draft : s.summary) }));
   // The drafted chapter often repeats its own title as the first heading; drop it.
-  chapters.forEach((c) => { const f = c.blocks[0]; if (f && f.t === "h" && f.text.toLowerCase().includes(c.title.toLowerCase())) c.blocks.shift(); });
+  const norm = (x: string) => x.toLowerCase().replace(/\*+/g, "").replace(/^chapter\s*\d+\s*[:.\-—–]\s*/, "").replace(/\s+/g, " ").trim();
+  chapters.forEach((c) => {
+    const t = norm(c.title);
+    // Drop leading headings that only repeat the chapter title or its subtitle (the exporter prints its own).
+    while (c.blocks[0] && c.blocks[0].t === "h") {
+      const x = norm(c.blocks[0].text);
+      if (x && (t.includes(x) || x.includes(t))) c.blocks.shift(); else break;
+    }
+  });
   return { chapters, workbook: parseMd(book.workbook || "") };
 }
 
@@ -70,6 +88,7 @@ export function buildPrintInterior(book: Book): string {
       if (ruled && b.t === "h") { html += `<div class="rule"></div><div class="rule"></div><div class="rule"></div>`; ruled = false; }
       if (b.t === "h") { html += `<h${b.level + 1}>${inlineHtml(b.text)}</h${b.level + 1}>`; ruled = withReflect && REFLECT.test(b.text); }
       else if (b.t === "quote") html += `<aside class="callout">${inlineHtml(b.text)}</aside>`;
+      else if (b.t === "table") html += `<table>${b.rows.map((r, i) => `<tr>${r.map((c) => `<${i ? "td" : "th"}>${inlineHtml(c)}</${i ? "td" : "th"}>`).join("")}</tr>`).join("")}</table>`;
       else html += `<p>${inlineHtml(b.text)}</p>`;
     }
     close();
@@ -111,6 +130,10 @@ li.check { list-style: none; margin-left: -0.05in; }
 .box { display: inline-block; width: 0.14in; height: 0.14in; border: 1.5px solid #000; margin-right: 0.1in; vertical-align: -1px; }
 .callout { border-left: 4px solid #000; background: #f2f2f2; padding: 0.1in 0.18in; margin: 0.14in 0; break-inside: avoid; font-style: italic; }
 .rule { border-bottom: 1px solid #000; height: 0.3in; }
+.blank { display: inline-block; min-width: 1.6in; border-bottom: 1px solid #000; height: 1em; vertical-align: baseline; }
+table { width: 100%; border-collapse: collapse; margin: 0.14in 0; font-size: 0.9em; break-inside: avoid; }
+th, td { border: 1px solid #000; padding: 0.05in 0.08in; text-align: left; vertical-align: top; }
+th { background: #e6e6e6; }
 .wb h2 { font-size: 22pt; margin: 0.9in 0 0.3in; }
 @media screen { body { background: #e9e9e9; } section { background: #fff; max-width: ${w}in; margin: 12px auto; padding: 0.8in; } }
 @media print { .tip { display: none; } }
@@ -129,7 +152,7 @@ ${workbook.length ? `<section class="wb" id="wb"><h2>Companion Workbook</h2>${re
 
 export async function buildDocx(book: Book): Promise<Blob> {
   const D = await import("docx");
-  const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak, BorderStyle } = D;
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak, BorderStyle, Table, TableRow, TableCell, WidthType } = D;
   const { chapters, workbook } = parts(book);
   const a = author(book);
   const FONT = "Georgia";
@@ -152,7 +175,7 @@ export async function buildDocx(book: Book): Promise<Blob> {
   const rule = () => new Paragraph({ spacing: { before: 120, after: 60 }, border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: "000000", space: 12 } }, children: [] });
 
   const render = (bl: Blk[], withReflect = false) => {
-    const out: InstanceType<typeof Paragraph>[] = [];
+    const out: (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] = [];
     let ruled = false;
     const flushRules = () => { if (ruled) { out.push(rule(), rule(), rule()); ruled = false; } };
     for (const b of bl) {
@@ -164,6 +187,13 @@ export async function buildDocx(book: Book): Promise<Blob> {
         out.push(new Paragraph({ spacing: { after: 60 }, indent: { left: 360, hanging: 260 }, children: [new TextRun({ text: b.check ? "☐  " : b.ordered ? `${b.n}.  ` : "•  ", font: FONT }), ...runs(b.text)] }));
       } else if (b.t === "quote") {
         out.push(new Paragraph({ spacing: { before: 120, after: 120 }, indent: { left: 300 }, shading: { fill: "F2F2F2" }, border: { left: { style: BorderStyle.SINGLE, size: 24, color: "000000", space: 8 } }, children: runs(b.text, { italics: true }) }));
+      } else if (b.t === "table") {
+        const cols = Math.max(...b.rows.map((r) => r.length));
+        out.push(new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          rows: b.rows.map((r, i) => new TableRow({ tableHeader: i === 0, cantSplit: true, children: Array.from({ length: cols }, (_x, k) => new TableCell({ shading: i === 0 ? { fill: "E6E6E6" } : undefined, margins: { top: 60, bottom: 60, left: 100, right: 100 }, children: [new Paragraph({ children: runs((r[k] ?? "").replace(/_{4,}/g, "________________"), { bold: i === 0, size: 20 }) })] })) })),
+        }));
+        out.push(new Paragraph({ children: [] }));
       } else out.push(new Paragraph({ spacing: { after: 120 }, children: runs(b.text) }));
     }
     flushRules();

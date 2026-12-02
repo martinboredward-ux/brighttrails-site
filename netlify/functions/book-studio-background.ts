@@ -169,8 +169,27 @@ WRITE THIS SECTION
 Title: ${section.title}
 Summary: ${section.summary}
 
-${tagged ? `${formatFor(book.mode)}\n\n${CLEAN_RULES}` : "Write the full spec for this section as clean Markdown, following the mode guidance above. Keep to the style bible. Do not mention these instructions."}${planner ? `\n\n${PLANNER_PAGE_RULE}` : ""}${gamebook ? `\n\n${GAMEBOOK_PAGE_RULE}` : ""}${extra}`;
-  const out = await claude(prompt(), which, planner ? 1800 : gamebook ? 2500 : 4000);
+${tagged ? `${formatFor(book.mode)}\n\n${CLEAN_RULES}` : "Write the full spec for this section as clean Markdown, following the mode guidance above. Keep to the style bible. Do not mention these instructions."}${book.mode === "nonfiction" ? "\n\nFORMAT: Start with the body of the chapter; do NOT repeat the chapter title as a heading. Do not use lines made only of dashes (---). Use ## and ### headings, normal Markdown tables, and for worksheet blanks use a run of underscores (____)." : ""}${planner ? `\n\n${PLANNER_PAGE_RULE}` : ""}${gamebook ? `\n\n${GAMEBOOK_PAGE_RULE}` : ""}${extra}`;
+  let out = await claude(prompt(), which, planner ? 1800 : gamebook ? 2500 : 4000);
+  // Nonfiction chapters are long. If the AI hit its limit mid-chapter, ask it to carry on from the exact cut (up to 4 times) so a chapter is never left half-written.
+  if (book.mode === "nonfiction") {
+    for (let n = 0; n < 4 && lastStop === "max_tokens"; n++) {
+      const more = await claude(
+        `${prompt()}
+
+YOU ALREADY WROTE THIS PART OF THE CHAPTER AND WERE CUT OFF:
+"""
+${out}
+"""
+
+Continue from the very next word, exactly where the text stops (even if it stops mid-sentence, mid-list or mid-table). Do NOT repeat, summarize or restate anything already written, and do not start a new heading unless the chapter plan calls for the next one. Finish every remaining part of the chapter, including the end-of-chapter takeaway or worksheet, and end on a complete sentence. Return ONLY the continuation.`,
+        which,
+        4000,
+      );
+      if (!more) break;
+      out = `${out}${/\s$/.test(out) || /^\s/.test(more) ? "" : " "}${more}`;
+    }
+  }
   // Safety net: if the AI ran out of room or wrote too much for one page, shorten it once.
   if (planner && (lastStop === "max_tokens" || wordCount(out) > PLANNER_LIMIT + 40)) return shortenText(out, PLANNER_LIMIT, which, section.title);
   // Gamebook: one retry asking for a shorter page if the first try was cut off.
