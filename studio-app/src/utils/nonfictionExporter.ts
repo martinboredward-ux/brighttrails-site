@@ -12,9 +12,10 @@ type Blk =
 export function parseMd(md: string): Blk[] {
   const out: Blk[] = [];
   let n = 0;
+  let inQuote = false;
   for (const raw of (md || "").split("\n")) {
     const line = raw.trimEnd();
-    if (!line.trim()) { n = 0; continue; }
+    if (!line.trim()) { n = 0; inQuote = false; continue; }
     if (/^(-{3,}|\*{3,}|_{3,}|={3,})$/.test(line.trim())) { n = 0; continue; }
     if (/^\|.*\|$/.test(line.trim())) {
       const cells = line.trim().slice(1, -1).split("|").map((c) => c.trim());
@@ -27,7 +28,16 @@ export function parseMd(md: string): Blk[] {
     const h = /^(#{1,6})\s+(.*)$/.exec(line.trim());
     if (h) { out.push({ t: "h", level: Math.min(3, h[1].length) as 1 | 2 | 3, text: h[2].trim() }); n = 0; continue; }
     const q = /^>\s?(.*)$/.exec(line.trim());
-    if (q) { out.push({ t: "quote", text: q[1] }); continue; }
+    if (q) {
+      const last = out[out.length - 1];
+      if (inQuote && last && last.t === "quote") {
+        if (!q[1].trim()) { if (!last.text.endsWith("\n\n")) last.text += "\n\n"; }
+        else last.text += (last.text.endsWith("\n\n") ? "" : " ") + q[1].trim();
+      }
+      else if (q[1].trim()) { out.push({ t: "quote", text: q[1] }); inQuote = true; }
+      continue;
+    }
+    inQuote = false;
     const li = /^(?:([-*•])|(\d+)[.)])\s+(.*)$/.exec(line.trim());
     if (li) {
       const check = /^\[( |x)\]\s*/i.test(li[3]);
@@ -43,12 +53,14 @@ export function parseMd(md: string): Blk[] {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const inlineHtml = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "$1").replace(/_{4,}/g, '<span class="blank"></span>').replace(/\*\*/g, "");
 
+const quoteParas = (t: string) => t.split(/\n\n/).map((x) => x.trim()).filter(Boolean);
+const bareTitle = (t: string) => t.replace(/^chapter\s*\d+\s*[:.\-—–]\s*/i, "").trim();
 const author = (b: Book) => String((b.cover as { author?: string })?.author ?? "").trim();
 const REFLECT = /reflect|scenario|journal|prompt|write|your turn/i;
 
 /** The pieces both exports share. */
 function parts(book: Book) {
-  const chapters = book.sections.map((s, i) => ({ n: i + 1, title: s.title, blocks: parseMd(s.draft?.trim() ? s.draft : s.summary) }));
+  const chapters = book.sections.map((s, i) => ({ n: i + 1, title: bareTitle(s.title), blocks: parseMd(s.draft?.trim() ? s.draft : s.summary) }));
   // The drafted chapter often repeats its own title as the first heading; drop it.
   const norm = (x: string) => x.toLowerCase().replace(/\*+/g, "").replace(/^chapter\s*\d+\s*[:.\-—–]\s*/, "").replace(/\s+/g, " ").trim();
   chapters.forEach((c) => {
@@ -87,7 +99,7 @@ export function buildPrintInterior(book: Book): string {
       close();
       if (ruled && b.t === "h") { html += `<div class="rule"></div><div class="rule"></div><div class="rule"></div>`; ruled = false; }
       if (b.t === "h") { html += `<h${b.level + 1}>${inlineHtml(b.text)}</h${b.level + 1}>`; ruled = withReflect && REFLECT.test(b.text); }
-      else if (b.t === "quote") html += `<aside class="callout">${inlineHtml(b.text)}</aside>`;
+      else if (b.t === "quote") html += `<aside class="callout">${quoteParas(b.text).map((x) => `<p>${inlineHtml(x)}</p>`).join("")}</aside>`;
       else if (b.t === "table") html += `<table>${b.rows.map((r, i) => `<tr>${r.map((c) => `<${i ? "td" : "th"}>${inlineHtml(c)}</${i ? "td" : "th"}>`).join("")}</tr>`).join("")}</table>`;
       else html += `<p>${inlineHtml(b.text)}</p>`;
     }
@@ -128,7 +140,8 @@ ul, ol { margin: 0 0 0.14in 0.25in; padding: 0; }
 li { margin: 0 0 0.05in; }
 li.check { list-style: none; margin-left: -0.05in; }
 .box { display: inline-block; width: 0.14in; height: 0.14in; border: 1.5px solid #000; margin-right: 0.1in; vertical-align: -1px; }
-.callout { border-left: 4px solid #000; background: #f2f2f2; padding: 0.1in 0.18in; margin: 0.14in 0; break-inside: avoid; font-style: italic; }
+.callout { border-left: 4px solid #000; background: #f2f2f2; padding: 0.1in 0.18in; margin: 0.14in 0; font-style: italic; }
+.callout p:last-child { margin-bottom: 0; }
 .rule { border-bottom: 1px solid #000; height: 0.3in; }
 .blank { display: inline-block; min-width: 1.6in; border-bottom: 1px solid #000; height: 1em; vertical-align: baseline; }
 table { width: 100%; border-collapse: collapse; margin: 0.14in 0; font-size: 0.9em; break-inside: avoid; }
@@ -186,7 +199,7 @@ export async function buildDocx(book: Book): Promise<Blob> {
       } else if (b.t === "li") {
         out.push(new Paragraph({ spacing: { after: 60 }, indent: { left: 360, hanging: 260 }, children: [new TextRun({ text: b.check ? "☐  " : b.ordered ? `${b.n}.  ` : "•  ", font: FONT }), ...runs(b.text)] }));
       } else if (b.t === "quote") {
-        out.push(new Paragraph({ spacing: { before: 120, after: 120 }, indent: { left: 300 }, shading: { fill: "F2F2F2" }, border: { left: { style: BorderStyle.SINGLE, size: 24, color: "000000", space: 8 } }, children: runs(b.text, { italics: true }) }));
+        quoteParas(b.text).forEach((x) => out.push(new Paragraph({ spacing: { before: 120, after: 120 }, indent: { left: 300 }, shading: { fill: "F2F2F2" }, border: { left: { style: BorderStyle.SINGLE, size: 24, color: "000000", space: 8 } }, children: runs(x, { italics: true }) })));
       } else if (b.t === "table") {
         const cols = Math.max(...b.rows.map((r) => r.length));
         out.push(new Table({
