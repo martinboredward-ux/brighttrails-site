@@ -53,6 +53,8 @@ export function parseMd(md: string): Blk[] {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const inlineHtml = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "$1").replace(/_{4,}/g, '<span class="blank"></span>').replace(/\*\*/g, "");
 
+const lawBadge = (n: string) => `<svg class="badge" viewBox="0 0 48 54" aria-hidden="true"><path d="M24 2 L44 11 V32 C44 43 33 50 24 52 C15 50 4 43 4 32 V11 Z" fill="#000"/><path d="M24 7 L39 14 V32 C39 40 31 46 24 47.5 C17 46 9 40 9 32 V14 Z" fill="none" stroke="#fff" stroke-width="1.2"/><text x="24" y="33" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="${n.length > 1 ? 17 : 21}" fill="#fff">${n}</text></svg>`;
+const ribbonName = (t: string) => (/scene/i.test(t) ? "Scene" : /takeaway/i.test(t) ? "Takeaway" : /infiltration/i.test(t) ? "Check" : t).toUpperCase();
 const quoteParas = (t: string) => t.split(/\n\n/).map((x) => x.trim()).filter(Boolean);
 const bareTitle = (t: string) => t.replace(/^chapter\s*\d+\s*[:.\-—–]\s*/i, "").trim();
 const author = (b: Book) => String((b.cover as { author?: string })?.author ?? "").trim();
@@ -98,10 +100,23 @@ export function buildPrintInterior(book: Book): string {
       }
       close();
       if (ruled && b.t === "h") { html += `<div class="rule"></div><div class="rule"></div><div class="rule"></div>`; ruled = false; }
-      if (b.t === "h") { html += `<h${b.level + 1}>${inlineHtml(b.text)}</h${b.level + 1}>`; ruled = withReflect && REFLECT.test(b.text); }
+      if (b.t === "h") {
+        const law = /^Law\s+(\d+)\s*[:.\-—–]\s*(.+)$/i.exec(b.text);
+        const tag = /^(Case Study|Annotated Scene(?: Demonstration)?|Worksheet|Chapter Takeaway|Takeaway|Story Infiltration Check)\b[\s:.\-—–]*(.*)$/i.exec(b.text);
+        if (law) html += `<div class="law">${lawBadge(law[1])}<h${b.level + 1}>${inlineHtml(law[2])}</h${b.level + 1}></div>`;
+        else if (tag) html += `<h${b.level + 1} class="tagged"><span class="ribbon">${esc(ribbonName(tag[1]))}</span>${tag[2] ? inlineHtml(tag[2]) : ""}</h${b.level + 1}>`;
+        else html += `<h${b.level + 1}>${inlineHtml(b.text)}</h${b.level + 1}>`;
+        ruled = withReflect && REFLECT.test(b.text);
+      }
       else if (b.t === "quote") html += `<aside class="callout">${quoteParas(b.text).map((x) => `<p>${inlineHtml(x)}</p>`).join("")}</aside>`;
       else if (b.t === "table") html += `<table>${b.rows.map((r, i) => `<tr>${r.map((c) => `<${i ? "td" : "th"}>${inlineHtml(c)}</${i ? "td" : "th"}>`).join("")}</tr>`).join("")}</table>`;
-      else html += `<p>${inlineHtml(b.text)}</p>`;
+      else {
+        const note = /^Law\s+(\d+)\s*\(([^)]+)\)\s*:\s*(.*)$/i.exec(b.text);
+        const trade = /^Trade-?off for ([^:]+):\s*(.*)$/i.exec(b.text);
+        if (note) html += `<p class="note"><span class="chip">LAW ${note[1]}</span> <b>${inlineHtml(note[2])}.</b> ${inlineHtml(note[3])}</p>`;
+        else if (trade) html += `<p class="note trade"><span class="chip inv">TRADE-OFF: ${esc(trade[1].trim().toUpperCase())}</span> ${inlineHtml(trade[2])}</p>`;
+        else html += `<p>${inlineHtml(b.text)}</p>`;
+      }
     }
     close();
     if (ruled) html += `<div class="rule"></div><div class="rule"></div><div class="rule"></div>`;
@@ -143,6 +158,15 @@ li.check { list-style: none; margin-left: -0.05in; }
 .callout { border-left: 4px solid #000; background: #f2f2f2; padding: 0.1in 0.18in; margin: 0.14in 0; font-style: italic; }
 .callout p:last-child { margin-bottom: 0; }
 .rule { border-bottom: 1px solid #000; height: 0.3in; }
+.law { display: flex; align-items: center; gap: 0.14in; border-top: 2px solid #000; border-bottom: 1px solid #000; padding: 0.08in 0 0.08in; margin: 0.22in 0 0.1in; break-inside: avoid; break-after: avoid; }
+.law h3, .law h4 { margin: 0; font-size: 13pt; }
+.badge { width: 0.5in; height: 0.56in; flex: none; }
+.tagged { display: flex; align-items: baseline; gap: 0.12in; border-bottom: 1.5px solid #000; padding-bottom: 0.05in; }
+.ribbon { display: inline-block; background: #000; color: #fff; font: bold 8.5pt Georgia, serif; letter-spacing: 1.5px; padding: 0.03in 0.1in; flex: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.note { border-left: 3px solid #000; padding-left: 0.12in; margin-left: 0.06in; font-size: 0.95em; }
+.chip { display: inline-block; border: 1.2px solid #000; font: bold 7.5pt Georgia, serif; letter-spacing: 1px; padding: 0.01in 0.06in; margin-right: 0.05in; }
+.chip.inv { background: #000; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.note.trade { background: #f2f2f2; border-left-width: 5px; }
 .blank { display: inline-block; min-width: 1.6in; border-bottom: 1px solid #000; height: 1em; vertical-align: baseline; }
 table { width: 100%; border-collapse: collapse; margin: 0.14in 0; font-size: 0.9em; break-inside: avoid; }
 th, td { border: 1px solid #000; padding: 0.05in 0.08in; text-align: left; vertical-align: top; }
