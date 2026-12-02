@@ -363,7 +363,10 @@ ${source}`,
       const todo = book.sections.map((s, i) => i).filter((i) => !["coloring", "template", "cutout", "picture"].includes(String(book.sections[i].kind)) && (p.onlyEmpty === false || !book.sections[i].draft.trim()));
       if (!todo.length) throw new Error("Every section already has a draft.");
       let done = 0;
+      const t0 = Date.now();
       for (const idx of todo) {
+        // Netlify stops background jobs after 15 minutes; pause cleanly before that so the book is never left locked.
+        if (done > 0 && Date.now() - t0 > 8 * 60 * 1000) throw new Error(`Paused after ${done} of ${todo.length} sections to stay inside the 15-minute limit. Drafts so far are saved; press Draft all again and choose "only empty" to continue.`);
         await setJob(book.id, { jobAction: `draft_all:${done + 1}/${todo.length}` });
         let text: string;
         try {

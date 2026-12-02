@@ -23,8 +23,13 @@ async function call<T>(url: string, init: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-export const listBooks = () => call<{ books: Book[] }>("/api/studio/books").then((r) => r.books);
-export const getBook = (id: string) => call<{ book: Book }>(`/api/studio/books/${id}`).then((r) => r.book);
+/** A background job that has shown no progress for 20 minutes was killed by the server's time limit; unlock the book instead of leaving every text box read-only. */
+const unstick = (b: Book): Book =>
+  b.jobStatus === "running" && b.jobUpdatedAt && Date.now() - Date.parse(b.jobUpdatedAt) > 20 * 60 * 1000
+    ? { ...b, jobStatus: "error", jobError: "The last job stopped before it finished (no progress for 20 minutes). Drafts finished so far are saved. You can edit again; press Draft all and choose \"only empty\" to continue." }
+    : b;
+export const listBooks = () => call<{ books: Book[] }>("/api/studio/books").then((r) => r.books.map(unstick));
+export const getBook = (id: string) => call<{ book: Book }>(`/api/studio/books/${id}`).then((r) => unstick(r.book));
 export const createBook = (b: Partial<Book>) =>
   call<{ book: Book }>("/api/studio/books", { method: "POST", body: JSON.stringify(b) }).then((r) => r.book);
 export const saveBook = (b: Book) =>
