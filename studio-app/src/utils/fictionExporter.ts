@@ -1,0 +1,176 @@
+import type { Book } from "../types";
+import { trimDims } from "./trims";
+
+/** A piece of a novel chapter: a paragraph or a scene break. */
+type Piece = { t: "p"; text: string } | { t: "break" };
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const author = (b: Book) => String((b.cover as { author?: string })?.author ?? "").trim();
+/** Italics from *thought* marks; any other Markdown the AI slipped in is removed. */
+const inlineHtml = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "$1").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/\*/g, "");
+const bareTitle = (t: string) => t.replace(/^(chapter|scene)\s*\d+\s*[:.\-—–]\s*/i, "").trim();
+
+/** Reads prose: a blank line starts a new paragraph, a line of * * * (or --- or #) is a scene break. Headings are dropped. */
+export function parseFiction(text: string): Piece[] {
+  const out: Piece[] = [];
+  let para: string[] = [];
+  const flush = () => { if (para.length) { out.push({ t: "p", text: para.join(" ") }); para = []; } };
+  for (const raw of (text || "").split("\n")) {
+    const l = raw.trim();
+    if (!l) { flush(); continue; }
+    if (/^((\*|-|_|#|•)\s*){3,}$|^#$/.test(l)) { flush(); if (out.length && out[out.length - 1].t !== "break") out.push({ t: "break" }); continue; }
+    if (/^#{1,6}\s/.test(l)) { flush(); continue; }
+    para.push(l.replace(/^>\s?/, ""));
+  }
+  flush();
+  while (out.length && out[out.length - 1].t === "break") out.pop();
+  return out;
+}
+
+interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string }
+
+/** Chapters in order. A section titled "Part ..." with no draft prints as a part page; any other section without a draft is left out. */
+function chapters(book: Book): Chap[] {
+  let n = 0;
+  const out: Chap[] = [];
+  for (const s of book.sections) {
+    const has = !!s.draft?.trim();
+    if (!has && /^part\b/i.test(s.title.trim())) { out.push({ n: null, title: "", pieces: [], part: s.title.trim() }); continue; }
+    if (!has) continue;
+    n += 1;
+    out.push({ n, title: bareTitle(s.title), pieces: parseFiction(s.draft) });
+  }
+  return out;
+}
+
+const copyright = (book: Book) => {
+  const a = author(book) || "The Author";
+  return [
+    `Copyright © ${new Date().getFullYear()} ${a}`,
+    "All rights reserved. No part of this book may be reproduced without written permission, except for short quotations in a review.",
+    "This is a work of fiction. Names, characters, places and events are products of the author's imagination or are used fictitiously, and any resemblance to real people, living or dead, is coincidental.",
+    "Published by Bright Trails Publishing",
+  ];
+};
+
+export function buildFictionInterior(book: Book): string {
+  const { w, h } = trimDims(book.trim);
+  const chs = chapters(book);
+  const a = author(book);
+  const body = (pieces: Piece[]) => {
+    let html = "", fresh = true;
+    for (const p of pieces) {
+      if (p.t === "break") { html += `<p class="sb">*&nbsp;&nbsp;*&nbsp;&nbsp;*</p>`; fresh = true; continue; }
+      html += `<p${fresh ? ' class="first"' : ""}>${inlineHtml(p.text)}</p>`;
+      fresh = false;
+    }
+    return html;
+  };
+  const small = w < 6.5;
+  const css = `
+@page { size: ${w}in ${h}in; }
+@page :right { margin: 0.75in 0.6in 0.85in 0.85in; @top-right { content: "${esc(book.title)}"; font: italic 9pt Georgia, serif; color: #444; } @bottom-center { content: counter(page); font: 10pt Georgia, serif; } }
+@page :left { margin: 0.75in 0.85in 0.85in 0.6in; @top-left { content: "${esc(a || book.title)}"; font: italic 9pt Georgia, serif; color: #444; } @bottom-center { content: counter(page); font: 10pt Georgia, serif; } }
+@page front { @top-left { content: none; } @top-right { content: none; } @bottom-center { content: none; } }
+@page opener:first { @top-left { content: none; } @top-right { content: none; } }
+@page opener:first:left { @top-left { content: none; } @top-right { content: none; } }
+@page opener:first:right { @top-left { content: none; } @top-right { content: none; } }
+* { box-sizing: border-box; }
+body { font: ${small ? "10.5" : "11.5"}pt/1.42 Georgia, 'Times New Roman', serif; color: #000; margin: 0; }
+.tip { font: 14px/1.4 Arial, sans-serif; background: #fff8dc; border: 1px solid #c9a400; border-radius: 8px; padding: 10px 14px; margin: 12px auto; max-width: ${w}in; }
+section { break-before: page; }
+.front { page: front; }
+.title { text-align: center; padding-top: ${h * 0.24}in; }
+.title h1 { font-size: ${small ? 26 : 32}pt; margin: 0 0 0.2in; line-height: 1.15; }
+.title .sub { font-size: 13pt; font-style: italic; margin: 0 0 0.6in; }
+.title .by { font-size: 13pt; letter-spacing: 3px; text-transform: uppercase; }
+.title .pub { margin-top: 1.6in; font-size: 10pt; }
+.copy { font-size: 9pt; padding-top: ${h * 0.5}in; }
+.copy p { margin: 0 0 0.09in; text-indent: 0; text-align: left; }
+.part { page: front; text-align: center; padding-top: ${h * 0.3}in; }
+.part h2 { font-size: 24pt; letter-spacing: 3px; text-transform: uppercase; font-weight: normal; }
+.chap { page: opener; }
+.chap .head { text-align: center; margin: 1.1in 0 0.5in; }
+.chap .num { display: block; font-size: 10pt; letter-spacing: 4px; text-transform: uppercase; color: #333; margin-bottom: 0.12in; }
+.chap h2 { font-size: 19pt; margin: 0; font-weight: normal; line-height: 1.2; }
+.orn { display: block; margin: 0.16in auto 0; width: 0.9in; border-top: 1px solid #000; }
+p { margin: 0; text-indent: 0.28in; text-align: justify; hyphens: auto; orphans: 2; widows: 2; }
+p.first, p.sb + p { text-indent: 0; }
+p.first::first-letter { initial-letter: 2; }
+p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px; break-after: avoid; }
+.end { text-align: center; margin-top: 0.4in; font-style: italic; }
+@media screen { body { background: #e9e9e9; } section { background: #fff; max-width: ${w}in; margin: 12px auto; padding: 0.8in; } }
+@media print { .tip { display: none; } }
+`;
+  const sections = chs.map((c) => (c.part
+    ? `<section class="part"><h2>${esc(c.part)}</h2></section>`
+    : `<section class="chap" id="ch${c.n}"><div class="head"><span class="num">Chapter ${c.n}</span>${c.title ? `<h2>${esc(c.title)}</h2>` : ""}<span class="orn"></span></div>${body(c.pieces)}</section>`)).join("\n");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>
+<div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, set the paper size to ${w} × ${h} in (Custom), Margins "Default" (the book sets its own), and turn Background graphics on. This note does not print. Page numbers and running headers need a recent Chrome or Edge.${chs.length ? "" : " No chapter is drafted yet."}</div>
+<section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? `<p class="sub">${esc(book.subtitle)}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
+<section class="front copy">${copyright(book).map((l) => `<p>${esc(l)}</p>`).join("")}</section>
+${sections}
+</body></html>`;
+}
+
+export async function buildFictionDocx(book: Book): Promise<Blob> {
+  const D = await import("docx");
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak } = D;
+  const FONT = "Georgia";
+  const a = author(book);
+  const chs = chapters(book);
+  const runs = (text: string) => {
+    const out: InstanceType<typeof TextRun>[] = [];
+    const re = /\*\*(.+?)\*\*|\*(?!\s)(.+?)\*/g;
+    let last = 0, m: RegExpExecArray | null;
+    while ((m = re.exec(text))) {
+      if (m.index > last) out.push(new TextRun({ text: text.slice(last, m.index), font: FONT }));
+      if (m[1]) out.push(new TextRun({ text: m[1], font: FONT }));
+      else out.push(new TextRun({ text: m[2], font: FONT, italics: true }));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) out.push(new TextRun({ text: text.slice(last), font: FONT }));
+    return out;
+  };
+  const brk = () => new Paragraph({ children: [new PageBreak()] });
+  const center = (text: string, size: number, o: { bold?: boolean; italics?: boolean; before?: number; after?: number } = {}) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: o.before ?? 0, after: o.after ?? 160 }, children: [new TextRun({ text, font: FONT, size, bold: o.bold, italics: o.italics })] });
+
+  const front = [
+    center("", 24, { before: 2600 }),
+    new Paragraph({ heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: book.title, font: FONT, size: 60, bold: true })] }),
+    ...(book.subtitle ? [center(book.subtitle, 26, { italics: true })] : []),
+    ...(a ? [center(a.toUpperCase(), 24, { before: 800 })] : []),
+    center("Bright Trails Publishing", 20, { before: 2400 }),
+    brk(),
+    center("", 20, { before: 4000 }),
+    ...copyright(book).map((l) => new Paragraph({ spacing: { after: 100 }, children: [new TextRun({ text: l, font: FONT, size: 18 })] })),
+  ];
+  const body = chs.flatMap((c) => {
+    if (c.part) return [brk(), center("", 24, { before: 3000 }), center(c.part.toUpperCase(), 40)];
+    const out: InstanceType<typeof Paragraph>[] = [
+      brk(),
+      center(`CHAPTER ${c.n}`, 20, { before: 1600, after: 80 }),
+      ...(c.title ? [new Paragraph({ heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { after: 480 }, children: [new TextRun({ text: c.title, font: FONT, size: 38 })] })] : [new Paragraph({ spacing: { after: 480 }, children: [] })]),
+    ];
+    let fresh = true;
+    for (const p of c.pieces) {
+      if (p.t === "break") { out.push(center("*   *   *", 24, { before: 200, after: 200 })); fresh = true; continue; }
+      out.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { after: 0, line: 330 }, indent: fresh ? undefined : { firstLine: 400 }, children: runs(p.text) }));
+      fresh = false;
+    }
+    return out;
+  });
+
+  const { w, h } = trimDims(book.trim);
+  const twip = (inch: number) => Math.round(inch * 1440);
+  const doc = new Document({
+    creator: a || "Bright Trails Publishing",
+    title: book.title,
+    styles: { default: { document: { run: { font: FONT, size: 23 } } } },
+    sections: [{
+      properties: { page: { size: { width: twip(w), height: twip(h) }, margin: { top: twip(0.8), bottom: twip(0.85), left: twip(0.85), right: twip(0.7), gutter: twip(0.15) } } },
+      children: [...front, ...body],
+    }],
+  });
+  return Packer.toBlob(doc);
+}

@@ -114,6 +114,7 @@ function draftToXhtml(text: string): string {
     const line = raw.trim();
     const h = line.match(/^(#{1,4})\s+(.*)$/);
     if (!line) { flushP(); flushL(); continue; }
+    if (/^((\*|-|_|#)\s*){3,}$/.test(line)) { flushP(); flushL(); out.push(`<p class="center">*&#160;&#160;*&#160;&#160;*</p>`); continue; }
     if (/^\[[A-Z_]+\]$/.test(line)) continue; // tagged storybook markers are not reader text
     if (h) { flushP(); flushL(); const lv = Math.min(h[1].length + 1, 4); out.push(`<h${lv}>${inline(h[2])}</h${lv}>`); continue; }
     const li = line.match(/^[-*•]\s+(.*)$/) ?? line.match(/^\d+[.)]\s+(.*)$/);

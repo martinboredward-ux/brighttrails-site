@@ -39,6 +39,8 @@ const MODE_GUIDE: Record<Book["mode"], string> = {
     "A preschool letter-tracing book for ages 4-6 with a friendly animal mascot named in the Style Bible. Letter spreads are code-drawn templates; you write only the short story cue and the parent prompt (max 2 sentences). Direction words are ONLY: Pull down, Slide right, Hop over, Loop around. Never make medical, therapy or ADHD claims.",
   nonfiction:
     "A nonfiction guide. Sections are chapters. A chapter spec gives the chapter promise, key points, one real-world scenario, and an end-of-chapter takeaway.",
+  fiction:
+    "A novel or novella written as finished prose. Each section is one chapter or scene of the story. A section spec gives the point of view character, what they want in this scene, what blocks them, and how the scene ends. You write the actual story text, not a summary of it.",
 };
 
 function bookContext(b: Book): string {
@@ -148,12 +150,47 @@ ${text}`,
   );
 }
 
+/** Fiction: how a scene must be written. Prose only, so the exporter can set it like a novel. */
+const FICTION_FORMAT = `FORMAT AND CRAFT (hard rules)
+- Write the scene itself as finished prose, in the tense, point of view and voice set in the style bible. Never summarize the scene, never explain it, never write notes.
+- Start directly in the scene. Do not write a title or heading, and do not use Markdown headings, bullet lists, tables or bold. Use *single asterisks* only for a character's italic thoughts or emphasis.
+- Use the exact names, places and facts in the style bible and the earlier scenes. Never rename anything and never invent a new named character unless the scene summary names one.
+- Stay inside the point-of-view character's head: only what they see, know, think and feel. Do not reveal what they cannot know.
+- Dialogue gets its own paragraph for each speaker. Keep it short and specific, and let subtext do the work. Prefer concrete detail and action to explaining feelings.
+- Carry on directly from where the previous scene ended. Do not recap it. Do not resolve anything the scene summary does not resolve.
+- If the scene contains a time or place jump, mark it with a line containing only * * * and nothing else.
+- End on the outcome in the scene summary, ideally on an image, a decision or a turn that pulls the reader into the next scene. Always end on a complete sentence.`;
+
+/** Target length for one fiction section: a number in the summary such as "~1,200 words" wins, otherwise 1,200. */
+const sceneWords = (book: Book, s: Section) => {
+  const m = /~?\s*(\d[\d,]{2,5})\s*words?/i.exec(`${s.summary} ${book.styleBible}`);
+  const n = m ? Number(m[1].replace(/,/g, "")) : 1200;
+  return Math.min(Math.max(n, 300), 2500);
+};
+
+/** The last part of an earlier scene, so a new scene can pick up the thread, voice and last image. */
+const tailWords = (text: string, n: number) => {
+  const w = text.trim().split(/\s+/);
+  return w.length <= n ? text.trim() : `…${w.slice(-n).join(" ")}`;
+};
+
 async function draftOne(book: Book, idx: number, which: keyof typeof MODELS, ctx: string): Promise<string> {
   const section = book.sections[idx];
-  const prev = book.sections
-    .slice(Math.max(0, idx - 2), idx)
-    .map((s) => `## ${s.title}\n${s.draft || s.summary}`)
-    .join("\n\n");
+  const fiction = book.mode === "fiction";
+  const prev = fiction
+    ? [
+        book.sections.slice(0, idx).length
+          ? `STORY SO FAR (one line per earlier scene)\n${book.sections.slice(0, idx).map((s, i) => `${i + 1}. ${s.title}: ${s.summary}`).join("\n")}`
+          : "",
+        idx > 0 && book.sections[idx - 1].draft.trim()
+          ? `HOW THE PREVIOUS SCENE ENDED (match its voice, and continue from here)\n${tailWords(book.sections[idx - 1].draft, 600)}`
+          : "",
+        idx + 1 < book.sections.length ? `WHAT COMES NEXT (do not write or resolve it)\n${book.sections[idx + 1].title}: ${book.sections[idx + 1].summary}` : "",
+      ].filter(Boolean).join("\n\n")
+    : book.sections
+        .slice(Math.max(0, idx - 2), idx)
+        .map((s) => `## ${s.title}\n${s.draft || s.summary}`)
+        .join("\n\n");
   const tagged = TAGGED_MODES.has(book.mode);
   const planner = book.mode === "planner";
   const gamebook = book.mode === "gamebook";
@@ -169,26 +206,27 @@ WRITE THIS SECTION
 Title: ${section.title}
 Summary: ${section.summary}
 
-${tagged ? `${formatFor(book.mode)}\n\n${CLEAN_RULES}` : "Write the full spec for this section as clean Markdown, following the mode guidance above. Keep to the style bible. Do not mention these instructions."}${book.mode === "nonfiction" ? "\n\nFORMAT: Start with the body of the chapter; do NOT repeat the chapter title as a heading. Do not use lines made only of dashes (---). Use ## and ### headings, normal Markdown tables, and for worksheet blanks use a run of underscores (____)." : ""}${planner ? `\n\n${PLANNER_PAGE_RULE}` : ""}${gamebook ? `\n\n${GAMEBOOK_PAGE_RULE}` : ""}${extra}`;
+${tagged ? `${formatFor(book.mode)}\n\n${CLEAN_RULES}` : (fiction ? "Write the finished story text of this scene, following the style bible. Do not mention these instructions." : "Write the full spec for this section as clean Markdown, following the mode guidance above. Keep to the style bible. Do not mention these instructions.")}${fiction ? `\n\n${FICTION_FORMAT}\nLENGTH: about ${sceneWords(book, section)} words unless the scene summary or style bible gives another length.` : ""}${book.mode === "nonfiction" ? "\n\nFORMAT: Start with the body of the chapter; do NOT repeat the chapter title as a heading. Do not use lines made only of dashes (---). Use ## and ### headings, normal Markdown tables, and for worksheet blanks use a run of underscores (____)." : ""}${planner ? `\n\n${PLANNER_PAGE_RULE}` : ""}${gamebook ? `\n\n${GAMEBOOK_PAGE_RULE}` : ""}${extra}`;
   let out = await claude(prompt(), which, planner ? 1800 : gamebook ? 2500 : 4000);
   // Nonfiction chapters are long. If the AI hit its limit mid-chapter, ask it to carry on from the exact cut (up to 4 times) so a chapter is never left half-written.
-  if (book.mode === "nonfiction") {
+  if (book.mode === "nonfiction" || fiction) {
     for (let n = 0; n < 4 && lastStop === "max_tokens"; n++) {
       const more = await claude(
         `${prompt()}
 
-YOU ALREADY WROTE THIS PART OF THE CHAPTER AND WERE CUT OFF:
+YOU ALREADY WROTE THIS PART OF THE ${fiction ? "SCENE" : "CHAPTER"} AND WERE CUT OFF:
 """
 ${out}
 """
 
-Continue from the very next word, exactly where the text stops (even if it stops mid-sentence, mid-list or mid-table). Do NOT repeat, summarize or restate anything already written, and do not start a new heading unless the chapter plan calls for the next one. Finish every remaining part of the chapter, including the end-of-chapter takeaway or worksheet, and end on a complete sentence. Return ONLY the continuation.`,
+Continue from the very next word, exactly where the text stops (even if it stops mid-sentence, mid-list or mid-table). Do NOT repeat, summarize or restate anything already written${fiction ? "." : ", and do not start a new heading unless the chapter plan calls for the next one."} ${fiction ? "Finish the scene as the scene summary describes and end on a complete sentence." : "Finish every remaining part of the chapter, including the end-of-chapter takeaway or worksheet, and end on a complete sentence."} Return ONLY the continuation.`,
         which,
         4000,
       );
       if (!more) break;
       // If the AI restarted from an earlier heading instead of continuing, keep the fresh version and drop the older copy, so no section prints twice.
-      const firstHeading = /^#{1,6}\s+.+$/m.exec(more)?.[0]?.trim();
+      // For fiction the restart marker is the opening sentence of the continuation instead of a heading.
+      const firstHeading = fiction ? more.trim().slice(0, 70) : /^#{1,6}\s+.+$/m.exec(more)?.[0]?.trim();
       const at = firstHeading ? out.lastIndexOf(firstHeading) : -1;
       if (firstHeading && at > 0) out = out.slice(0, at).trimEnd();
       out = `${out}${/\s$/.test(out) || /^\s/.test(more) ? "" : " "}${more}`;
@@ -233,7 +271,7 @@ async function run(p: Payload): Promise<Partial<Book>> {
 
 Create the working plan for this book. Return ONLY JSON: {"styleBible": string, "sections": [{"title": string, "summary": string}]}.
 - styleBible: 200-400 words covering voice, reading level, visual style, recurring characters or motifs, layout rules for the trim size, and things to avoid. It will be given to the writer for every section, so make it specific.
-- sections: 8 to 16 sections that fit the mode. Each summary is 1-3 sentences of plain story or activity description.
+- sections: 8 to 16 sections that fit the mode (for fiction: one section per scene or chapter, 12 to 30 of them, and each summary names the point-of-view character, what they want, what blocks them and how the scene ends). Each summary is 1-3 sentences of plain story or activity description.
 - Never put print or layout specifications (stroke widths, track widths, gutters, margins, trim size) into any section summary, and never invent costume, gear or props that are not in the style bible.
 - For activity and storybook books, every section is built around ONE single story scene with the main character in a setting; do not plan dot-to-dots, mazes, sequencing charts or world maps as the picture.`,
         true,
@@ -292,7 +330,9 @@ Do not mention Amazon, KDP, reviews or awards. Do not make medical or guaranteed
       const last = have.slice(-6).map((s, i) => `${have.length - Math.min(6, have.length) + i + 1}. ${s.title}: ${(s.summary || s.draft).replace(/\s+/g, " ").slice(0, 220)}`).join("\n");
       const kindHint = book.mode === "gamebook"
         ? `This is a gamebook. Group the new pages into quests. Each quest is: one map/start page, 3-4 gate pages (a trivia question with 3 choices and a deductive clue), one checkpoint page, 1-2 detour pages (a funny wrong turn that leads back; put the word "Detour" in the title) and one victory page (put the word "Victory" in the title). Use fresh locations and fresh trivia topics that are NOT already covered by the existing pages.`
-        : `Continue the book with sections that fit the mode and the style bible. Do not repeat anything already planned.`;
+        : book.mode === "fiction"
+          ? `Continue the story with new scenes that follow from the last ones and the style bible. Each summary names the point-of-view character, what they want, what blocks them and how the scene ends. Do not repeat or resolve anything the existing plan has not reached.`
+          : `Continue the book with sections that fit the mode and the style bible. Do not repeat anything already planned.`;
       const text = await gemini(
         `${ctx}
 
@@ -424,7 +464,7 @@ ${book.notes || "(none yet)"}
 MARKET RESEARCH
 ${book.research || "(none yet)"}
 
-Suggest the core details for this book from the notes and research. Return ONLY JSON: {"title": string, "subtitle": string, "audience": string, "mode": "activity"|"storybook"|"nonfiction"|"planner"|"gamebook"|"tracing", "styleBible": string}.
+Suggest the core details for this book from the notes and research. Return ONLY JSON: {"title": string, "subtitle": string, "audience": string, "mode": "activity"|"storybook"|"nonfiction"|"fiction"|"planner"|"gamebook"|"tracing", "styleBible": string}.
 - title: a strong, searchable title (max 8 words). subtitle: keyword-rich, under 150 characters, says who it is for and what is inside, no claims we cannot deliver.
 - audience: plain words, include the age range (for example "Girls ages 8-12, and the parents who buy for them").
 - mode: the best-fitting book type.

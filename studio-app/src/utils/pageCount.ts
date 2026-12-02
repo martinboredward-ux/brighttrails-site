@@ -12,7 +12,7 @@ export const knownPages = new Map<string, number>();
 
 /** The exact number of pages the printable book will have. It runs the real export without fetching pictures. Returns undefined for books that export to Word (nonfiction). */
 export async function countPages(book: Book, o: CountOpts = {}): Promise<number | undefined> {
-  if (book.mode === "nonfiction" || !book.sections.length) return undefined;
+  if (book.mode === "nonfiction" || book.mode === "fiction" || !book.sections.length) return undefined;
   const tpl = book.mode === "planner" || book.mode === "tracing" || book.mode === "gamebook";
   const html = tpl
     ? await buildTemplateBook(book, { copyrightPage: o.copyrightPage, evenPages: o.evenPages, countOnly: true })

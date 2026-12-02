@@ -1,5 +1,6 @@
 import type { Book } from "../types";
 import { trimDims } from "./trims";
+import { buildFictionDocx, buildFictionInterior } from "./fictionExporter";
 
 /** One block of simple Markdown. */
 type Blk =
@@ -84,6 +85,7 @@ const copyright = (book: Book) => {
 /* ------------------------------ Print interior (HTML) ------------------------------ */
 
 export function buildPrintInterior(book: Book): string {
+  if (book.mode === "fiction") return buildFictionInterior(book);
   const { w, h } = trimDims(book.trim);
   const { chapters, workbook } = parts(book);
   const a = author(book);
@@ -188,6 +190,7 @@ ${workbook.length ? `<section class="wb" id="wb"><h2>Companion Workbook</h2>${re
 /* ------------------------------------ Word (.docx) ----------------------------------- */
 
 export async function buildDocx(book: Book): Promise<Blob> {
+  if (book.mode === "fiction") return buildFictionDocx(book);
   const D = await import("docx");
   const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak, BorderStyle, Table, TableRow, TableCell, WidthType } = D;
   const { chapters, workbook } = parts(book);

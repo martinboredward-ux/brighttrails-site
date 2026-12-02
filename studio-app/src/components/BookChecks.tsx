@@ -61,7 +61,7 @@ export default function BookChecks({ book }: { book: Book }) {
                 const text = `${s.draft.replace(/^\s*\[[A-Z_ ]+\]\s*$/gm, " ")} ${s.data ? Object.values(s.data).join(" ") : ""}`;
                 const words = text.trim().split(/\s+/).filter(Boolean).length;
                 const picOnly = s.kind === "coloring" || s.kind === "cutout" || s.kind === "picture";
-                const flag = !picOnly && book.mode !== "nonfiction" && !words ? "empty" : words > (book.mode === "activity" ? 650 : 330) ? "long" : "";
+                const flag = !picOnly && book.mode !== "nonfiction" && book.mode !== "fiction" && !words ? "empty" : book.mode !== "fiction" && words > (book.mode === "activity" ? 650 : 330) ? "long" : "";
                 return (
                   <li key={s.id} className={`space-y-1 rounded p-1 text-[11px] ${flag ? "bg-accent/10" : ""}`}>
                     <Thumb id={pic?.id} />

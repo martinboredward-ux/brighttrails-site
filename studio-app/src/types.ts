@@ -1,4 +1,4 @@
-export type Mode = "activity" | "storybook" | "nonfiction" | "planner" | "gamebook" | "tracing";
+export type Mode = "activity" | "storybook" | "nonfiction" | "fiction" | "planner" | "gamebook" | "tracing";
 export type JobStatus = "idle" | "running" | "done" | "error";
 
 import type { Trim } from "./utils/trims";

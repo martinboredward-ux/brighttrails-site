@@ -5,7 +5,7 @@ import { pagePicture } from "../utils/checks";
 const STAGE: Record<string, string> = { idea: "Idea", writing: "Writing", art: "Art", interior: "Interior", cover: "Cover", proof: "Proof", published: "Published" };
 
 function waiting(b: Book): string {
-  const need = b.sections.filter((s) => s.kind !== "template" && b.mode !== "nonfiction" && !pagePicture(b, s)).length;
+  const need = b.sections.filter((s) => s.kind !== "template" && b.mode !== "nonfiction" && b.mode !== "fiction" && !pagePicture(b, s)).length;
   const l = meta(b).launch ?? {};
   if (b.stage === "proof" || (l.proof && !l.proofok)) return l.proofin ? "Your approval of the proof" : "Proof copy (US friend)";
   if (l.mustUpload || (l.proofok && !l.published)) return "KDP review / publish";

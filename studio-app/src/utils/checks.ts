@@ -25,7 +25,7 @@ export function promiseCheck(book: Book): Finding[] {
     const pic = !!pagePicture(book, s);
     const add = (text: string, level: Finding["level"] = "fix") => out.push({ sectionId: s.id, where, level, text });
     if (s.kind === "template" || s.kind === "cutout" || s.kind === "picture") return;
-    if (book.mode !== "nonfiction" && s.draft.trim() && !pic) add("No picture on this page yet.", "note");
+    if (book.mode !== "nonfiction" && book.mode !== "fiction" && s.draft.trim() && !pic) add("No picture on this page yet.", "note");
     if (book.mode === "activity" && s.kind !== "coloring") {
       if (has(t, /dot[- ]?markers?|press (a |your )?(dot|marker)|round targets?|dab/) && w !== "dotmarker" && !puzzle) add("The text asks for dot markers, but no Dot-Marker Targets widget or puzzle picture is on this page. Pick the widget in Tab 2.");
       if (has(t, /\btrace\b|tracing|dashed (path|line)|follow the (path|line)/) && w !== "tracing" && !puzzle) add("The text asks the child to trace, but no tracing widget or puzzle picture is on this page.");
@@ -38,7 +38,7 @@ export function promiseCheck(book: Book): Finding[] {
       else add(`Check the picture shows exactly ${c.n} ${c.thing}. (Use "Picture matches the page?" on this section.)`, "note");
     }
     if (s.kind === "coloring" && !pic) add("This is a coloring page but it has no picture yet.");
-    if (s.kind !== "coloring" && book.mode !== "nonfiction" && !s.draft.trim()) add("Not drafted yet.", "note");
+    if (s.kind !== "coloring" && book.mode !== "nonfiction" && book.mode !== "fiction" && !s.draft.trim()) add("Not drafted yet.", "note");
   });
   return out;
 }
@@ -91,7 +91,15 @@ export function estimatePages(book: Book, o: PageOpts = {}): number {
   } else {
     n = 1 + copy + matterN;
     const tpl = book.mode === "planner" || book.mode === "tracing" || book.mode === "gamebook";
+    // A novel is counted from its words: about 7 words per square inch of trim, and each chapter opens on a right-hand page with a lowered start.
+    const { w: tw, h: th } = trimDims(book.trim);
+    const wpp = Math.round(tw * th * 7);
     for (const s of book.sections) {
+      if (book.mode === "fiction") {
+        const words = (s.draft.match(/\S+/g) ?? []).length;
+        if (words) n += Math.ceil((words + wpp * 0.35) / wpp) + 0.5;
+        continue;
+      }
       if (tpl) {
         if (s.kind === "cutout") n += 2;
         else if (s.tpl === "letter" || s.tpl === "number") n += 2;
@@ -102,6 +110,7 @@ export function estimatePages(book: Book, o: PageOpts = {}): number {
       } else n += s.kind === "coloring" ? 2 : book.mode === "activity" ? 2 : 1;
     }
   }
+  n = Math.ceil(n);
   return o.evenPages === false ? n : n + (n % 2);
 }
 

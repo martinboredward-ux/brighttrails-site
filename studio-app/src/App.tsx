@@ -67,7 +67,7 @@ const STAGES: { id: string; label: string }[] = [
 /** Sidebar groups: one collapsible branch per book type, in this order. */
 const GROUPS: { mode: Book["mode"]; label: string }[] = [
   { mode: "gamebook", label: "Gamebooks" }, { mode: "activity", label: "Coloring & activity books" }, { mode: "storybook", label: "Storybooks" },
-  { mode: "tracing", label: "Tracing books" }, { mode: "planner", label: "Planners & journals" }, { mode: "nonfiction", label: "Nonfiction" },
+  { mode: "tracing", label: "Tracing books" }, { mode: "planner", label: "Planners & journals" }, { mode: "nonfiction", label: "Nonfiction" }, { mode: "fiction", label: "Fiction" },
 ];
 const OPEN_KEY = "studio-open-groups";
 const readOpen = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}") as Record<string, boolean>; } catch { return {}; } };

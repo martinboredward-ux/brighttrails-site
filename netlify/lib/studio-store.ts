@@ -1,6 +1,6 @@
 import { getStore } from "@netlify/blobs";
 
-export type Mode = "activity" | "storybook" | "nonfiction" | "planner" | "gamebook" | "tracing";
+export type Mode = "activity" | "storybook" | "nonfiction" | "fiction" | "planner" | "gamebook" | "tracing";
 export type JobStatus = "idle" | "running" | "done" | "error";
 
 /** A named character picture in the book's Character Library (the picture is in the image store). */

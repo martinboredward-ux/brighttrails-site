@@ -389,10 +389,10 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
           <TooltipButton className="btn" tip="Puts this page count into Cover Studio so the spine width is right." onClick={() => void commit({ cover: { ...(book.cover as object), pageCount: exactPages } as Book["cover"] })}>Use {exactPages} as the cover page count</TooltipButton>
         )}
       </section>
-      {book.mode === "nonfiction" && (
+      {(book.mode === "nonfiction" || book.mode === "fiction") && (
         <section className="card space-y-3">
           <h2 className="text-base font-bold text-forest">Manuscript exports <span className="text-xs font-normal text-green">· runs in your browser, $0</span></h2>
-          <p className="hint">Both exports use your chapters and the Companion Workbook, with a title page, copyright page and contents. The print interior uses the trim size from tab 1 ({book.trim.replace("x", " × ")} in).</p>
+          <p className="hint">{book.mode === "fiction" ? "Both exports are set like a novel (chapter openings, scene breaks, running heads, page numbers) from your drafted chapters, with a title page and copyright page. Sections with no draft are left out; a section titled \"Part One\" with no draft prints as a part page." : "Both exports use your chapters and the Companion Workbook, with a title page, copyright page and contents."} The print interior uses the trim size from tab 1 ({book.trim.replace("x", " × ")} in).</p>
           <div className="flex flex-wrap gap-2">
             <TooltipButton className="btn" disabled={!book.sections.length || htmlBusy} onClick={async () => { try { setHtmlBusy(true); download(`${book.slug}.docx`, await buildDocx(book)); } catch (e) { fail(e); } finally { setHtmlBusy(false); } }}>Export Word (.DOCX)</TooltipButton>
             <TooltipButton className="btn" disabled={!book.sections.length} onClick={() => { try { download(`${book.slug}-print-interior.html`, new Blob([buildPrintInterior(book)], { type: "text/html" })); } catch (e) { fail(e); } }}>Export Print Interior (.HTML)</TooltipButton>

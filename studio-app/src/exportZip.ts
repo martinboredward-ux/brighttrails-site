@@ -88,7 +88,7 @@ export async function exportBundle(book: Book, assets: ExportAssets): Promise<{ 
     gi.file("index.json", JSON.stringify(index, null, 2));
   }
 
-  if (book.mode === "nonfiction" && book.sections.length) {
+  if ((book.mode === "nonfiction" || book.mode === "fiction") && book.sections.length) {
     const nf = await import("./utils/nonfictionExporter");
     const dir = zip.folder("05_Printable_Book")!;
     dir.file("print-interior.html", nf.buildPrintInterior(book));
