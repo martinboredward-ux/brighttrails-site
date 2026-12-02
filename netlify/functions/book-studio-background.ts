@@ -187,6 +187,10 @@ Continue from the very next word, exactly where the text stops (even if it stops
         4000,
       );
       if (!more) break;
+      // If the AI restarted from an earlier heading instead of continuing, keep the fresh version and drop the older copy, so no section prints twice.
+      const firstHeading = /^#{1,6}\s+.+$/m.exec(more)?.[0]?.trim();
+      const at = firstHeading ? out.lastIndexOf(firstHeading) : -1;
+      if (firstHeading && at > 0) out = out.slice(0, at).trimEnd();
       out = `${out}${/\s$/.test(out) || /^\s/.test(more) ? "" : " "}${more}`;
     }
   }

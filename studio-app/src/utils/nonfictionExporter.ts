@@ -17,8 +17,8 @@ export function parseMd(md: string): Blk[] {
     const line = raw.trimEnd();
     if (!line.trim()) { n = 0; inQuote = false; continue; }
     if (/^(-{3,}|\*{3,}|_{3,}|={3,})$/.test(line.trim())) { n = 0; continue; }
-    if (/^\|.*\|$/.test(line.trim())) {
-      const cells = line.trim().slice(1, -1).split("|").map((c) => c.trim());
+    if ((line.match(/\|/g) ?? []).length >= 2) {
+      const cells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
       if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
       const last = out[out.length - 1];
       if (last && last.t === "table") last.rows.push(cells); else out.push({ t: "table", rows: [cells] });
