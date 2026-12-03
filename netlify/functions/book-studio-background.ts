@@ -211,6 +211,15 @@ ${tagged ? `${formatFor(book.mode)}\n\n${CLEAN_RULES}` : (fiction ? "Write the f
   // Nonfiction chapters are long. If the AI hit its limit mid-chapter, ask it to carry on from the exact cut (up to 4 times) so a chapter is never left half-written.
   if (book.mode === "nonfiction" || fiction) {
     for (let n = 0; n < 4 && lastStop === "max_tokens"; n++) {
+      // A cut can land mid-word. Back up to the last finished sentence (or at least the last whole word) so the AI never has to guess a half word, which made it start explaining instead of writing.
+      if (fiction) {
+        const tail = out.slice(-500);
+        const m = /[.!?]["'”’)*]*\s/g;
+        let cut = -1, r: RegExpExecArray | null;
+        while ((r = m.exec(tail))) cut = r.index + r[0].length;
+        if (cut > 0) out = out.slice(0, out.length - tail.length + cut).trimEnd();
+        else out = out.replace(/\s+\S*$/, "").trimEnd();
+      }
       const more = await claude(
         `${prompt()}
 
@@ -219,7 +228,7 @@ YOU ALREADY WROTE THIS PART OF THE ${fiction ? "SCENE" : "CHAPTER"} AND WERE CUT
 ${out}
 """
 
-Continue from the very next word, exactly where the text stops (even if it stops mid-sentence, mid-list or mid-table). Do NOT repeat, summarize or restate anything already written${fiction ? "." : ", and do not start a new heading unless the chapter plan calls for the next one."} ${fiction ? "Finish the scene as the scene summary describes and end on a complete sentence." : "Finish every remaining part of the chapter, including the end-of-chapter takeaway or worksheet, and end on a complete sentence."} Return ONLY the continuation.`,
+Continue from the very next word, exactly where the text stops (even if it stops mid-sentence, mid-list or mid-table). Do NOT repeat, summarize or restate anything already written${fiction ? "." : ", and do not start a new heading unless the chapter plan calls for the next one."} ${fiction ? "Finish the scene as the scene summary describes and end on a complete sentence." : "Finish every remaining part of the chapter, including the end-of-chapter takeaway or worksheet, and end on a complete sentence."} Return ONLY the continuation: your first word must be the next word of the story, with no notes, explanations or apologies before or after it.`,
         which,
         4000,
       );
