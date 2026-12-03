@@ -9,6 +9,7 @@ import { defaultScenePrompt, mascotName } from "../imagePrompts";
 import { CLEAN_RULES, formatFor, isTaggedMode } from "../draftFormat";
 import { WIDGETS, RANKS, suggestWidget } from "../utils/activitySvgWidgets";
 import { buildDocx, buildPrintInterior } from "../utils/nonfictionExporter";
+import DraftEditor from "../components/DraftEditor";
 import ImageEngine from "../components/ImageEngine";
 import ImageGallery from "../components/ImageGallery";
 import UnusedPictures from "../components/UnusedPictures";
@@ -351,7 +352,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                   </label>}
                   {book.mode === "activity" && <label className="block text-xs text-muted">Bonus doodle answer (printed in the Answer Key)<input className="field mt-1" value={s.doodleAnswer ?? ""} readOnly={running} onChange={(e) => setSection(s.id, { doodleAnswer: e.target.value })} placeholder="e.g. compass" /></label>}
                   <textarea className="field min-h-16" value={s.summary} readOnly={running} onChange={(e) => setSection(s.id, { summary: e.target.value })} placeholder="Summary" />
-                  {!s.tpl && s.kind !== "cutout" && s.kind !== "picture" && <textarea className="field min-h-48 font-mono" value={s.draft} readOnly={running} onChange={(e) => setSection(s.id, { draft: e.target.value })} placeholder="Draft spec (paste from your web chat or let the Draft button write it)" />}
+                  {!s.tpl && s.kind !== "cutout" && s.kind !== "picture" && <DraftEditor className="field min-h-48 w-full font-mono" value={s.draft} readOnly={running} onChange={(v) => setSection(s.id, { draft: v })} placeholder="Draft spec (paste from your web chat or let the Draft button write it)" />}
                   <details className="rounded-lg border border-line p-2"><summary className="cursor-pointer text-sm font-bold text-forest">Pictures for this section ({book.images.filter((i) => i.sectionId === s.id).length}) <span className="text-xs font-normal text-muted">click to open or close</span></summary><div className="space-y-2 pt-2">
                   <ImageEngine key={`${s.id}:${defaultScenePrompt(s, mascotName(book), book.mode)}`} book={book} sectionId={s.id} initialPrompt={defaultScenePrompt(s, mascotName(book), book.mode)} defaultAspect={book.trim === "8.5x8.5" ? "square" : book.mode === "activity" || newMode ? "portrait" : "landscape"} defaultPreset={presetFor(s)} onDone={addImage} fail={fail} commit={commit} pinned={pins[s.id]} />
                   <ImageGallery book={book} images={book.images.filter((i) => i.sectionId === s.id)} selected={pdfPick} onToggle={togglePick} onCharacter={toggleLibrary} onRemoved={removeImage} fail={fail} />
