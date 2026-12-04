@@ -1,5 +1,5 @@
 import type { Config } from "@netlify/functions";
-import { checkAuth, json } from "../lib/studio-auth.ts";
+import { checkAuth, getRole, json } from "../lib/studio-auth.ts";
 import { cleanReserved, getLimits, getReserved, recentUsage, setLimits, setReserved } from "../lib/studio-settings.ts";
 
 export const config: Config = { path: "/api/studio/settings" };
@@ -10,6 +10,7 @@ export default async (req: Request): Promise<Response> => {
   if (denied) return denied;
   try {
     if (req.method === "PUT") {
+      if (getRole(req) === "guest") return json({ error: "Studio settings can only be changed by the owner." }, 403);
       const b = (await req.json().catch(() => ({}))) as { reserved?: unknown; limits?: { imagesPerDay?: unknown } };
       if (b.reserved) await setReserved(cleanReserved(b.reserved));
       if (b.limits) {

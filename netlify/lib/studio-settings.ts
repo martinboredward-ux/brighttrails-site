@@ -119,3 +119,8 @@ export async function recentUsage(days = 7): Promise<UsageDay[]> {
   for (let i = 0; i < days; i++) out.push(await getUsage(dayKey(new Date(Date.now() - i * 86400000))));
   return out;
 }
+
+/** How many Ask Claude messages the guest login has sent today. */
+export async function guestChatCount(): Promise<number> {
+  return (await getUsage()).byKey["chat:guest"] ?? 0;
+}

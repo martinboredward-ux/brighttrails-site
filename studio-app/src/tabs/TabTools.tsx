@@ -2,7 +2,7 @@ import TabSteps from "../components/TabSteps";
 import StepBanner from "../components/StepBanner";
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { Book } from "../types";
-import { createBook } from "../api";
+import { askClaude, createBook } from "../api";
 import { useRunJob } from "../hooks/useRunJob";
 import JobStatus from "../components/JobStatus";
 import { TooltipButton } from "../components/TooltipButton";
@@ -11,7 +11,7 @@ import { scanBanned } from "../banned";
 import { bibleSummary, defaultScenePrompt, mascotName, wrapPrompt } from "../imagePrompts";
 import { findCandidates } from "../utils/assetDetector";
 import { pagePicture } from "../utils/checks";
-import { DEFAULT_LEAD, INTERIOR_LABEL, KDP_COST_NOTE, KDP_REMINDERS, LAUNCH_STEPS, addFlag, bookType, flagsText, isLargeTrim, launchProgress, meta, minPrice, printCost, removeFlag, restoreSnapshot, royalty, seasonPlan, setFlagDone, withSnapshot, type InteriorType } from "../utils/studioMeta";
+import { DEFAULT_LEAD, INTERIOR_LABEL, KDP_COST_NOTE, KDP_REMINDERS, LAUNCH_STEPS, addFlag, bookType, claudePacket, flagsText, isLargeTrim, launchProgress, meta, minPrice, printCost, removeFlag, restoreSnapshot, royalty, seasonPlan, setFlagDone, withSnapshot, type InteriorType } from "../utils/studioMeta";
 import { CLAIM_WORDS, PICTURE_TPLS } from "../../../netlify/lib/templates";
 
 interface Props {
@@ -43,6 +43,43 @@ function Flags({ book, commit }: Pick<Props, "book" | "commit">) {
         ))}
       </ul>
       {text && <TooltipButton className="btn" onClick={() => copy(text)}>Copy the open list for Claude</TooltipButton>}
+      <TooltipButton className="btn-alt" onClick={() => copy(claudePacket(book))}>Copy the whole book for Claude</TooltipButton>
+    </section>
+  );
+}
+
+function AskClaude({ book }: { book: Book }) {
+  const [msgs, setMsgs] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
+  const send = async () => {
+    const next = [...msgs, { role: "user" as const, content: text.trim() }];
+    setMsgs(next); setText(""); setBusy(true); setErr("");
+    try { setMsgs([...next, { role: "assistant", content: await askClaude(book.id, next) }]); }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="card space-y-2">
+      <h2 className="text-base font-bold text-forest">Ask Claude</h2>
+      <p className="hint">Chat about this book. Claude can see its title, style bible and every section, but cannot change it: copy any text it gives you into the right section. The chat is not saved, and there is a daily message limit.</p>
+      <ul className="space-y-2 text-sm">
+        {msgs.map((m, i) => (
+          <li key={i} className={m.role === "user" ? "font-semibold" : "whitespace-pre-wrap"}>
+            {m.role === "user" ? "You: " : "Claude: "}{m.content}
+            {m.role === "assistant" && <button type="button" className="ml-2 text-xs text-accent underline" onClick={() => copy(m.content)}>Copy</button>}
+          </li>
+        ))}
+        {busy && <li className="text-muted">Claude is thinking...</li>}
+      </ul>
+      {err && <p className="text-sm text-accent">{err}</p>}
+      <textarea className="field min-h-20" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask about this book, or ask for a rewrite of one section" />
+      <div className="flex flex-wrap gap-2">
+        <TooltipButton className="btn" disabled={busy || !text.trim()} onClick={send}>Send</TooltipButton>
+        <TooltipButton className="btn-alt" onClick={() => { copy(claudePacket(book)); setCopied(true); setTimeout(() => setCopied(false), 2500); }}>{copied ? "Copied" : "Copy the whole book for Claude"}</TooltipButton>
+      </div>
     </section>
   );
 }
@@ -250,6 +287,7 @@ export default function TabTools({ book, update, commit, save, setBook, fail, on
       <div id="t-titles"><TitlePanel book={book} update={update} commit={commit} run={run} /></div>
       <div id="t-art"><ArtPack book={book} /></div>
       <div id="t-outside"><OutsideReview book={book} commit={commit} run={run} /></div>
+      <div id="t-ask" className="lg:col-span-2"><AskClaude book={book} /></div>
       <div id="t-flags"><Flags book={book} commit={commit} /></div>
       <div id="t-snaps"><Snapshots book={book} commit={commit} /></div>
     </div>
