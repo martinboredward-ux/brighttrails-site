@@ -8,7 +8,7 @@ const stroke = (ctx: Ctx, d: string) => { ctx.strokeStyle = ICON; ctx.lineWidth 
 const fill = (ctx: Ctx, d: string, c = ICON) => { ctx.fillStyle = c; ctx.fill(new Path2D(d)); };
 
 export const BADGES: BadgeStyle[] = [
-  { key: "TINY TRAILS", bg: "#f6e5bd", circle: "#ee836d", text: "#2a241e", draw: (c) => stroke(c, "M103 134V104M88 134H118M103 104C103 90 92 84 80 84C80 98 89 106 103 104ZM103 98C103 84 114 78 126 78C126 92 117 100 103 98Z") },
+  { key: "TINY TRAILS", bg: "#e8cf8c", circle: "#3f7d5c", text: "#2a241e", draw: (c) => stroke(c, "M103 134V104M88 134H118M103 104C103 90 92 84 80 84C80 98 89 106 103 104ZM103 98C103 84 114 78 126 78C126 92 117 100 103 98Z") },
   { key: "HAPPY TRAILS", bg: "#b4d3d3", circle: "#f2b84f", text: "#1f2d30", draw: (c) => { fill(c, "M103 55L112 94L151 103L112 112L103 151L94 112L55 103L94 94Z"); c.fillStyle = "#f2b84f"; c.beginPath(); c.arc(103, 103, 7, 0, Math.PI * 2); c.fill(); } },
   { key: "RISING TRAILS", bg: "#c97558", circle: "#2a62ab", text: "#ffffff", draw: (c) => fill(c, "M58 124L96 58L148 124Z") },
   { key: "QUIET TRAILS", bg: "#8c88a3", circle: "#3b3d4b", text: "#ffffff", draw: (c) => fill(c, "M112 74A30 30 0 1 0 134 112A24 24 0 0 1 112 74Z", "#f4f1f8") },
