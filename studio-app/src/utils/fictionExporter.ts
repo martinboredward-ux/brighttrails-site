@@ -52,17 +52,16 @@ const matterBody = (m: Matter) => isSvg(m.draft)
 
 interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string; pov?: string }
 
-const titleCase = (n: string) => n.replace(/\b([a-z])/g, (m) => m.toUpperCase());
 /** The viewpoint label for a chapter: the section's own "pov" field, else a summary that starts "POV Teresa." (or "POV Vane, then Kaelen, then Teresa"). */
 export function povLabel(s: { pov?: string; summary?: string }): string {
   const own = (s.pov ?? "").trim();
   if (own) return own;
-  const m = /^\s*POV[:\s]+([^.\n]+)/i.exec(s.summary ?? "");
+  // "POV Teresa." or "Dusk, Night One | POV Vane, then Kaelen, then Teresa" anywhere in the summary's first 200 characters.
+  const head = (s.summary ?? "").slice(0, 200);
+  const m = /\bPOV\b[:\s]+(?:rotating\s+|alternating\s+)?([A-Z][a-z]+(?:\s*(?:,|&|and|then)\s*(?:then\s+)?[A-Z][a-z]+)*)/.exec(head);
   if (!m) return "";
-  const names = m[1].replace(/\b(rotating|alternating)\b/gi, "").split(/\s+(?:in|divided|with|across)\s/i)[0]
-    .split(/\s*(?:,|&|\band\b|\bthen\b)\s*/i).map((x) => x.trim()).filter(Boolean);
-  if (!names.length || names.length > 4 || names.some((x) => x.split(/\s+/).length > 2)) return "";
-  return names.map(titleCase).join(" \u00b7 ");
+  const names = m[1].match(/[A-Z][a-z]+/g) ?? [];
+  return names.length && names.length <= 4 ? names.join(" \u00b7 ") : "";
 }
 
 /** Chapters in order. A section titled "Part ..." with no draft prints as a part page; any other section without a draft is left out. */
