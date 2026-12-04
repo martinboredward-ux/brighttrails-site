@@ -115,6 +115,8 @@ export interface Book {
   cornerPropId: string;
   /** Studio extras: flags for Claude, snapshots, launch checklist, target date, book type. Edited by the browser. */
   studio: Record<string, unknown>;
+  /** Set to "guest" for books made by the guest login. The guest sees only these; the owner sees every book. */
+  owner?: "guest";
   jobStatus: JobStatus;
   jobAction: string;
   jobError: string;

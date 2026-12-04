@@ -1,5 +1,5 @@
 import type { Config } from "@netlify/functions";
-import { checkAuth, json } from "../lib/studio-auth.ts";
+import { checkAuth, getRole, json } from "../lib/studio-auth.ts";
 import {
   IMAGE_ID_RE,
   JOB_FIELDS,
@@ -35,24 +35,29 @@ export default async (req: Request): Promise<Response> => {
   const denied = checkAuth(req);
   if (denied) return denied;
 
+  const guest = getRole(req) === "guest";
+  // A guest works only on books made by the guest login. Other books look as if they do not exist.
+  const visible = (b: Book | null): b is Book => !!b && (!guest || b.owner === "guest");
+
   const id = idFromPath(req);
   try {
     if (req.method === "GET") {
-      if (!id) return json({ books: await seedIfEmpty() });
+      if (!id) return json({ books: guest ? (await listBooks()).filter(visible) : await seedIfEmpty() });
       const book = await getBook(id);
-      return book ? json({ book }) : json({ error: "Not found" }, 404);
+      return visible(book) ? json({ book }) : json({ error: "Not found" }, 404);
     }
 
     if (req.method === "POST" && !id) {
       const body = (await req.json().catch(() => ({}))) as Partial<Book>;
       const book = newBook({ ...body, id: undefined, slug: undefined });
+      if (guest) book.owner = "guest";
       await putBook(book);
       return json({ book }, 201);
     }
 
     if (req.method === "PUT" && id) {
       const current = await getBook(id);
-      if (!current) return json({ error: "Not found" }, 404);
+      if (!visible(current)) return json({ error: "Not found" }, 404);
       const body = (await req.json().catch(() => ({}))) as Partial<Book>;
       const next: Book = { ...current };
       for (const k of EDITABLE) {
@@ -81,6 +86,7 @@ export default async (req: Request): Promise<Response> => {
     }
 
     if (req.method === "DELETE" && id) {
+      if (guest && !visible(await getBook(id))) return json({ error: "Not found" }, 404);
       await deleteBook(id);
       await deleteBookImages(id);
       return json({ ok: true });
