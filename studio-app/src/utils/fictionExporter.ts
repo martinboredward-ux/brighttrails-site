@@ -27,7 +27,20 @@ export function parseFiction(text: string): Piece[] {
   return out;
 }
 
-interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string }
+interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string; pov?: string }
+
+const titleCase = (n: string) => n.replace(/\b([a-z])/g, (m) => m.toUpperCase());
+/** The viewpoint label for a chapter: the section's own "pov" field, else a summary that starts "POV Teresa." (or "POV Vane, then Kaelen, then Teresa"). */
+export function povLabel(s: { pov?: string; summary?: string }): string {
+  const own = (s.pov ?? "").trim();
+  if (own) return own;
+  const m = /^\s*POV[:\s]+([^.\n]+)/i.exec(s.summary ?? "");
+  if (!m) return "";
+  const names = m[1].replace(/\b(rotating|alternating)\b/gi, "").split(/\s+(?:in|divided|with|across)\s/i)[0]
+    .split(/\s*(?:,|&|\band\b|\bthen\b)\s*/i).map((x) => x.trim()).filter(Boolean);
+  if (!names.length || names.length > 4 || names.some((x) => x.split(/\s+/).length > 2)) return "";
+  return names.map(titleCase).join(" \u00b7 ");
+}
 
 /** Chapters in order. A section titled "Part ..." with no draft prints as a part page; any other section without a draft is left out. */
 function chapters(book: Book): Chap[] {
@@ -38,7 +51,7 @@ function chapters(book: Book): Chap[] {
     if (!has && /^part\b/i.test(s.title.trim())) { out.push({ n: null, title: "", pieces: [], part: s.title.trim() }); continue; }
     if (!has) continue;
     n += 1;
-    out.push({ n, title: bareTitle(s.title), pieces: parseFiction(s.draft) });
+    out.push({ n, title: bareTitle(s.title), pieces: parseFiction(s.draft), pov: povLabel(s) });
   }
   return out;
 }
@@ -92,6 +105,7 @@ section { break-before: page; }
 .chap { page: opener; }
 .chap .head { text-align: center; margin: 1.1in 0 0.5in; }
 .chap .num { display: block; font-size: 10pt; letter-spacing: 4px; text-transform: uppercase; color: #333; margin-bottom: 0.12in; }
+.chap .pov { display: block; font-size: 9pt; letter-spacing: 3px; text-transform: uppercase; font-style: italic; color: #555; margin: 0 0 0.1in; }
 .chap h2 { font-size: 19pt; margin: 0; font-weight: normal; line-height: 1.2; }
 .orn { display: block; margin: 0.16in auto 0; width: 0.9in; border-top: 1px solid #000; }
 p { margin: 0; text-indent: 0.28in; text-align: justify; hyphens: auto; orphans: 2; widows: 2; }
@@ -104,7 +118,7 @@ p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px
 `;
   const sections = chs.map((c) => (c.part
     ? `<section class="part"><h2>${esc(c.part)}</h2></section>`
-    : `<section class="chap" id="ch${c.n}"><div class="head"><span class="num">Chapter ${c.n}</span>${c.title ? `<h2>${esc(c.title)}</h2>` : ""}<span class="orn"></span></div>${body(c.pieces)}</section>`)).join("\n");
+    : `<section class="chap" id="ch${c.n}"><div class="head"><span class="num">Chapter ${c.n}</span>${c.title ? `<h2>${esc(c.title)}</h2>` : ""}${c.pov ? `<span class="pov">${esc(c.pov)}</span>` : ""}<span class="orn"></span></div>${body(c.pieces)}</section>`)).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>
 <div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, set the paper size to ${w} × ${h} in (Custom), Margins "Default" (the book sets its own), and turn Background graphics on. This note does not print. Page numbers and running headers need a recent Chrome or Edge.${chs.length ? "" : " No chapter is drafted yet."}</div>
 <section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? `<p class="sub">${esc(book.subtitle)}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
@@ -150,7 +164,8 @@ export async function buildFictionDocx(book: Book): Promise<Blob> {
     const out: InstanceType<typeof Paragraph>[] = [
       brk(),
       center(`CHAPTER ${c.n}`, 20, { before: 1600, after: 80 }),
-      ...(c.title ? [new Paragraph({ heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { after: 480 }, children: [new TextRun({ text: c.title, font: FONT, size: 38 })] })] : [new Paragraph({ spacing: { after: 480 }, children: [] })]),
+      ...(c.title ? [new Paragraph({ heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { after: c.pov ? 100 : 480 }, children: [new TextRun({ text: c.title, font: FONT, size: 38 })] })] : [new Paragraph({ spacing: { after: c.pov ? 100 : 480 }, children: [] })]),
+      ...(c.pov ? [center(c.pov.toUpperCase(), 20, { italics: true, after: 480 })] : []),
     ];
     let fresh = true;
     for (const p of c.pieces) {
