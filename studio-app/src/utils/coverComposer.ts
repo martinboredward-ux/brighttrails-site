@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import type { Book, CoverSettings, PaperType } from "../types";
 import { trimDims, type Trim } from "./trims";
+import { badgeFor, drawBadge } from "./collectionBadge";
 
 /** KDP spine width per page, in inches, by paper type. */
 export const SPINE_PER_PAGE: Record<PaperType, number> = { white: 0.002252, standardColor: 0.002252, cream: 0.0025, premiumColor: 0.002347 };
@@ -251,14 +252,18 @@ function drawFront(ctx: Ctx, s: CoverSettings, art: Img | null, rect: { x: numbe
   // Series pill sits just above the bottom stack (default), just under the top text, or is hidden.
   if (s.seriesPill?.trim() && s.seriesPillPlace !== "hide" && s.seriesPillPlace !== "back") {
     const px = trim.w * 0.03;
+    const t = s.seriesPill.trim(), badge = badgeFor(t);
     ctx.font = `800 ${px}px ${FONT}`;
-    const t = s.seriesPill.trim();
-    const w = ctx.measureText(t).width + px * 1.8, h = px * 1.9;
+    const h = badge ? px * 2.7 : px * 1.9;
+    const w = badge ? drawBadge(ctx, t, badge, 0, 0, h, FONT, true) : ctx.measureText(t).width + px * 1.8;
     const bottomH = botBlocks.length ? stack(botBlocks) + pad * 2.5 : 0;
     const topH = topBlocks.length ? stack(topBlocks) + pad * 2.2 : 0;
     const py = s.seriesPillPlace === "top" ? safeTop + topH + h / 2 + gap : safeBottom - bottomH - h / 2 - gap;
-    ctx.fillStyle = "#ffc94d"; ctx.beginPath(); ctx.roundRect(cx - w / 2, py - h / 2, w, h, h / 2); ctx.fill();
-    ctx.fillStyle = "#15382a"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, cx, py + px * 0.04);
+    if (badge) drawBadge(ctx, t, badge, cx - w / 2, py - h / 2, h, FONT);
+    else {
+      ctx.fillStyle = "#ffc94d"; ctx.beginPath(); ctx.roundRect(cx - w / 2, py - h / 2, w, h, h / 2); ctx.fill();
+      ctx.fillStyle = "#15382a"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, cx, py + px * 0.04);
+    }
   }
 }
 
@@ -347,10 +352,14 @@ export function renderWrapCanvas(s: CoverSettings, fallbackTrim: Trim, art: Img 
   if (s.seriesPillPlace === "back" && s.seriesPill?.trim()) {
     // Series pill on the back only: bottom-left, level with the barcode box.
     const px = tw * 0.03;
+    const pt = s.seriesPill.trim(), badge = badgeFor(pt);
     ctx.font = `800 ${px}px ${FONT}`;
-    const pt = s.seriesPill.trim(), pw2 = ctx.measureText(pt).width + px * 1.8, ph = px * 1.9;
-    ctx.fillStyle = "#ffc94d"; ctx.beginPath(); ctx.roundRect(safe, by + bh - ph, pw2, ph, ph / 2); ctx.fill();
-    ctx.fillStyle = "#15382a"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pt, safe + pw2 / 2, by + bh - ph / 2 + px * 0.04);
+    if (badge) { const bh2 = px * 2.7; drawBadge(ctx, pt, badge, safe, by + bh - bh2, bh2, FONT); }
+    else {
+      const pw2 = ctx.measureText(pt).width + px * 1.8, ph = px * 1.9;
+      ctx.fillStyle = "#ffc94d"; ctx.beginPath(); ctx.roundRect(safe, by + bh - ph, pw2, ph, ph / 2); ctx.fill();
+      ctx.fillStyle = "#15382a"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pt, safe + pw2 / 2, by + bh - ph / 2 + px * 0.04);
+    }
     ctx.textAlign = "left"; ctx.textBaseline = "top";
   }
   if ((s.pageCount ?? 0) > 79 && sp > 0.25 * DPI) {
