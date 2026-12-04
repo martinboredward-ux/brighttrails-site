@@ -41,12 +41,13 @@ function matterSections(book: Book): Matter[] {
 /** A draft that starts with <svg is a drawing (a map): kept as is, minus scripts and event handlers. */
 const isSvg = (d: string) => /^\s*<svg[\s>]/i.test(d);
 const cleanSvg = (d: string) => d.trim().replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, "").replace(/javascript:/gi, "");
-/** Glossary lines: "**Term** definition" prints the term in bold. */
+/** Glossary lines print the term in bold (see below). */
 const matterBody = (m: Matter) => isSvg(m.draft)
   ? `<div class="map">${cleanSvg(m.draft)}</div>`
   : parseFiction(m.draft).map((p) => {
       if (p.t !== "p") return "";
-      const g = /^\*\*(.+?)\*\*\s*[:\u2014\u2013-]?\s*(.*)$/.exec(p.text);
+      // Glossary lines: "Term | definition" (or "**Term** definition"); the term prints in bold.
+      const g = /^\*\*(.+?)\*\*\s*[:\u2014\u2013-]?\s*(.*)$/.exec(p.text) ?? /^([^|]{1,60}?)\s*\|\s*(.+)$/.exec(p.text);
       return g ? `<p class="gl"><b>${esc(g[1])}</b> ${inlineHtml(g[2])}</p>` : `<p>${inlineHtml(p.text)}</p>`;
     }).join("");
 
