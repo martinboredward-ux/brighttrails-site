@@ -11,7 +11,7 @@ export const BADGES: BadgeStyle[] = [
   { key: "TINY TRAILS", bg: "#e8cf8c", circle: "#3f7d5c", text: "#2a241e", draw: (c) => stroke(c, "M103 134V104M88 134H118M103 104C103 90 92 84 80 84C80 98 89 106 103 104ZM103 98C103 84 114 78 126 78C126 92 117 100 103 98Z") },
   { key: "HAPPY TRAILS", bg: "#b5d3d2", circle: "#f1b74a", text: "#1f2d30", draw: (c) => { fill(c, "M103 55L112 94L151 103L112 112L103 151L94 112L55 103L94 94Z"); c.fillStyle = "#f1b74a"; c.beginPath(); c.arc(103, 103, 7, 0, Math.PI * 2); c.fill(); } },
   { key: "RISING TRAILS", bg: "#c77459", circle: "#295ea8", text: "#ffffff", draw: (c) => { fill(c, "M58 132L103 64L148 132Z"); c.strokeStyle = "#295ea8"; c.lineWidth = 7; c.lineCap = "round"; c.lineJoin = "round"; c.stroke(new Path2D("M89 87L98 97L107 86L118 93")); } },
-  { key: "QUIET TRAILS", bg: "#8c87a1", circle: "#3b3d4b", text: "#ffffff", draw: (c) => fill(c, "M112 74A30 30 0 1 0 134 112A24 24 0 0 1 112 74Z", "#f4f1f8") },
+  { key: "QUIET TRAILS", bg: "#8c87a1", circle: "#3b3d4b", text: "#ffffff", draw: (c) => fill(c, "M115 67A35 35 0 1 0 138 119A29 29 0 0 1 115 67Z", "#f4f1f8") },
   { key: "MELLOW TRAILS", bg: "#ebece1", circle: "#26402b", text: "#26402b", draw: (c) => stroke(c, "M80 100H126V114A16 16 0 0 1 110 130H96A16 16 0 0 1 80 114ZM126 105H130A8 8 0 0 1 130 121H124M95 90C92 85 98 82 95 77M110 90C107 85 113 82 110 77") },
 ];
 
