@@ -32,6 +32,21 @@ export function flagsText(book: Book): string {
   return [`Flagged for Claude: ${book.title}`, ...open.map((f, i) => `${i + 1}. ${f.where}: ${f.note}`)].join("\n");
 }
 
+/** Everything a Claude chat needs to work on this book: paste it into any Claude conversation. */
+export function claudePacket(book: Book): string {
+  const open = (meta(book).flags ?? []).filter((f) => !f.done);
+  const secs = book.sections.map((s, i) => `${i + 1}. ${s.title}${s.summary ? `: ${s.summary}` : ""}${s.draft?.trim() ? `\n${s.draft.trim()}` : ""}`).join("\n\n");
+  return [
+    `I am working on a book in Bright Trails Studio. Please help me with it. Below is the book so far, then my flagged notes. Do not invent plot I have not written; suggest changes and give any new text ready to paste.`,
+    `TITLE: ${book.title}${book.subtitle ? ` (${book.subtitle})` : ""}`,
+    `TYPE: ${book.mode} | AUDIENCE: ${book.audience || "not set"}`,
+    book.styleBible?.trim() ? `STYLE BIBLE:\n${book.styleBible.trim()}` : "",
+    book.notes?.trim() ? `NOTES:\n${book.notes.trim()}` : "",
+    `SECTIONS AND DRAFTS:\n${secs || "(none yet)"}`,
+    open.length ? `MY FLAGGED NOTES:\n${open.map((f, i) => `${i + 1}. ${f.where}: ${f.note}`).join("\n")}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
 // ---- launch checklist and season countdown ----
 export const LAUNCH_STEPS: { key: string; label: string }[] = [
   { key: "manuscript", label: "Manuscript drafted, Polish and Review #2 done" },

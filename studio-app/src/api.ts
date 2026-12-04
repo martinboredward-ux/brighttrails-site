@@ -159,3 +159,7 @@ export const pictureCheck = (bookId: string, sectionId: string, imageId: string)
 export interface AplusAutoModule { slot: string; size: "970x600" | "970x300" | "300x300"; imageId: string; headline: string; body: string; fit: "fit" | "fill"; textBar: boolean; why: string }
 export const aplusAuto = (payload: { bookId: string; candidates: { id: string; label: string; jpeg: string }[]; model?: "haiku" | "sonnet" }) =>
   call<{ modules: AplusAutoModule[] }>("/api/studio/aplus-auto", { method: "POST", body: JSON.stringify(payload) });
+
+/** Ask Claude: chat about one book. The server adds the book's text; send only the conversation. */
+export const askClaude = (bookId: string, messages: { role: "user" | "assistant"; content: string }[], model: "haiku" | "sonnet" = "haiku") =>
+  call<{ reply: string }>("/api/studio/chat", { method: "POST", body: JSON.stringify({ bookId, messages, model }) }).then((r) => r.reply);
