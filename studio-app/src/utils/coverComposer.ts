@@ -37,7 +37,7 @@ export function coverDefaults(book: Book): CoverSettings {
     fit: c.fit ?? "fill",
     padColor: c.padColor ?? "#bfe3f5",
     shift: c.shift ?? "center",
-    seriesPillPlace: c.seriesPillPlace ?? "bottom",
+    seriesPillPlace: c.seriesPillPlace ?? (badgeFor(c.seriesPill ?? book.nameplateLabel ?? "") ? "edge" : "bottom"),
     titlePlacement: c.titlePlacement ?? "top",
     scrim: c.scrim ?? "softLight",
     textColor: c.textColor ?? "#15382a",
@@ -54,6 +54,15 @@ export const coverSig = (s: CoverSettings) =>
 export const coverApproved = (s: CoverSettings) => !!s.approvedSig && s.approvedSig === coverSig(s);
 
 const FONT = '"Nunito","Poppins","Segoe UI",system-ui,sans-serif';
+/** Collection badge size: the badge is 62% of the front cover width, so every trim size and collection lines up the same. */
+const badgeSize = (ctx: CanvasRenderingContext2D, text: string, trimW: number) => {
+  const b = badgeFor(text); if (!b) return null;
+  const ref = 100, refW = drawBadge(ctx, text, b, 0, 0, ref, FONT, true);
+  const w = trimW * 0.62;
+  return { b, h: ref * (w / refW), w };
+};
+/** The centered top-edge badge only stays on the front when it fits inside the side margins; otherwise it moves to the back cover. */
+const edgeFits = (ctx: CanvasRenderingContext2D, text: string, trimW: number) => { const z = badgeSize(ctx, text, trimW); return !!z && z.w <= trimW * 0.9; };
 type Ctx = CanvasRenderingContext2D;
 type Img = CanvasImageSource & { width: number; height: number };
 
@@ -228,18 +237,26 @@ function drawFront(ctx: Ctx, s: CoverSettings, art: Img | null, rect: { x: numbe
   else { topBlocks.push({ b: title, weight: "t" }); if (sub) botBlocks.push({ b: sub, weight: "s" }); }
   if (author) (s.authorPlace === "top" && place !== "bottom" ? topBlocks : botBlocks).push({ b: author, weight: "a" });
 
+  const edgeBadge = s.seriesPill?.trim() && s.seriesPillPlace === "edge" && edgeFits(ctx, s.seriesPill.trim(), trim.w) ? badgeSize(ctx, s.seriesPill.trim(), trim.w) : null;
+  const edgeTop = trim.y + trim.h * 0.055;
+  const edgeH = edgeBadge ? edgeTop - safeTop + edgeBadge.h + gap * 2.5 : 0;
   const stack = (blocks: typeof topBlocks) => blocks.reduce((h, x, i) => h + x.b.height + (i ? gap : 0), 0);
   const drawStack = (blocks: typeof topBlocks, top: number) => {
     let y = top;
     for (const x of blocks) { drawBlock(ctx, x.b, cx, y, color, effect); y += x.b.height + gap; }
   };
 
+  if (edgeBadge) {
+    const t = s.seriesPill!.trim();
+    if (s.scrim !== "none") scrimFor(ctx, s.scrim === "pill" ? "softLight" : s.scrim, { x: trim.x, y: trim.y, w: trim.w, h: safeTop - trim.y + edgeH + pad * 2.2 }, color, "top", artBox);
+    drawBadge(ctx, t, edgeBadge.b, cx - edgeBadge.w / 2, edgeTop, edgeBadge.h, FONT);
+  }
   if (topBlocks.length) {
     const h = stack(topBlocks);
     const w = Math.max(...topBlocks.map((x) => x.b.width));
-    if (s.scrim === "pill") scrimFor(ctx, "pill", { x: cx - w / 2 - pad * 1.5, y: safeTop - pad, w: w + pad * 3, h: h + pad * 2 }, color, "top", artBox);
-    else scrimFor(ctx, s.scrim, { x: trim.x, y: trim.y, w: trim.w, h: safeTop - trim.y + h + pad * 2.2 }, color, "top", artBox);
-    drawStack(topBlocks, safeTop);
+    if (s.scrim === "pill") scrimFor(ctx, "pill", { x: cx - w / 2 - pad * 1.5, y: safeTop + edgeH - pad, w: w + pad * 3, h: h + pad * 2 }, color, "top", artBox);
+    else scrimFor(ctx, s.scrim, { x: trim.x, y: trim.y, w: trim.w, h: safeTop - trim.y + edgeH + h + pad * 2.2 }, color, "top", artBox);
+    drawStack(topBlocks, safeTop + edgeH);
   }
   if (botBlocks.length) {
     const h = stack(botBlocks);
@@ -250,7 +267,7 @@ function drawFront(ctx: Ctx, s: CoverSettings, art: Img | null, rect: { x: numbe
     drawStack(botBlocks, top);
   }
   // Series pill sits just above the bottom stack (default), just under the top text, or is hidden.
-  if (s.seriesPill?.trim() && s.seriesPillPlace !== "hide" && s.seriesPillPlace !== "back") {
+  if (s.seriesPill?.trim() && s.seriesPillPlace !== "hide" && s.seriesPillPlace !== "back" && !(s.seriesPillPlace === "edge" && edgeBadge)) {
     const px = trim.w * 0.03;
     const t = s.seriesPill.trim(), badge = badgeFor(t);
     ctx.font = `800 ${px}px ${FONT}`;
@@ -349,7 +366,7 @@ export function renderWrapCanvas(s: CoverSettings, fallbackTrim: Trim, art: Img 
     backText(ctx, s.backBlurb, safe, y0 + 0.1 * DPI, maxW, Math.max(room - 0.1 * DPI, 1), tw * 0.05);
   }
   if (s.barcodeCorner !== false) { ctx.fillStyle = "#ffffff"; ctx.fillRect(bx, by, bw, bh); }
-  if (s.seriesPillPlace === "back" && s.seriesPill?.trim()) {
+  if (s.seriesPill?.trim() && (s.seriesPillPlace === "back" || (s.seriesPillPlace === "edge" && !!badgeFor(s.seriesPill.trim()) && !edgeFits(ctx, s.seriesPill.trim(), tw)))) {
     // Series pill on the back only: bottom-left, level with the barcode box.
     const px = tw * 0.03;
     const pt = s.seriesPill.trim(), badge = badgeFor(pt);
