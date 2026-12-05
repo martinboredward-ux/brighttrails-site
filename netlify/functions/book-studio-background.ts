@@ -309,24 +309,37 @@ Create the working plan for this book. Return ONLY JSON: {"styleBible": string, 
     case "back_blurb": {
       const kdp = book.kdp as { htmlDescription?: string } | undefined;
       const desc = (kdp?.htmlDescription ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
-      const text = await claude(
-        `${ctx}
-
-STYLE BIBLE
-${(book.styleBible || "(none)").slice(0, 1800)}
-
-SECTION TITLES: ${book.sections.map((s) => s.title).slice(0, 40).join(" | ")}
-KDP DESCRIPTION (if any): ${desc || "(none yet)"}
-
-Write the BACK COVER text for this paperback. Plain text only, in this exact shape:
+      const fiction = book.mode === "fiction";
+      const shape = fiction
+        ? `Write the BACK COVER text for this paperback novel. Plain text only, in this exact shape:
+Line 1: a hook line, 5-12 words, no quotation marks.
+(blank line)
+Two short paragraphs, 70-110 words in total. Paragraph 1 sets up the place, the people and what is at stake. Paragraph 2 raises the central dilemma and the clock. Third person, present tense, concrete names and numbers from THE STORY below. Do not reveal the ending or any secret the story keeps for later.
+(blank line)
+One closing tagline line, 4-10 words.
+No bullet lines. Do not mention Amazon, KDP, reviews or awards. Do not repeat the book title. Return only the text.`
+        : `Write the BACK COVER text for this paperback. Plain text only, in this exact shape:
 Line 1: a hook headline, 4-9 words, no quotation marks, no full stop needed.
 (blank line)
 One paragraph of 45-75 words that sells the book to the buyer (parent, gift giver or the reader), concrete and specific to THIS book, no clichés like "unleash" or "embark".
 (blank line)
 Three bullet lines, each starting with "- ", each 4-9 words, naming real contents or benefits from this book.
-Do not mention Amazon, KDP, reviews or awards. Do not make medical or guaranteed-result claims. Do not repeat the book title. Return only the text.`,
+Do not mention Amazon, KDP, reviews or awards. Do not make medical or guaranteed-result claims. Do not repeat the book title. Return only the text.`;
+      const story = fiction
+        ? `THE STORY (scene plan, use for facts and stakes only):\n${book.sections.slice(0, 40).map((x, i) => `${i + 1}. ${x.title}: ${(x.summary || "").replace(/\s+/g, " ").slice(0, 140)}`).join("\n").slice(0, 4500)}\n\nNOTES: ${(book.notes || "(none)").slice(0, 1200)}`
+        : `SECTION TITLES: ${book.sections.map((x) => x.title).slice(0, 40).join(" | ")}`;
+      const text = await claude(
+        `${ctx}
+
+STYLE BIBLE
+${(book.styleBible || "(none)").slice(0, fiction ? 3000 : 1800)}
+
+${story}
+KDP DESCRIPTION (if any): ${desc || "(none yet)"}
+
+${shape}`,
         which,
-        700,
+        fiction ? 900 : 700,
       );
       const clean = text.replace(/^```[a-z]*|```$/g, "").trim();
       if (!clean) throw new Error("The AI returned nothing. Nothing was changed.");
