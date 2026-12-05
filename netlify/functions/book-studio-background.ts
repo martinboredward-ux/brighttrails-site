@@ -729,7 +729,7 @@ Return ONLY JSON: {"options": [{"title": string, "subtitle": string, "why": stri
     }
 
     case "originality_review": {
-      const body = book.sections.map((s, i) => `## ${i + 1}. ${s.title}\n${s.draft || s.summary}`).join("\n\n").slice(0, 60000);
+      const body = book.sections.map((s, i) => `## ${i + 1}. ${s.title}\n${s.draft || s.summary}`).join("\n\n").slice(0, book.mode === "fiction" ? 300000 : 60000);
       if (!body.trim()) throw new Error("There is no text to review yet.");
       const text = await gemini(
         `You are an originality and copyright-risk reviewer for a self-published KDP book. No tool can prove a book is free of plagiarism, so you report RISK only.
