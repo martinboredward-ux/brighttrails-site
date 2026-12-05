@@ -90,6 +90,8 @@ export interface Flag { id: string; sectionId?: string; where: string; note: str
 export interface Snapshot { id: string; at: string; label: string; title: string; subtitle: string; notes: string; styleBible: string; sections: Section[] }
 export interface GuideChar { on: boolean; name: string; look: string; voice: string }
 export interface BookStudio {
+  /** Steps in the tab checklists that were ticked by hand (key = tab title + step label). A step is done if Studio detects it OR it is ticked here. */
+  manualTicks?: Record<string, boolean>;
   /** Book Rescue Audit settings: a pass on one of our own books, with the sections (and any pasted excerpt) the AI should read. */
   rescue?: { own?: boolean; sectionIds?: string[]; excerpt?: string };
   /** Printable-book export choices, saved per book so they survive a reload. */

@@ -10,6 +10,7 @@ import Tab3Kdp from "./tabs/Tab3Kdp";
 import Tab4APlus from "./tabs/Tab4APlus";
 import TabTools from "./tabs/TabTools";
 import Preflight from "./components/Preflight";
+import { ManualTicks } from "./components/TabSteps";
 import Dashboard from "./components/Dashboard";
 import { ThemeToggle, useTheme } from "./theme";
 import { TooltipButton } from "./components/TooltipButton";
@@ -261,12 +262,14 @@ export default function App() {
               </div>
               <div className="basis-full"><ReadinessCard book={book} commit={commit} compact /></div>
             </div>
+            <ManualTicks.Provider value={{ ticks: book.studio?.manualTicks ?? {}, set: (key, on) => update({ studio: { ...(book.studio ?? {}), manualTicks: { ...(book.studio?.manualTicks ?? {}), [key]: on } } }) }}>
             {tab === 0 && <Tab1Research book={book} books={books} update={update} commit={commit} save={save} setBook={setBook} fail={fail} locked={running} />}
             {tab === 1 && <Tab2Builder book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} />}
             {tab === 2 && <TabCover book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
             {tab === 3 && <Tab3Kdp book={book} update={update} save={save} setBook={setBook} fail={fail} />}
             {tab === 4 && <Tab4APlus book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
             {tab === 5 && <TabTools book={book} update={update} commit={commit} save={save} setBook={setBook} fail={fail} onNewBook={(b) => { setBooks((bs) => [...bs, b]); setBook(b); setDirty(false); setTab(0); }} />}
+            </ManualTicks.Provider>
           </>
         )}
       </main>
