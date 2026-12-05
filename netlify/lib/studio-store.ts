@@ -26,9 +26,14 @@ export interface Section {
 export interface APlusModule {
   id?: string;
   slot?: string;
-  size: "970x600" | "970x300" | "300x300";
+  size: "970x600" | "970x300" | "300x300" | "std";
   headline: string;
   body: string;
+  std?: "overlay" | "three" | "sidebar" | "left" | "right" | "text";
+  images?: (string | undefined)[];
+  cols?: { headline: string; body: string }[];
+  sub?: string;
+  bullets?: string[];
   /** Uploaded cover/page image, stored in the kdp-book-images store (not in the book JSON). */
   imageId?: string;
   fit?: "fit" | "fill";

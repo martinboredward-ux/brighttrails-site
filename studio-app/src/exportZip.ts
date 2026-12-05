@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import type { Book } from "./types";
-import { DEFAULT_OPTIONS, SPECS, canvasToPng, drawBanner } from "./aplus";
+import { DEFAULT_OPTIONS, SPECS, canvasToPng, drawBanner, drawExact } from "./aplus";
+import { STD_DEFS, isStd, stdCopy } from "./aplusStd";
 import { getImage } from "./imageCache";
 import { fetchImageBlob } from "./api";
 import { buildPrintableBook } from "./printableBook";
@@ -49,6 +50,20 @@ export async function exportBundle(book: Book, assets: ExportAssets): Promise<{ 
 
   ap.file("a-plus-copy.json", JSON.stringify(k?.aPlusModules ?? [], null, 2));
   for (const [n, m] of (k?.aPlusModules ?? []).entries()) {
+    if (isStd(m)) {
+      const d = STD_DEFS[m.std!];
+      ap.file(`module-${n + 1}-${m.std}-copy.txt`, stdCopy(m, n + 1));
+      for (const [k, slot] of d.pics.entries()) {
+        const sid = m.images?.[k];
+        if (!sid) continue;
+        const pic = await getImage(sid).catch(() => null);
+        if (!pic) continue;
+        const cv = document.createElement("canvas");
+        drawExact(cv, slot.w, slot.h, pic, m.fit ?? "fill");
+        ap.file(`module-${n + 1}-${m.std}-picture-${k + 1}-${slot.w}x${slot.h}.png`, await canvasToPng(cv));
+      }
+      continue;
+    }
     const spec = SPECS.find((x) => x.size === m.size);
     if (!spec) continue;
     const img = m.imageId ? await getImage(m.imageId).catch(() => null) : null;

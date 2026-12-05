@@ -1,6 +1,7 @@
 import type { Book } from "../types";
 import { estimatePages, type Finding } from "./checks";
 import { matterOf } from "./matter";
+import { aplusText } from "../aplusStd";
 
 const NUM_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50 };
 const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
@@ -51,7 +52,7 @@ export function listingCheck(book: Book): Finding[] {
 
   const k = book.kdp;
   if (!k) return out;
-  const listing = [k.htmlDescription ? strip(k.htmlDescription) : "", ...k.aPlusModules.map((m) => `${m.headline} ${m.body}`), book.title, book.subtitle, ...k.keywords].join(" ");
+  const listing = [k.htmlDescription ? strip(k.htmlDescription) : "", ...k.aPlusModules.map(aplusText), book.title, book.subtitle, ...k.keywords].join(" ");
   const listingNorm = norm(listing);
   const text = bookText(book);
 
@@ -59,7 +60,7 @@ export function listingCheck(book: Book): Finding[] {
   const pages = book.cover?.pageCount && book.cover.pageCount > 0 ? book.cover.pageCount : estimatePages(book);
   const colorPages = book.sections.filter((s) => s.kind === "coloring").length;
   // Trim sizes like "8.5 x 11 pages" are not a page count: drop them before looking for numbers.
-  const descAndA = norm([k.htmlDescription ? strip(k.htmlDescription) : "", ...k.aPlusModules.map((m) => `${m.headline} ${m.body}`)].join(" ")).replace(/\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?/g, " ");
+  const descAndA = norm([k.htmlDescription ? strip(k.htmlDescription) : "", ...k.aPlusModules.map(aplusText)].join(" ")).replace(/\d+(?:\.\d+)?\s*(?:x|×|by)\s*\d+(?:\.\d+)?/g, " ");
   const seen = new Set<string>();
   for (const m of descAndA.matchAll(WORD_NUM)) {
     const n = /^\d/.test(m[1]) ? Number(m[1]) : NUM_WORDS[m[1].toLowerCase()];

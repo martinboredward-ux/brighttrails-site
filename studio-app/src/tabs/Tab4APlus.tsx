@@ -13,6 +13,8 @@ import { compressImage, blobToImage } from "../imageTools";
 import { getImage, primeImage } from "../imageCache";
 import { aplusAuto, uploadImage } from "../api";
 import { TooltipButton } from "../components/TooltipButton";
+import AplusStdModule from "../components/AplusStdModule";
+import { STD_DEFS, STD_SET, isStd, newStd, aplusImageIds, aplusText, type StdKind } from "../aplusStd";
 
 interface Props {
   book: Book;
@@ -171,6 +173,15 @@ export default function Tab4APlus({ book, update, commit, setBook, fail }: Props
     const seed = modules.find((m) => aplusKey(m) === key);
     setAll([...base.aPlusModules, { size: seed?.size ?? "970x600", headline: "", body: "", ...patch }]);
   };
+  const addStd = (kind: StdKind) => {
+    if (stored.length >= MAX_APLUS) return;
+    setAll([...stored, newStd(kind)]);
+  };
+  const addStdSet = () => {
+    const filled = stored.some((m) => m.headline.trim() || m.body.trim() || aplusImageIds(m).length);
+    if (filled && !window.confirm("Add the standard set replaces the modules now on this page (the pictures stay in the book). Continue?")) return;
+    setAll(STD_SET.map(newStd));
+  };
   const addModule = (size: Spec["size"]) => {
     if (modules.length >= MAX_APLUS) return;
     const keep = stored.length ? stored : [];
@@ -180,8 +191,8 @@ export default function Tab4APlus({ book, update, commit, setBook, fail }: Props
 
   const pics = aplusPictures(book);
   const autoBuild = async () => {
-    const filled = stored.some((m) => m.headline.trim() || m.imageId);
-    if (filled && !window.confirm("Auto-build replaces the pictures and wording in all A+ modules with a fresh plan. Continue? (Use Restore on the book if you want the old text back.)")) return;
+    const filled = stored.some((m) => m.headline.trim() || m.imageId || isStd(m));
+    if (filled && !window.confirm("Auto-build replaces the pictures and wording in all A+ modules (including any standard modules) with a fresh banner plan. Continue? (Use Restore on the book if you want the old text back.)")) return;
     setAuto(true); setAutoMsg("");
     try {
       const candidates = await Promise.all(pics.map(async (p) => ({ id: p.id, label: p.label, jpeg: await thumbBase64(p.id) })));
@@ -196,14 +207,14 @@ export default function Tab4APlus({ book, update, commit, setBook, fail }: Props
     } catch (e) { fail(e); } finally { setAuto(false); }
   };
 
-  const all = modules.map((m) => `${m.headline} ${m.body}`).join(" ");
+  const all = modules.map(aplusText).join(" ");
   const total = scanBanned(all);
 
   return (
     <div className="space-y-4">
       <TabSteps prefix="5" title="Tab 5 order: work down this list, then go to tab 6" steps={[
         { label: "Auto-build the A+ page (or confirm the copy)", hint: "Claude looks at your pictures and fills the modules", target: "a-top", done: stored.length > 0 },
-        { label: "Check each A+ module", hint: "Swap a picture, edit the wording, then download", target: "a-build", done: stored.length > 0 && stored.every((m) => m.headline.trim() && m.body.trim() && !!m.imageId) },
+        { label: "Check each A+ module", hint: "Swap a picture, edit the wording, then download", target: "a-build", done: stored.length > 0 && stored.every((m) => (isStd(m) ? aplusText(m).trim().length > 0 && STD_DEFS[m.std!].pics.every((p, k) => p.optional || !!m.images?.[k]) : m.headline.trim() && m.body.trim() && !!m.imageId)) },
         { label: "Publish readiness and final approval", hint: "All four pills green, then stamp", target: "a-ready", done: !!book.approvedAt },
       ]} />
       <StepBanner id="a-top" code="5A" title="Auto-build the A+ Page" hint="Claude looks at your pictures and plans all five modules" />
@@ -222,16 +233,30 @@ export default function Tab4APlus({ book, update, commit, setBook, fail }: Props
       </section>
       <StepBanner id="a-build" code="5B" title="Check Each A+ Module" hint="Swap the picture, edit the wording, Download last" />
       {modules.map((m, i) => {
+        if (isStd(m)) return <AplusStdModule key={aplusKey(m)} mod={m} num={i + 1} book={book} fail={fail} onChange={(p) => setModule(aplusKey(m), p)} onRemove={() => removeModule(aplusKey(m))} />;
         const spec = SPECS.find((x) => x.size === m.size) ?? SPECS[0];
         return <Module key={aplusKey(m)} spec={spec} mod={m} num={i + 1} onChange={(p) => setModule(aplusKey(m), p)} onRemove={stored.length > 1 ? () => removeModule(aplusKey(m)) : undefined} book={book} fail={fail}
           onGenerated={(img) => setBook((b) => (b ? { ...b, images: [...b.images.filter((x) => x.id !== img.id), img] } : b))} />;
       })}
-      {stored.length > 0 && stored.length < MAX_APLUS && (
-        <section className="card flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold text-forest">Add a module ({stored.length} of {MAX_APLUS}):</span>
-          {SPECS.map((sp) => <TooltipButton key={sp.size} className="btn-alt !px-3 !py-1" onClick={() => addModule(sp.size)}>+ {sp.size}</TooltipButton>)}
-        </section>
-      )}
+      <section className="card space-y-2 text-sm">
+        <h2 className="text-base font-bold text-forest">Amazon standard modules</h2>
+        <p className="text-muted">These match the modules in Amazon's A+ editor, with the picture sizes and the text limits it uses. Each has its own picture upload. Amazon allows up to {MAX_APLUS} modules on a page.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <TooltipButton className="btn" tip="Banner, three columns, picture with sidebar, left picture and closing text. Replaces the modules now on the page." onClick={addStdSet}>Start with the 5-module standard set</TooltipButton>
+        </div>
+        {stored.length < MAX_APLUS && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-forest">Add one ({stored.length} of {MAX_APLUS}):</span>
+            {(Object.keys(STD_DEFS) as StdKind[]).map((k) => <TooltipButton key={k} className="btn-alt !px-3 !py-1" tip={STD_DEFS[k].about} onClick={() => addStd(k)}>+ {STD_DEFS[k].name}</TooltipButton>)}
+          </div>
+        )}
+        {stored.length > 0 && stored.length < MAX_APLUS && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-muted">Older banner sizes:</span>
+            {SPECS.map((sp) => <TooltipButton key={sp.size} className="btn-alt !px-3 !py-1" onClick={() => addModule(sp.size)}>+ {sp.size}</TooltipButton>)}
+          </div>
+        )}
+      </section>
       <StepBanner id="a-ready" code="5C" title="Publish Readiness &amp; Final Approval" hint="Stamp it when all four pills are green" />
       <ReadinessCard book={book} commit={commit} />
     </div>

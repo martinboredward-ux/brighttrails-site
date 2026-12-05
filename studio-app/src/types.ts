@@ -10,12 +10,21 @@ export interface APlusModule {
   id?: string;
   /** What this module is for, e.g. "hero", "inside", "character", "series", "imprint" (set by Auto-build). */
   slot?: string;
-  size: "970x600" | "970x300" | "300x300";
+  /** "std" = one of Amazon's standard modules (see std below); the others are the older banner sizes. */
+  size: "970x600" | "970x300" | "300x300" | "std";
   headline: string;
   body: string;
   imageId?: string;
   fit?: "fit" | "fill";
   textBar?: boolean;
+  /** Which standard module this is: overlay, three, sidebar, left, right or text. Pictures live in images[], one per slot. */
+  std?: "overlay" | "three" | "sidebar" | "left" | "right" | "text";
+  images?: (string | undefined)[];
+  /** Three-column module: one header and paragraph per column. */
+  cols?: { headline: string; body: string }[];
+  /** Sidebar module: the sidebar headline and its bullet points. */
+  sub?: string;
+  bullets?: string[];
 }
 export const aplusKey = (m: { id?: string; size: string }) => m.id ?? m.size;
 export const MAX_APLUS = 5;

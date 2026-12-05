@@ -29,7 +29,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
 }
 
 /** Draws img inside the box. "fit" shows the whole picture with padding; "fill" covers the box and may crop. */
-function place(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, mode: "fit" | "fill", pad: number) {
+export function place(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, mode: "fit" | "fill", pad: number) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
@@ -106,6 +106,17 @@ export function drawBanner(canvas: HTMLCanvasElement, spec: Spec, headline: stri
   wrap(ctx, body, textW).slice(0, h >= 500 ? 9 : 4).forEach((l) => { ctx.fillText(l, pad, y); y += bSize * 1.4; });
   ctx.fillStyle = "#FFC94D";
   ctx.fillRect(pad, h - pad - 6, 90, 6);
+}
+
+/** Draws a picture at an exact pixel size (a standard module's picture slot). "fill" crops to cover; "fit" shows it all on white. */
+export function drawExact(canvas: HTMLCanvasElement, w: number, h: number, img: HTMLImageElement | null, mode: "fit" | "fill") {
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { alpha: false })!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  if (img) place(ctx, img, 0, 0, w, h, mode, mode === "fit" ? 0 : 0);
+  else { ctx.fillStyle = "#eef0ee"; ctx.fillRect(0, 0, w, h); }
 }
 
 export function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {

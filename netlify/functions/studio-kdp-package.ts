@@ -86,6 +86,9 @@ Return ONLY a JSON object with exactly these keys:
 
     // Regenerating the copy must not throw away extra modules the author or Auto-build added (a page can hold up to 5).
     for (const old of book.kdp?.aPlusModules ?? []) if (!usedOld.has(old) && modules.length < 5) modules.push(old);
+    // Standard Amazon modules are written and picked by hand: if the page has any, leave the whole A+ page exactly as it is.
+    const keptStd = book.kdp?.aPlusModules ?? [];
+    if (keptStd.some((m) => m.std)) { modules.length = 0; modules.push(...keptStd); }
 
     const pkg: KdpPackage = {
       titleIdeas: (raw.titleIdeas ?? []).map(String).slice(0, 3),

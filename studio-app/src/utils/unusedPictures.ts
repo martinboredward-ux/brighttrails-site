@@ -1,4 +1,5 @@
 import type { Book, GeneratedImage } from "../types";
+import { aplusImageIds } from "../aplusStd";
 
 /** Every picture id the book still depends on: Library items, the cover, A+ modules and the newest picture on each page. Anything else is safe to delete. */
 export function protectedImageIds(book: Book): Set<string> {
@@ -11,7 +12,7 @@ export function protectedImageIds(book: Book): Set<string> {
   add(c.frontArtId); add(c.backArtId); add(c.backCoverId);
   (c.refCoverIds ?? []).forEach(add);
   (c.ideas?.concepts ?? []).forEach((i) => add(i.artId));
-  (book.kdp?.aPlusModules ?? []).forEach((m) => add(m.imageId));
+  (book.kdp?.aPlusModules ?? []).forEach((m) => aplusImageIds(m).forEach(add));
   for (const s of book.sections) {
     const mine = book.images.filter((i) => i.sectionId === s.id);
     add(mine.filter((i) => i.slot !== "puzzle").slice(-1)[0]?.id);   // the picture the page uses

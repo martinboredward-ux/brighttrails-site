@@ -4,6 +4,7 @@ import { checkKeywords } from "../kdpCheck";
 import { coverApproved, coverDefaults } from "./coverComposer";
 import { trimLabel } from "./trims";
 import { listingCheck } from "./listingCheck";
+import { aplusImageIds, aplusText } from "../aplusStd";
 
 export interface Pill { key: string; label: string; ok: boolean; why: string }
 
@@ -18,12 +19,12 @@ export function readiness(book: Book): { pills: Pill[]; allOk: boolean } {
   else {
     if (!k.keywords.length) kdpProblems.push("no keywords yet");
     if (checkKeywords(k.keywords, book.title, book.subtitle).some((x) => x.tooLong)) kdpProblems.push("a keyword is over 50 characters");
-    const text = [book.title, book.subtitle, k.htmlDescription, ...k.keywords, ...k.aPlusModules.flatMap((m) => [m.headline, m.body])].join(" ");
+    const text = [book.title, book.subtitle, k.htmlDescription, ...k.keywords, ...k.aPlusModules.map(aplusText)].join(" ");
     const hits = scanBanned(text);
     if (hits.length) kdpProblems.push(`banned or risky words: ${[...new Set(hits)].slice(0, 5).join(", ")}`);
     const mismatch = listingCheck(book).filter((f) => f.level === "fix");
     if (mismatch.length) kdpProblems.push(`listing does not match the book (${mismatch.length}): ${mismatch[0].text}`);
-    if (!k.aPlusModules.some((m) => m.imageId)) kdpProblems.push("no A+ module has a picture yet (tab 5)");
+    if (!k.aPlusModules.some((m) => aplusImageIds(m).length)) kdpProblems.push("no A+ module has a picture yet (tab 5)");
   }
   const pills: Pill[] = [
     { key: "idea", label: "Idea & Age-Fit Reviewed", ok: !!book.preReview.trim(), why: "Run Review #1 on tab 1." },

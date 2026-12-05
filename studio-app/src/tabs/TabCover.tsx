@@ -13,6 +13,7 @@ import { TooltipButton, Tip } from "../components/TooltipButton";
 import { estimatePages } from "../utils/checks";
 import { useExactPages } from "../utils/pageCount";
 import { TRIMS, trimAspect, trimDims, type Trim } from "../utils/trims";
+import { withFirstPicture } from "../aplusStd";
 import { PAPER_LABEL, coverApproved, coverDefaults, coverSig, renderCheckJpeg, renderEbookCanvas, renderEbookCover, renderPrintFront, renderPrintFrontCanvas, renderWrapCanvas, renderWrapPdf, renderWrapPng, spineWidth, wrapGeometry } from "../utils/coverComposer";
 
 interface Props {
@@ -166,7 +167,7 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
   const sendToAplus = run(async () => {
     if (!book.kdp?.aPlusModules?.length) { setMsg("Make the KDP package first (tab 4), then send the cover to A+ Module 1."); return; }
     const id = await uploadImage(book.id, await renderEbookCover(s, art));
-    const mods = book.kdp.aPlusModules.map((m, i) => (i === 0 ? { ...m, imageId: id } : m));
+    const mods = book.kdp.aPlusModules.map((m, i) => (i === 0 ? withFirstPicture(m, id) : m));
     await commit({ kdp: { ...book.kdp, aPlusModules: mods }, cover: { ...book.cover, ...s } });
     setMsg("Sent: A+ Module 1 now uses this cover.");
   });
