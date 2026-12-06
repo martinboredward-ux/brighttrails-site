@@ -51,7 +51,12 @@ const matterBody = (m: Matter) => isSvg(m.draft)
       return g ? `<p class="gl"><b>${esc(g[1])}</b> ${inlineHtml(g[2])}</p>` : `<p>${inlineHtml(p.text)}</p>`;
     }).join("");
 
-interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string; pov?: string }
+interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string; pov?: string; label?: string }
+
+/** Divider pages: "Part One", "Act I", "Book 2" (a strict form, so a chapter called "Act of Mercy" is not caught). Shown on a page of their own, unnumbered. */
+const DIVIDER = /^(part|act|book)\s+([ivxlcdm]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i;
+/** Story sections that are not numbered chapters: "Prologue", "Epilogue: The Bell". They print without "Chapter N" and do not use up a chapter number. */
+const UNNUMBERED = /^(prologue|epilogue|interlude|afterword|foreword|preface)\b\s*[:.\-\u2014\u2013]?\s*(.*)$/i;
 
 /** The viewpoint label for a chapter: the section's own "pov" field, else a summary that starts "POV Teresa." (or "POV Vane, then Kaelen, then Teresa"). */
 export function povLabel(s: { pov?: string; summary?: string }): string {
@@ -65,15 +70,22 @@ export function povLabel(s: { pov?: string; summary?: string }): string {
   return names.length && names.length <= 4 ? names.join(" \u00b7 ") : "";
 }
 
-/** Chapters in order. A section titled "Part ..." with no draft prints as a part page; any other section without a draft is left out. */
+/** Chapters in order. "Part ..." / "Act ..." / "Book ..." print as divider pages (any text in their draft prints under the heading); "Prologue" / "Epilogue" print unnumbered; any other section without a draft is left out. */
 function chapters(book: Book): Chap[] {
   let n = 0;
   const out: Chap[] = [];
   for (const s of book.sections) {
     if (MATTER.test(s.title.trim())) continue;
     const has = !!s.draft?.trim();
-    if (!has && /^part\b/i.test(s.title.trim())) { out.push({ n: null, title: "", pieces: [], part: s.title.trim() }); continue; }
+    const t = s.title.trim();
+    if ((!has && /^part\b/i.test(t)) || DIVIDER.test(t)) { out.push({ n: null, title: "", pieces: has ? parseFiction(s.draft) : [], part: t }); continue; }
     if (!has) continue;
+    const u = UNNUMBERED.exec(t);
+    if (u) {
+      const label = u[1][0].toUpperCase() + u[1].slice(1).toLowerCase();
+      out.push({ n: null, label, title: u[2].trim(), pieces: parseFiction(s.draft), pov: povLabel(s) });
+      continue;
+    }
     n += 1;
     out.push({ n, title: bareTitle(s.title), pieces: parseFiction(s.draft), pov: povLabel(s) });
   }
@@ -132,6 +144,8 @@ section { break-before: page; }
 .matter p.gl { text-indent: 0; text-align: left; margin: 0 0 0.09in; hyphens: none; }
 .part { page: front; text-align: center; padding-top: ${h * 0.3}in; }
 .part h2 { font-size: 24pt; letter-spacing: 3px; text-transform: uppercase; font-weight: normal; }
+.part .epi { margin: 0.5in auto 0; max-width: 80%; font-style: italic; }
+.part .epi p { text-align: center; text-indent: 0; }
 .chap { page: opener; }
 .chap .head { text-align: center; margin: 1.1in 0 0.5in; }
 .chap .num { display: block; font-size: 10pt; letter-spacing: 4px; text-transform: uppercase; color: #333; margin-bottom: 0.12in; }
@@ -146,9 +160,12 @@ p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px
 @media screen { body { background: #e9e9e9; } section { background: #fff; max-width: ${w}in; margin: 12px auto; padding: 0.8in; } }
 @media print { .tip { display: none; } }
 `;
-  const sections = chs.map((c) => (c.part
-    ? `<section class="part"><h2>${esc(c.part)}</h2></section>`
-    : `<section class="chap" id="ch${c.n}"><div class="head"><span class="num">Chapter ${c.n}</span>${c.title ? `<h2>${esc(c.title)}</h2>` : ""}${c.pov ? `<span class="pov">${esc(c.pov)}</span>` : ""}<span class="orn"></span></div>${body(c.pieces)}</section>`)).join("\n");
+  const sections = chs.map((c, i) => {
+    if (c.part) return `<section class="part" id="div${i}"><h2>${esc(c.part)}</h2>${c.pieces.length ? `<div class="epi">${body(c.pieces)}</div>` : ""}</section>`;
+    // Prologue / Epilogue: no "Chapter N" line. "Prologue" alone is the heading; "Prologue: The Bell" shows the label small above the title.
+    const lead = c.label ? (c.title ? `<span class="num">${esc(c.label)}</span><h2>${esc(c.title)}</h2>` : `<h2>${esc(c.label)}</h2>`) : `<span class="num">Chapter ${c.n}</span>${c.title ? `<h2>${esc(c.title)}</h2>` : ""}`;
+    return `<section class="chap" id="ch${c.n ?? "x" + i}"><div class="head">${lead}${c.pov ? `<span class="pov">${esc(c.pov)}</span>` : ""}<span class="orn"></span></div>${body(c.pieces)}</section>`;
+  }).join("\n");
   const matterHtml = (where: "front" | "back") => matterSections(book).filter((m) => m.where === where)
     .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" : ""}"><h2>${esc(m.title)}</h2>${matterBody(m)}</section>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>
@@ -198,11 +215,12 @@ export async function buildFictionDocx(book: Book): Promise<Blob> {
     ...parseFiction(m.draft).flatMap((p) => p.t !== "p" ? [] : [new Paragraph({ spacing: { after: 120 }, children: runs(p.text) })]),
   ]);
   const body = chs.flatMap((c) => {
-    if (c.part) return [brk(), center("", 24, { before: 3000 }), center(c.part.toUpperCase(), 40)];
+    if (c.part) return [brk(), center("", 24, { before: 3000 }), center(c.part.toUpperCase(), 40), ...c.pieces.filter((p) => p.t === "p").map((p) => center((p as { text: string }).text, 22, { italics: true }))];
+    const heading = c.label && !c.title ? c.label : c.title;
     const out: InstanceType<typeof Paragraph>[] = [
       brk(),
-      center(`CHAPTER ${c.n}`, 20, { before: 1600, after: 80 }),
-      ...(c.title ? [new Paragraph({ heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { after: c.pov ? 100 : 480 }, children: [new TextRun({ text: c.title, font: FONT, size: 38 })] })] : [new Paragraph({ spacing: { after: c.pov ? 100 : 480 }, children: [] })]),
+      center(c.label ? (c.title ? c.label.toUpperCase() : "") : `CHAPTER ${c.n}`, 20, { before: 1600, after: 80 }),
+      ...(heading ? [new Paragraph({ heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { after: c.pov ? 100 : 480 }, children: [new TextRun({ text: heading, font: FONT, size: 38 })] })] : [new Paragraph({ spacing: { after: c.pov ? 100 : 480 }, children: [] })]),
       ...(c.pov ? [center(c.pov.toUpperCase(), 20, { italics: true, after: 480 })] : []),
     ];
     let fresh = true;
