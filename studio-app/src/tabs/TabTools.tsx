@@ -91,7 +91,7 @@ function Snapshots({ book, commit }: Pick<Props, "book" | "commit">) {
   return (
     <section className="card space-y-2">
       <h2 className="text-base font-bold text-forest">Restore points</h2>
-      <p className="hint">Studio saves one automatically before it applies fixes or redrafts text. Restoring keeps a restore point of the current text too, so nothing is lost.</p>
+      <p className="hint">Studio saves one automatically before it applies fixes or redrafts text. Restoring keeps a restore point of the current text too, so nothing is lost. Studio keeps the newest 4 restore points; older ones are dropped automatically.</p>
       <TooltipButton className="btn-alt" onClick={() => void commit({ studio: withSnapshot(book, "Saved by me") })}>Save a restore point now</TooltipButton>
       <ul className="space-y-1 text-sm">
         {snaps.map((s) => (
