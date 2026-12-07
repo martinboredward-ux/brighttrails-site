@@ -33,7 +33,8 @@ import BookChecks from "../components/BookChecks";
 import TemplateSection from "../components/TemplateSection";
 import NewModePanel from "../components/NewModePanel";
 import { buildTemplateBook } from "../utils/templateBook";
-import { addFlag, meta } from "../utils/studioMeta";
+import { addFlag, meta, withSnapshot } from "../utils/studioMeta";
+import { fingerprint, verifyAgainst } from "../../../netlify/lib/integrity";
 import MatterEditor from "../components/MatterEditor";
 import ExportFormats from "../components/ExportFormats";
 import { matterOf } from "../utils/matter";
@@ -121,6 +122,12 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
 
   const [moreN, setMoreN] = useState(10);
   const run = async (action: Action, sectionId?: string, onlyEmpty?: boolean, count?: number) => {
+    // Approved (locked) chapters are never rewritten by AI (the server enforces this too; this answers at once).
+    const tgt = sectionId ? book.sections.find((x) => x.id === sectionId) : undefined;
+    if (tgt?.locked && ["draft_section", "shorten_section", "split_section"].includes(action)) { alert(`"${tgt.title}" is locked. Press Unlock on the section first if you really want the AI to change it.`); return; }
+    // Save a restore point before anything that replaces existing text.
+    if (action === "draft_section" && tgt?.draft.trim()) await commit({ studio: withSnapshot(book, `Before redrafting "${tgt.title}"`) });
+    else if ((action === "draft_all" && onlyEmpty === false) || (action === "generate_outline" && book.sections.length)) await commit({ studio: withSnapshot(book, action === "draft_all" ? "Before redrafting all sections" : "Before generating a new outline") });
     const saved = await save();
     if (!saved) return;
     try {
@@ -296,6 +303,13 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                 <TooltipButton className="btn-alt !px-2 !py-1" disabled={running || i === 0} tip="Move this page up one place. Links use page ids, so they keep working." onClick={() => moveSection(s.id, i - 1)}>↑</TooltipButton>
                 <TooltipButton className="btn-alt !px-2 !py-1" disabled={running || i === book.sections.length - 1} tip="Move this page down one place." onClick={() => moveSection(s.id, i + 1)}>↓</TooltipButton>
                 <TooltipButton className="btn-alt !px-2 !py-1" disabled={running} tip="Move this page to a page number you type (e.g. 10). Page numbers and the map update; links use ids so they keep working." onClick={() => { const v = window.prompt(`Move “${s.title}” to which page number (1-${book.sections.length})?`, String(i + 1)); const n = Math.round(Number(v)); if (v && n >= 1 && n <= book.sections.length) moveSection(s.id, n - 1); }}>Move to…</TooltipButton>
+                {s.draft.trim() && (
+                  <TooltipButton
+                    className={`btn-alt !px-2 !py-1 ${s.locked ? "!border-green !text-green" : ""}`}
+                    tip={s.locked ? (s.lockFp && !verifyAgainst(s.draft, s.lockFp).ok ? "Locked, but the text differs from the approved version. Click to unlock." : "Approved and locked: AI jobs skip this chapter. Click to unlock.") : "Approve this chapter: AI jobs will never rewrite it, and Studio remembers its word count and checksum so any change shows in Tab 6."}
+                    onClick={() => setSection(s.id, s.locked ? { locked: false, lockFp: undefined } : { locked: true, lockFp: fingerprint(s.draft) })}
+                  >{s.locked ? (s.lockFp && !verifyAgainst(s.draft, s.lockFp).ok ? "🔒 edited" : "🔒 Locked") : "Lock"}</TooltipButton>
+                )}
                 <TooltipButton className="btn-alt !px-3 !py-1" disabled={running || s.kind === "coloring" || s.kind === "cutout" || s.kind === "picture" || !!s.tpl} tip={s.kind === "coloring" || s.kind === "cutout" ? "A picture-only page has no text to draft." : s.tpl ? "Template pages are written with Fill the words with AI." : undefined} onClick={() => run("draft_section", s.id)}>Draft</TooltipButton>
                 {book.mode === "planner" && !s.tpl && s.kind !== "cutout" && s.kind !== "picture" && (s.draft.match(/\S+/g) ?? []).length > 300 && (
                   <>
@@ -305,7 +319,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                 )}
                 <TooltipButton className="btn-alt !px-3 !py-1" onClick={() => copy(s.id, hybridPrompt("section", s))}>{copied === s.id ? "Copied" : "$0 prompt"}</TooltipButton>
                 <TooltipButton className="text-xs underline" onClick={() => flag(s.id, s.title)}>Flag for Claude</TooltipButton>
-                <TooltipButton className="text-xs text-accent underline" disabled={running} onClick={() => update({ sections: book.sections.filter((x) => x.id !== s.id) })}>Remove</TooltipButton>
+                <TooltipButton className="text-xs text-accent underline" disabled={running} onClick={() => { if (s.locked && !window.confirm(`"${s.title}" is a locked (approved) chapter. Remove it anyway?`)) return; update({ sections: book.sections.filter((x) => x.id !== s.id) }); }}>Remove</TooltipButton>
               </div>
               {open === s.id && (
                 <div className="space-y-2 border-t border-line p-3">

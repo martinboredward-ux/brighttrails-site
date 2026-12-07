@@ -21,10 +21,14 @@ const signature = (b: Book) => {
 export function useRunJob({ book, save, setBook, fail, commit }: Args) {
   return async (action: Action, opts: { sectionId?: string; model?: "haiku" | "sonnet"; onlyEmpty?: boolean; count?: number } = {}) => {
     const key = `${book.id}:${action}`;
+    // Approved (locked) chapters are never rewritten by AI. The server enforces this too; this just answers at once.
+    const target = opts.sectionId ? book.sections.find((s) => s.id === opts.sectionId) : undefined;
+    if (target?.locked && ["draft_section", "shorten_section", "split_section"].includes(action)) { alert(`"${target.title}" is locked. Unlock it first (the Lock button on the section, or Tab 6) if you really want the AI to change it.`); return; }
+    if (action === "generate_outline" && book.sections.some((s) => s.locked) && !confirm("Some chapters are locked. A new outline would replace every section, so the server will refuse it. Unlock them first. Run anyway?")) return;
     const sig = signature(book);
     if (REPEAT_GUARD.includes(action) && lastRun.get(key) === sig
       && !confirm("Nothing in the notes, style bible or sections has changed since this ran. Running it again uses Netlify credits and gives the same kind of answer. Run it anyway?")) return;
-    if (commit && (SNAPSHOT_BEFORE.includes(action) || (action === "draft_all" && opts.onlyEmpty === false))) {
+    if (commit && (SNAPSHOT_BEFORE.includes(action) || (action === "draft_all" && opts.onlyEmpty === false) || (action === "draft_section" && !!target?.draft.trim()) || action === "generate_outline")) {
       await commit({ studio: withSnapshot(book, `Before ${(JOB_LABEL[action] ?? action).split(" (")[0].toLowerCase()}`) });
     }
     const saved = await save();

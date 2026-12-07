@@ -1,3 +1,4 @@
+import type { Fingerprint } from "./integrity.ts";
 import { getStore } from "@netlify/blobs";
 
 export type Mode = "activity" | "storybook" | "nonfiction" | "fiction" | "planner" | "gamebook" | "tracing";
@@ -21,6 +22,10 @@ export interface Section {
   kind?: "coloring" | "template" | "cutout" | "detour" | "picture" | "written";
   tpl?: string;
   data?: Record<string, string>;
+  /** Approved chapter: AI jobs never rewrite it. */
+  locked?: boolean;
+  /** What the chapter looked like when it was approved (word count, paragraphs, ends, checksum). */
+  lockFp?: Fingerprint;
 }
 
 export interface APlusModule {

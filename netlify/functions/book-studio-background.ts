@@ -7,6 +7,7 @@ import { getBook, putBook, type Book, type Section } from "../lib/studio-store.t
 import { seriesContext } from "../lib/series-context.ts";
 import { TEMPLATES, tplDef } from "../lib/templates.ts";
 import { automatedChecks, cleanFixes, diffSummary, parseJson } from "../lib/review-utils.ts";
+import { checkRevision, tokensFor } from "../lib/integrity.ts";
 
 // Background function (15-minute limit). Invoked at /.netlify/functions/book-studio-background.
 // Netlify answers the HTTP call with 202 straight away; progress is written to the book's jobStatus.
@@ -275,6 +276,7 @@ async function run(p: Payload): Promise<Partial<Book>> {
 
   switch (p.action) {
     case "generate_outline": {
+      if (book.sections.some((s) => s.locked)) throw new Error("Some chapters are locked, and a new outline would replace every section. Nothing was changed. Unlock them first (Tab 6, Manuscript integrity), or add pages with \"Add more pages\" instead.");
       const text = await gemini(
         `${ctx}
 
@@ -301,7 +303,14 @@ Create the working plan for this book. Return ONLY JSON: {"styleBible": string, 
     case "draft_section": {
       const idx = book.sections.findIndex((s) => s.id === p.sectionId);
       if (idx < 0) throw new Error("Section not found");
+      if (book.sections[idx].locked) throw new Error(`"${book.sections[idx].title}" is locked, so it was not redrafted. Unlock it first if you really want a new draft.`);
       const text = await draftOne(book, idx, which, ctx);
+      const prev = book.sections[idx].draft;
+      if (prev.trim()) {
+        // A redraft replaces existing text: refuse an answer that looks cut off, and keep what was there.
+        const chk = checkRevision(prev, text, { stop: lastStop, maxShrink: 0.5 });
+        if (!chk.ok) throw new Error(`The new draft looks incomplete (${chk.reasons.join("; ")}). Your existing text was kept. Try again, or use Sonnet.`);
+      }
       const sections = book.sections.map((s, i) => (i === idx ? { ...s, draft: text } : s));
       return { sections };
     }
@@ -386,6 +395,7 @@ Return ONLY JSON: [{"title": string, "summary": string}] with exactly ${n} items
       const idx = book.sections.findIndex((s) => s.id === p.sectionId);
       if (idx < 0) throw new Error("Section not found");
       const cur = book.sections[idx];
+      if (cur.locked) throw new Error(`"${cur.title}" is locked, so it was not shortened. Unlock it first.`);
       if (!cur.draft.trim()) throw new Error("This section has no text to shorten.");
       const text = await shortenText(cur.draft, PLANNER_LIMIT, which, cur.title);
       if (!text) throw new Error("The AI returned nothing. Nothing was changed.");
@@ -396,6 +406,7 @@ Return ONLY JSON: [{"title": string, "summary": string}] with exactly ${n} items
       const idx = book.sections.findIndex((s) => s.id === p.sectionId);
       if (idx < 0) throw new Error("Section not found");
       const cur = book.sections[idx];
+      if (cur.locked) throw new Error(`"${cur.title}" is locked, so it was not split. Unlock it first.`);
       const source = (cur.draft.trim() || cur.summary).trim();
       if (wordCount(source) < 120) throw new Error("This section is short enough already.");
       const n = Math.min(6, Math.max(2, Math.ceil(wordCount(source) / 250)));
@@ -422,8 +433,8 @@ ${source}`,
     }
 
     case "draft_all": {
-      const todo = book.sections.map((s, i) => i).filter((i) => !["coloring", "template", "cutout", "picture"].includes(String(book.sections[i].kind)) && (p.onlyEmpty === false || !book.sections[i].draft.trim()));
-      if (!todo.length) throw new Error("Every section already has a draft.");
+      const todo = book.sections.map((s, i) => i).filter((i) => !book.sections[i].locked && !["coloring", "template", "cutout", "picture"].includes(String(book.sections[i].kind)) && (p.onlyEmpty === false || !book.sections[i].draft.trim()));
+      if (!todo.length) throw new Error(book.sections.some((s) => s.locked) ? "Nothing to draft: every unlocked section already has a draft (locked chapters are never redrafted)." : "Every section already has a draft.");
       let done = 0;
       const t0 = Date.now();
       for (const idx of todo) {
@@ -433,6 +444,11 @@ ${source}`,
         let text: string;
         try {
           text = await draftOne(book, idx, which, ctx);
+          const prevDraft = book.sections[idx].draft;
+          if (prevDraft.trim()) {
+            const chk = checkRevision(prevDraft, text, { stop: lastStop, maxShrink: 0.5 });
+            if (!chk.ok) throw new Error(`the new draft looks incomplete (${chk.reasons.join("; ")}); the existing text was kept`);
+          }
         } catch (err) {
           throw new Error(`Stopped at section ${idx + 1} (${book.sections[idx].title}) after ${done} of ${todo.length}: ${err instanceof Error ? err.message : String(err)}. Drafts so far are saved; press Draft all again to continue.`);
         }
@@ -600,10 +616,12 @@ Rewrite the NOTES and the STYLE BIBLE so they incorporate ONLY the checked fixes
       const picked = (book.reviewFixes ?? []).filter((f) => (book.reviewSelected ?? []).includes(f.id));
       const extra = book.polishDirection?.trim();
       if (!picked.length && !extra) throw new Error("Tick at least one fix, or type extra instructions, then apply.");
-      const todo = book.sections.map((_, i) => i).filter((i) => book.sections[i].draft.trim());
-      if (!todo.length) throw new Error("There are no drafted sections to fix.");
+      const todo = book.sections.map((_, i) => i).filter((i) => book.sections[i].draft.trim() && !book.sections[i].locked);
+      if (!todo.length) throw new Error(book.sections.some((s) => s.locked && s.draft.trim()) ? "Every drafted section is locked, so nothing was changed. Unlock the chapters you want fixed." : "There are no drafted sections to fix.");
       const backup = book.sections.map((sec) => ({ ...sec }));
       const log: string[] = [];
+      const lockedCount = book.sections.filter((s) => s.locked && s.draft.trim()).length;
+      if (lockedCount) log.push(`${lockedCount} locked chapter${lockedCount === 1 ? "" : "s"} skipped (not changed).`);
       let done = 0;
       for (const idx of todo) {
         await setJob(book.id, { jobAction: `apply_polish:${done + 1}/${todo.length}` });
@@ -629,9 +647,18 @@ ${sec.draft}
 
 Change this section ONLY where a checked fix or the extra instructions affects it. If none affects it, return it exactly as it is. Keep everything else word for word. ${tagged ? `Return the same tagged blocks in the same order and format, nothing else.\n\n${formatFor(book.mode)}\n\n${CLEAN_RULES}` : "Return the full revised section as Markdown."}`,
             which,
+            // Room for the whole chapter: the old fixed limit cut long chapters off and saved the cut-off text.
+            tokensFor(sec.draft),
           );
         } catch (err) {
           throw new Error(`Stopped at section ${idx + 1} (${sec.title}) after ${done} of ${todo.length}: ${err instanceof Error ? err.message : String(err)}. Fixed sections so far are saved; use Undo to restore the originals.`);
+        }
+        // Completeness guard: never overwrite a chapter with cut-off or shortened text. The original stays and the log says why.
+        const chk = checkRevision(sec.draft, text, { stop: lastStop });
+        if (!chk.ok) {
+          log.push(`Section ${idx + 1} (${sec.title}): NOT changed, the AI's answer looked incomplete (${chk.reasons.join("; ")}).`);
+          done++;
+          continue;
         }
         log.push(...diffSummary(sec.draft, text, `Section ${idx + 1} (${sec.title})`));
         book.sections = book.sections.map((x, i) => (i === idx ? { ...x, draft: text } : x));

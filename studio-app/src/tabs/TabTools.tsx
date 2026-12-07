@@ -13,6 +13,7 @@ import { findCandidates } from "../utils/assetDetector";
 import { pagePicture } from "../utils/checks";
 import { DEFAULT_LEAD, INTERIOR_LABEL, KDP_COST_NOTE, KDP_REMINDERS, LAUNCH_STEPS, addFlag, bookType, claudePacket, flagsText, isLargeTrim, launchProgress, meta, minPrice, printCost, removeFlag, restoreSnapshot, royalty, seasonPlan, setFlagDone, withSnapshot, type InteriorType } from "../utils/studioMeta";
 import { CLAIM_WORDS, PICTURE_TPLS } from "../../../netlify/lib/templates";
+import { IntegrityPanel, SnapshotCompare } from "../components/IntegrityPanel";
 
 interface Props {
   book: Book;
@@ -86,6 +87,7 @@ function AskClaude({ book }: { book: Book }) {
 
 function Snapshots({ book, commit }: Pick<Props, "book" | "commit">) {
   const snaps = (meta(book).snapshots ?? []).slice().reverse();
+  const [cmp, setCmp] = useState<string | null>(null);
   return (
     <section className="card space-y-2">
       <h2 className="text-base font-bold text-forest">Restore points</h2>
@@ -94,7 +96,9 @@ function Snapshots({ book, commit }: Pick<Props, "book" | "commit">) {
       <ul className="space-y-1 text-sm">
         {snaps.map((s) => (
           <li key={s.id} className="flex flex-wrap items-center gap-2"><span>{new Date(s.at).toLocaleString()} · {s.label} · {s.sections.length} sections</span>
-            <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" onClick={() => { if (confirm("Restore this version of the title, notes, style bible and sections?")) { const p = restoreSnapshot(book, s.id); if (p) void commit(p); } }}>Restore</TooltipButton></li>
+            <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" tip="Shows which chapters differ from this restore point, with the added and removed paragraphs." onClick={() => setCmp(cmp === s.id ? null : s.id)}>Compare</TooltipButton>
+            <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" onClick={() => { if (confirm("Restore this version of the title, notes, style bible and sections?")) { const p = restoreSnapshot(book, s.id); if (p) void commit(p); } }}>Restore</TooltipButton>
+            {cmp === s.id && <div className="w-full"><SnapshotCompare book={book} snapId={s.id} onClose={() => setCmp(null)} /></div>}</li>
         ))}
         {!snaps.length && <li className="text-muted">No restore points yet.</li>}
       </ul>
@@ -278,7 +282,7 @@ export default function TabTools({ book, update, commit, save, setBook, fail, on
         { code: "6A-2", label: "Print cost and royalty", hint: "Set the list price", target: "t-launch" },
         { code: "6A-3", label: "Season countdown and launch checklist", hint: "Proof copy, US inspection, KDP upload", target: "t-launch" },
         { code: "6A-4", label: "Series kit", hint: "Start the next book when this one is done", target: "t-launch" },
-        { code: "6B", label: "Anytime toolbox", hint: "Titles, art pack, outside review, flags, restore points", target: "t-titles", done: !!book.studio?.titleIdeas },
+        { code: "6B", label: "Anytime toolbox", hint: "Titles, art pack, outside review, chapter locks, flags, restore points", target: "t-titles", done: !!book.studio?.titleIdeas },
       ]} /></div>
       <div className="lg:col-span-2"><StepBanner id="t-pre" code="6A" title="Pre-Launch &amp; Pricing" hint="Do these in order before you upload to KDP" /></div>
       <div id="t-orig" className="lg:col-span-2"><Originality book={book} run={run} /></div>
@@ -288,6 +292,7 @@ export default function TabTools({ book, update, commit, save, setBook, fail, on
       <div id="t-art"><ArtPack book={book} /></div>
       <div id="t-outside"><OutsideReview book={book} commit={commit} run={run} /></div>
       <div id="t-ask" className="lg:col-span-2"><AskClaude book={book} /></div>
+      <div id="t-integrity" className="lg:col-span-2"><IntegrityPanel book={book} commit={commit} /></div>
       <div id="t-flags"><Flags book={book} commit={commit} /></div>
       <div id="t-snaps"><Snapshots book={book} commit={commit} /></div>
     </div>
