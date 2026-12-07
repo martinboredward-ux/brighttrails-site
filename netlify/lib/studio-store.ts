@@ -1,4 +1,4 @@
-import type { Fingerprint } from "./integrity.ts";
+import type { Fingerprint, Proposal } from "./integrity.ts";
 import { getStore } from "@netlify/blobs";
 
 export type Mode = "activity" | "storybook" | "nonfiction" | "fiction" | "planner" | "gamebook" | "tracing";
@@ -117,7 +117,9 @@ export interface Book {
   preReviewSelected: string[];
   reviewFixes: ReviewFix[];
   reviewSelected: string[];
-  lastApplied: { kind: "idea" | "qa"; at: string; changes: string[] } | null;
+  lastApplied: { kind: "idea" | "qa"; at: string; changes: string[]; /** AI changes were held for approval, not applied. */ proposed?: boolean } | null;
+  /** Held AI rewrites by section id, waiting for the author to accept or reject each. */
+  proposals?: Record<string, Proposal>;
   approvedAt: string;
   /** Where the book is in the work: idea, writing, art, interior, cover, proof, published. */
   stage: string;

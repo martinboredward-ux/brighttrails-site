@@ -25,6 +25,9 @@ export function fingerprint(text: string, at = new Date().toISOString()): Finger
   return { words: wordCount(text), paras: paras.length, first: t.slice(0, 80), last: t.slice(-80), sum: checksum(text), at };
 }
 
+/** An AI rewrite of one chapter that is waiting for the author's approval. The chapter itself is unchanged until it is accepted. */
+export interface Proposal { text: string; at: string; /** Checksum of the chapter when this was proposed, to spot edits made since. */ baseSum: string; /** Short list of what changed. */ changes: string[]; /** Which fixes and model produced it, so a continued run can skip chapters it already proposed. */ key?: string }
+
 export interface IntegrityLine { label: string; ok: boolean; detail: string }
 
 /** Compares the current text with the fingerprint taken when the chapter was approved. */

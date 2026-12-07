@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { Action, Book } from "../types";
 import { startJob } from "../api";
-import { withSnapshot } from "../utils/studioMeta";
+import { meta, withSnapshot } from "../utils/studioMeta";
 
 interface Args { book: Book; save: () => Promise<Book | null>; setBook: Dispatch<SetStateAction<Book | null>>; fail: (e: unknown) => void; commit?: (p: Partial<Book>) => Promise<void> }
 
@@ -28,7 +28,9 @@ export function useRunJob({ book, save, setBook, fail, commit }: Args) {
     const sig = signature(book);
     if (REPEAT_GUARD.includes(action) && lastRun.get(key) === sig
       && !confirm("Nothing in the notes, style bible or sections has changed since this ran. Running it again uses Netlify credits and gives the same kind of answer. Run it anyway?")) return;
-    if (commit && (SNAPSHOT_BEFORE.includes(action) || (action === "draft_all" && opts.onlyEmpty === false) || (action === "draft_section" && !!target?.draft.trim()) || action === "generate_outline")) {
+    // Revision mode: Apply fixes holds each rewrite for approval (nothing is replaced), unless the author turned that off.
+    const propose = action === "apply_polish" && meta(book).reviewFirst !== false;
+    if (commit && !propose && (SNAPSHOT_BEFORE.includes(action) || (action === "draft_all" && opts.onlyEmpty === false) || (action === "draft_section" && !!target?.draft.trim()) || action === "generate_outline")) {
       await commit({ studio: withSnapshot(book, `Before ${(JOB_LABEL[action] ?? action).split(" (")[0].toLowerCase()}`) });
     }
     const saved = await save();
@@ -36,7 +38,7 @@ export function useRunJob({ book, save, setBook, fail, commit }: Args) {
     lastRun.set(key, sig);
     try {
       setBook((b) => (b ? { ...b, jobStatus: "running", jobAction: action, jobError: "" } : b));
-      await startJob({ bookId: book.id, action, ...opts });
+      await startJob({ bookId: book.id, action, ...opts, ...(propose ? { propose: true } : {}) });
     } catch (e) {
       setBook((b) => (b ? { ...b, jobStatus: "error", jobError: e instanceof Error ? e.message : "Could not start" } : b));
       fail(e);

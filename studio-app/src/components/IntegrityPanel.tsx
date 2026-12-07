@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactElement } from "react";
 import type { Book, Section } from "../types";
 import { TooltipButton } from "./TooltipButton";
-import { checksum, fingerprint, paragraphDiff, verifyAgainst, wordCount, type DiffOp } from "../../../netlify/lib/integrity";
-import { meta } from "../utils/studioMeta";
+import { checkRevision, checksum, fingerprint, paragraphDiff, verifyAgainst, wordCount, type DiffOp } from "../../../netlify/lib/integrity";
+import { meta, withSnapshot } from "../utils/studioMeta";
 
 interface Props { book: Book; commit: (p: Partial<Book>) => Promise<void> }
 
@@ -111,6 +111,64 @@ export function SnapshotCompare({ book, snapId, onClose }: { book: Book; snapId:
             </li>
           );
         })}
+      </ul>
+    </div>
+  );
+}
+
+/** Revision mode: AI rewrites that are held for approval. Nothing here has touched the chapter yet. */
+export function ProposalsPanel({ book, commit }: Props) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const held = book.proposals ?? {};
+  const rows = book.sections.map((s, i) => ({ s, i, p: held[s.id] })).filter((r): r is { s: Section; i: number; p: NonNullable<typeof r.p> } => !!r.p);
+  if (!rows.length) return null;
+  const without = (ids: string[]) => Object.fromEntries(Object.entries(held).filter(([id]) => !ids.includes(id)));
+  const stale = (r: (typeof rows)[number]) => checksum(r.s.draft) !== r.p.baseSum;
+
+  const accept = (ids: string[]) => {
+    const picked = rows.filter((r) => ids.includes(r.s.id));
+    if (!picked.length) return;
+    const warn: string[] = [];
+    picked.forEach((r) => {
+      if (stale(r)) warn.push(`"${r.s.title}" was edited after this change was proposed`);
+      if (r.s.locked) warn.push(`"${r.s.title}" is locked (approved)`);
+      const chk = checkRevision(r.s.draft, r.p.text);
+      if (!chk.ok) warn.push(`"${r.s.title}" looks incomplete (${chk.reasons.join("; ")})`);
+    });
+    if (warn.length && !window.confirm(`Check before accepting:\n\n- ${warn.join("\n- ")}\n\nAccept anyway?`)) return;
+    const sections = book.sections.map((s) => {
+      const p = held[s.id];
+      if (!p || !ids.includes(s.id)) return s;
+      return { ...s, draft: p.text, ...(s.locked ? { lockFp: fingerprint(p.text) } : {}) };
+    });
+    // A restore point is saved in the same update, so Restore (Tab 6) undoes the acceptance.
+    void commit({ sections, proposals: without(ids), studio: withSnapshot(book, `Before accepting AI changes to ${picked.length} chapter${picked.length === 1 ? "" : "s"}`) });
+  };
+  const reject = (ids: string[]) => void commit({ proposals: without(ids) });
+
+  return (
+    <div className="space-y-2 rounded border border-line p-3">
+      <h3 className="text-sm font-bold text-forest">Proposed changes waiting for you ({rows.length})</h3>
+      <p className="hint">The AI's rewrites are held here. Your chapters are unchanged until you accept. A restore point is saved when you accept.</p>
+      <div className="flex flex-wrap gap-2">
+        <TooltipButton className="btn" onClick={() => accept(rows.map((r) => r.s.id))}>Accept all ({rows.length})</TooltipButton>
+        <TooltipButton className="btn-alt" onClick={() => { if (window.confirm(`Discard all ${rows.length} proposed changes?`)) reject(rows.map((r) => r.s.id)); }}>Reject all</TooltipButton>
+      </div>
+      <ul className="space-y-2 text-sm">
+        {rows.map((r) => (
+          <li key={r.s.id} className="rounded border border-line p-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="flex-1">{r.i + 1}. {r.s.title} <span className="text-xs text-muted">· {wordCount(r.s.draft).toLocaleString()} → {wordCount(r.p.text).toLocaleString()} words</span>
+                {stale(r) && <span className="text-xs text-accent"> · chapter edited since proposed</span>}
+                {r.s.locked && <span className="text-xs text-muted"> · locked</span>}</span>
+              <TooltipButton className="text-xs underline" onClick={() => setOpenId(openId === r.s.id ? null : r.s.id)}>{openId === r.s.id ? "Hide changes" : "Show changes"}</TooltipButton>
+              <TooltipButton className="btn !px-2 !py-0.5 !text-xs" onClick={() => accept([r.s.id])}>Accept</TooltipButton>
+              <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" onClick={() => reject([r.s.id])}>Reject</TooltipButton>
+            </div>
+            {r.p.changes.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs text-muted">{r.p.changes.map((c, k) => <li key={k}>{c}</li>)}</ul>}
+            {openId === r.s.id && <Diff ops={paragraphDiff(r.s.draft, r.p.text)} />}
+          </li>
+        ))}
       </ul>
     </div>
   );

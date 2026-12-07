@@ -2,7 +2,7 @@ export type Mode = "activity" | "storybook" | "nonfiction" | "fiction" | "planne
 export type JobStatus = "idle" | "running" | "done" | "error";
 
 import type { Trim } from "./utils/trims";
-import type { Fingerprint } from "../../netlify/lib/integrity";
+import type { Fingerprint, Proposal } from "../../netlify/lib/integrity";
 export type SectionKind = "coloring" | "template" | "cutout" | "detour" | "picture" | "written";
 export type WidgetKind = "wordbank" | "compass" | "mapgrid" | "steps" | "dots" | "tracing" | "dotmarker";
 export interface Section { id: string; title: string; summary: string; draft: string; /** "coloring": a picture-only page with no text (a blank back is added). */ kind?: SectionKind; /** Template sections (planner, gamebook, tracing): which template and its fields. */ tpl?: string; data?: Record<string, string>; widget?: WidgetKind; rank?: 0 | 1 | 2 | 3; /** Riddle answer for the Bonus Doodle; printed in the Answer Key. */ doodleAnswer?: string; /** Corner prop for this section (a Library prop id), "none" for no prop, blank to use the book prop. */ propId?: string; /** Leave this page out of the Explorer Passport (for a certificate or other finishing page). */ skipPassport?: boolean; /** Fiction: viewpoint name(s) printed under the chapter number, e.g. "Teresa". Blank = read it from a summary that starts "POV Teresa". */ pov?: string; /** Approved chapter: AI jobs never rewrite it. */ locked?: boolean; /** Word count, paragraphs, opening, ending and checksum taken when it was approved. */ lockFp?: Fingerprint }
@@ -67,6 +67,8 @@ export interface Book {
   reviewFixes: ReviewFix[];
   reviewSelected: string[];
   lastApplied: AppliedLog | null;
+  /** AI rewrites held for approval, by section id (Review #2 "review first" mode). */
+  proposals?: Record<string, Proposal>;
   approvedAt: string;
   /** idea, writing, art, interior, cover, proof, published. */
   stage: string;
@@ -122,6 +124,8 @@ export interface BookStudio {
   paperFor?: string;
   listPrice?: number;
   seriesKit?: boolean;
+  /** Review #2: hold AI rewrites for approval before they replace text. On unless set to false. */
+  reviewFirst?: boolean;
   sentPages?: Record<string, string>;
 }
 export interface TitleIdeas { at: string; options: { title: string; subtitle: string; why: string }[]; searches: string[]; results?: string }
@@ -149,4 +153,4 @@ export interface CoverIdea { artId?: string; name: string; why: string; scene: s
 export interface CoverIdeas { concepts: CoverIdea[]; tips: string[]; lookNotes?: string; model?: string; at?: string }
 export type PaperType = "standardColor" | "premiumColor" | "white" | "cream";
 export interface ReviewFix { id: string; title: string; detail: string; target: "notes" | "styleBible" | "sections" }
-export interface AppliedLog { kind: "idea" | "qa"; at: string; changes: string[] }
+export interface AppliedLog { kind: "idea" | "qa"; at: string; changes: string[]; /** The changes were held for approval, not applied. */ proposed?: boolean }

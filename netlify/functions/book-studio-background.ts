@@ -7,7 +7,7 @@ import { getBook, putBook, type Book, type Section } from "../lib/studio-store.t
 import { seriesContext } from "../lib/series-context.ts";
 import { TEMPLATES, tplDef } from "../lib/templates.ts";
 import { automatedChecks, cleanFixes, diffSummary, parseJson } from "../lib/review-utils.ts";
-import { checkRevision, tokensFor } from "../lib/integrity.ts";
+import { checkRevision, checksum, normalizeText, tokensFor } from "../lib/integrity.ts";
 
 // Background function (15-minute limit). Invoked at /.netlify/functions/book-studio-background.
 // Netlify answers the HTTP call with 202 straight away; progress is written to the book's jobStatus.
@@ -25,6 +25,8 @@ interface Payload {
   onlyEmpty?: boolean;
   /** extend_outline only: how many new sections to add. */
   count?: number;
+  /** apply_polish only: hold each chapter's rewrite as a proposal for the author to accept, instead of replacing the text. */
+  propose?: boolean;
 }
 
 const MODE_GUIDE: Record<Book["mode"], string> = {
@@ -623,7 +625,14 @@ Rewrite the NOTES and the STYLE BIBLE so they incorporate ONLY the checked fixes
       const lockedCount = book.sections.filter((s) => s.locked && s.draft.trim()).length;
       if (lockedCount) log.push(`${lockedCount} locked chapter${lockedCount === 1 ? "" : "s"} skipped (not changed).`);
       let done = 0;
+      const t0 = Date.now();
+      const runKey = checksum(`${picked.map((f) => `${f.id}${f.title}${f.detail}`).join("|")}|${extra ?? ""}|${which}`);
       for (const idx of todo) {
+        const sec0 = book.sections[idx];
+        // Continuing a paused run: a chapter already proposed for the same fixes and the same text is not redone.
+        if (p.propose && book.proposals?.[sec0.id]?.key === runKey && book.proposals[sec0.id].baseSum === checksum(sec0.draft)) { done++; continue; }
+        // Netlify stops background jobs after 15 minutes; pause cleanly before that so the book is never left locked.
+        if (done > 0 && Date.now() - t0 > 8 * 60 * 1000) throw new Error(`Paused after ${done} of ${todo.length} chapters to stay inside the 15-minute limit.${p.propose ? " Proposed changes so far are kept; press Apply again to continue with the rest (chapters already proposed are skipped)." : " Chapters fixed so far are saved; use Undo to restore the originals, or Apply again to continue."}`);
         await setJob(book.id, { jobAction: `apply_polish:${done + 1}/${todo.length}` });
         const sec = book.sections[idx];
         const tagged = TAGGED_MODES.has(book.mode);
@@ -660,6 +669,20 @@ Change this section ONLY where a checked fix or the extra instructions affects i
           done++;
           continue;
         }
+        if (p.propose) {
+          // Revision mode: the chapter is NOT changed. The rewrite waits as a proposal until the author accepts it.
+          if (normalizeText(text) === normalizeText(sec.draft)) { done++; continue; }
+          const changes = diffSummary(sec.draft, text, `Section ${idx + 1} (${sec.title})`, 6);
+          const fresh = await getBook(book.id);
+          if (fresh) {
+            fresh.proposals = { ...(fresh.proposals ?? {}), [sec.id]: { text, at: new Date().toISOString(), baseSum: checksum(sec.draft), changes, key: runKey } };
+            fresh.updatedAt = new Date().toISOString();
+            await putBook(fresh);
+          }
+          log.push(`Section ${idx + 1} (${sec.title}): change proposed, waiting for your approval.`);
+          done++;
+          continue;
+        }
         log.push(...diffSummary(sec.draft, text, `Section ${idx + 1} (${sec.title})`));
         book.sections = book.sections.map((x, i) => (i === idx ? { ...x, draft: text } : x));
         const fresh = await getBook(book.id);
@@ -671,7 +694,8 @@ Change this section ONLY where a checked fix or the extra instructions affects i
         }
         done++;
       }
-      return { lastApplied: { kind: "qa" as const, at: new Date().toISOString(), changes: log.length ? log.slice(0, 60) : ["No section needed a change."] } };
+      if (p.propose) log.unshift("Nothing has been changed yet. Each proposed change below waits for you to accept or reject it.");
+      return { lastApplied: { kind: "qa" as const, at: new Date().toISOString(), changes: log.length ? log.slice(0, 60) : ["No section needed a change."], ...(p.propose ? { proposed: true } : {}) } };
     }
 
     case "fill_template": {

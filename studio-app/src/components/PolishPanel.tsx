@@ -2,6 +2,8 @@ import type { Action, Book } from "../types";
 import { TooltipButton } from "./TooltipButton";
 import JobStatus from "./JobStatus";
 import ReviewFixPicker, { type CompareItem } from "./ReviewFixPicker";
+import { ProposalsPanel } from "./IntegrityPanel";
+import { meta } from "../utils/studioMeta";
 
 interface Props { book: Book; update: (p: Partial<Book>) => void; commit: (p: Partial<Book>) => Promise<void>; run: (a: Action) => Promise<void> }
 
@@ -12,7 +14,7 @@ export default function PolishPanel({ book, update, commit, run }: Props) {
   const backup = book.previousSectionsBackup;
   const applied = book.lastApplied?.kind === "qa" ? book.lastApplied : null;
   const compare: CompareItem[] = [];
-  if (applied && backup) {
+  if (applied && !applied.proposed && backup) {
     book.sections.forEach((s, i) => {
       const old = backup.find((b) => b.id === s.id);
       if (old && old.draft !== s.draft) compare.push({ label: `Section ${i + 1}: ${s.title}`, before: old.draft, after: s.draft });
@@ -26,6 +28,9 @@ export default function PolishPanel({ book, update, commit, run }: Props) {
         <TooltipButton className="btn" disabled={running || !drafted} onClick={() => run("review_book")}>Run Proofread &amp; Formatting QA</TooltipButton>
       </div>
       <JobStatus book={book} only={["review_book", "apply_polish"]} />
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={meta(book).reviewFirst !== false} onChange={(e) => void commit({ studio: { ...meta(book), reviewFirst: e.target.checked } })} />
+        <span>Review each chapter's changes before they replace my text <span className="text-muted">(recommended: Apply fixes then holds the AI's rewrites here for you to accept or reject; turn off to apply them straight away)</span></span></label>
+      <ProposalsPanel book={book} commit={commit} />
       {book.review.trim() && (
         <>
           <textarea className="field min-h-56 font-mono" value={book.review} readOnly aria-label="Proofread and formatting QA" />
