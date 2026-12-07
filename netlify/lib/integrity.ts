@@ -72,6 +72,18 @@ export function checkRevision(before: string, after: string, opts: { stop?: stri
 /** Output budget for rewriting a chapter: about 1.5 tokens per English word, doubled for headroom, capped. */
 export const tokensFor = (text: string, floor = 4000, cap = 16000): number => Math.min(cap, Math.max(floor, Math.ceil(wordCount(text) * 2.2) + 600));
 
+/** Groups consecutive items into batches of about `budget` words (never splits one item; each batch has at least one). */
+export function splitBatches(sizes: number[], budget: number): number[][] {
+  const out: number[][] = [];
+  let cur: number[] = [], words = 0;
+  sizes.forEach((n, i) => {
+    if (cur.length && words + n > budget) { out.push(cur); cur = []; words = 0; }
+    cur.push(i); words += n;
+  });
+  if (cur.length) out.push(cur);
+  return out;
+}
+
 export interface DiffOp { type: "same" | "del" | "add"; text: string }
 
 /** Paragraph-level before/after comparison (longest common subsequence). Large unchanged runs are kept as single "same" entries. */

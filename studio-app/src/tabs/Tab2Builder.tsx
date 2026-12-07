@@ -26,6 +26,7 @@ import { useExactPages } from "../utils/pageCount";
 import { trimDims } from "../utils/trims";
 import StepBanner from "../components/StepBanner";
 import PolishPanel from "../components/PolishPanel";
+import { ProposalsPanel } from "../components/IntegrityPanel";
 import JobStatus from "../components/JobStatus";
 import ReservedScan from "../components/ReservedScan";
 import PictureCheck from "../components/PictureCheck";
@@ -135,13 +136,15 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
     const tgt = sectionId ? book.sections.find((x) => x.id === sectionId) : undefined;
     if (tgt?.locked && ["draft_section", "shorten_section", "split_section"].includes(action)) { alert(`"${tgt.title}" is locked. Press Unlock on the section first if you really want the AI to change it.`); return; }
     // Save a restore point before anything that replaces existing text.
-    if (action === "draft_section" && tgt?.draft.trim()) await commit({ studio: withSnapshot(book, `Before redrafting "${tgt.title}"`) });
+    // Revision mode: a redraft of a drafted section is held for approval (nothing is replaced); turn it off in Review #2.
+    const propose = action === "draft_section" && !!tgt?.draft.trim() && meta(book).reviewFirst !== false;
+    if (action === "draft_section" && tgt?.draft.trim() && !propose) await commit({ studio: withSnapshot(book, `Before redrafting "${tgt.title}"`) });
     else if ((action === "draft_all" && onlyEmpty === false) || (action === "generate_outline" && book.sections.length)) await commit({ studio: withSnapshot(book, action === "draft_all" ? "Before redrafting all sections" : "Before generating a new outline") });
     const saved = await save();
     if (!saved) return;
     try {
       setBook((b) => (b ? { ...b, jobStatus: "running", jobAction: action, jobError: "" } : b));
-      await startJob({ bookId: book.id, action, sectionId, model, onlyEmpty, count });
+      await startJob({ bookId: book.id, action, sectionId, model, onlyEmpty, count, ...(propose ? { propose: true } : {}) });
     } catch (e) {
       setBook((b) => (b ? { ...b, jobStatus: "error", jobError: e instanceof Error ? e.message : "Could not start" } : b));
       fail(e);
@@ -285,6 +288,8 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
 
       <StepBanner code="2E" title="Page Pictures" hint="Add pictures to each page" id="b-pictures" />
       <div><BulkUpload book={book} onDone={addImage} fail={fail} /></div>
+
+      <ProposalsPanel book={book} commit={commit} />
 
       <section id="b-sections" className="card space-y-3">
         <div className="flex items-center justify-between">

@@ -29,7 +29,7 @@ export function useRunJob({ book, save, setBook, fail, commit }: Args) {
     if (REPEAT_GUARD.includes(action) && lastRun.get(key) === sig
       && !confirm("Nothing in the notes, style bible or sections has changed since this ran. Running it again uses Netlify credits and gives the same kind of answer. Run it anyway?")) return;
     // Revision mode: Apply fixes holds each rewrite for approval (nothing is replaced), unless the author turned that off.
-    const propose = action === "apply_polish" && meta(book).reviewFirst !== false;
+    const propose = (action === "apply_polish" || (action === "draft_section" && !!target?.draft.trim())) && meta(book).reviewFirst !== false;
     if (commit && !propose && (SNAPSHOT_BEFORE.includes(action) || (action === "draft_all" && opts.onlyEmpty === false) || (action === "draft_section" && !!target?.draft.trim()) || action === "generate_outline")) {
       await commit({ studio: withSnapshot(book, `Before ${(JOB_LABEL[action] ?? action).split(" (")[0].toLowerCase()}`) });
     }

@@ -2,7 +2,6 @@ import type { Action, Book } from "../types";
 import { TooltipButton } from "./TooltipButton";
 import JobStatus from "./JobStatus";
 import ReviewFixPicker, { type CompareItem } from "./ReviewFixPicker";
-import { ProposalsPanel } from "./IntegrityPanel";
 import { meta } from "../utils/studioMeta";
 
 interface Props { book: Book; update: (p: Partial<Book>) => void; commit: (p: Partial<Book>) => Promise<void>; run: (a: Action) => Promise<void> }
@@ -29,8 +28,8 @@ export default function PolishPanel({ book, update, commit, run }: Props) {
       </div>
       <JobStatus book={book} only={["review_book", "apply_polish"]} />
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={meta(book).reviewFirst !== false} onChange={(e) => void commit({ studio: { ...meta(book), reviewFirst: e.target.checked } })} />
-        <span>Review each chapter's changes before they replace my text <span className="text-muted">(recommended: Apply fixes then holds the AI's rewrites here for you to accept or reject; turn off to apply them straight away)</span></span></label>
-      <ProposalsPanel book={book} commit={commit} />
+        <span>Review each chapter's changes before they replace my text <span className="text-muted">(recommended: Apply fixes, and redrafting a section that already has text, hold the AI's rewrite for you to accept or reject; turn off to replace the text straight away)</span></span></label>
+      {Object.keys(book.proposals ?? {}).length > 0 && <p className="text-sm text-accent">{Object.keys(book.proposals ?? {}).length} proposed change{Object.keys(book.proposals ?? {}).length === 1 ? " is" : "s are"} waiting for you: see "Proposed changes waiting for you" above the Sections list.</p>}
       {book.review.trim() && (
         <>
           <textarea className="field min-h-56 font-mono" value={book.review} readOnly aria-label="Proofread and formatting QA" />

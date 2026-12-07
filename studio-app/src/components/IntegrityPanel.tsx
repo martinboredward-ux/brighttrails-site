@@ -160,7 +160,7 @@ export function ProposalsPanel({ book, commit }: Props) {
             <div className="flex flex-wrap items-center gap-2">
               <span className="flex-1">{r.i + 1}. {r.s.title} <span className="text-xs text-muted">· {wordCount(r.s.draft).toLocaleString()} → {wordCount(r.p.text).toLocaleString()} words</span>
                 {stale(r) && <span className="text-xs text-accent"> · chapter edited since proposed</span>}
-                {r.s.locked && <span className="text-xs text-muted"> · locked</span>}</span>
+                {r.s.locked && <span className="text-xs text-muted"> · locked</span>}{r.p.key === "redraft" && <span className="text-xs text-muted"> · new draft</span>}</span>
               <TooltipButton className="text-xs underline" onClick={() => setOpenId(openId === r.s.id ? null : r.s.id)}>{openId === r.s.id ? "Hide changes" : "Show changes"}</TooltipButton>
               <TooltipButton className="btn !px-2 !py-0.5 !text-xs" onClick={() => accept([r.s.id])}>Accept</TooltipButton>
               <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" onClick={() => reject([r.s.id])}>Reject</TooltipButton>

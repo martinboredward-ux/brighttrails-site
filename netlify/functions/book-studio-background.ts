@@ -7,7 +7,7 @@ import { getBook, putBook, type Book, type Section } from "../lib/studio-store.t
 import { seriesContext } from "../lib/series-context.ts";
 import { TEMPLATES, tplDef } from "../lib/templates.ts";
 import { automatedChecks, cleanFixes, diffSummary, parseJson } from "../lib/review-utils.ts";
-import { checkRevision, checksum, normalizeText, tokensFor } from "../lib/integrity.ts";
+import { checkRevision, checksum, normalizeText, splitBatches, tokensFor } from "../lib/integrity.ts";
 
 // Background function (15-minute limit). Invoked at /.netlify/functions/book-studio-background.
 // Netlify answers the HTTP call with 202 straight away; progress is written to the book's jobStatus.
@@ -25,7 +25,7 @@ interface Payload {
   onlyEmpty?: boolean;
   /** extend_outline only: how many new sections to add. */
   count?: number;
-  /** apply_polish only: hold each chapter's rewrite as a proposal for the author to accept, instead of replacing the text. */
+  /** apply_polish and draft_section (on a drafted section): hold the rewrite as a proposal for the author to accept, instead of replacing the text. */
   propose?: boolean;
 }
 
@@ -312,6 +312,17 @@ Create the working plan for this book. Return ONLY JSON: {"styleBible": string, 
         // A redraft replaces existing text: refuse an answer that looks cut off, and keep what was there.
         const chk = checkRevision(prev, text, { stop: lastStop, maxShrink: 0.5 });
         if (!chk.ok) throw new Error(`The new draft looks incomplete (${chk.reasons.join("; ")}). Your existing text was kept. Try again, or use Sonnet.`);
+        if (p.propose) {
+          // Revision mode: hold the new draft as a proposal. The chapter keeps its current text until the author accepts.
+          const sec = book.sections[idx];
+          const fresh = await getBook(book.id);
+          if (fresh) {
+            fresh.proposals = { ...(fresh.proposals ?? {}), [sec.id]: { text, at: new Date().toISOString(), baseSum: checksum(prev), changes: [`New draft: ${(prev.match(/\S+/g) ?? []).length.toLocaleString()} → ${(text.match(/\S+/g) ?? []).length.toLocaleString()} words`], key: "redraft" } };
+            fresh.updatedAt = new Date().toISOString();
+            await putBook(fresh);
+          }
+          return {};
+        }
       }
       const sections = book.sections.map((s, i) => (i === idx ? { ...s, draft: text } : s));
       return { sections };
@@ -469,18 +480,27 @@ ${source}`,
 
     case "review_book": {
       // Review #2: Pre-Cover Proofread & Formatting QA. Strictly spelling, tags, consistency, artwork and reading level.
-      const manuscript = book.sections.map((sec, i) => `## SECTION ${i + 1}: ${sec.title}\n${sec.draft || sec.summary}`).join("\n\n");
+      // A long book is read in parts of about 30,000 words, so nothing is cut off, and the findings are joined.
+      const parts = book.sections.map((sec, i) => `## SECTION ${i + 1}: ${sec.title}\n${sec.draft || sec.summary}`);
+      const batches = splitBatches(parts.map((t) => (t.match(/\S+/g) ?? []).length), 30000);
       const toddler = book.mode === "storybook";
-      const text = await gemini(
-        `${ctx}
+      const allChecks = automatedChecks(book);
+      const reviewPart = async (idxs: number[], note: string) => {
+        const nums = new Set(idxs.map((i) => i + 1));
+        const checks = batches.length > 1
+          ? allChecks.split("\n").filter((l) => { const m = /^Section (\d+) /.exec(l); return !m || nums.has(Number(m[1])); }).join("\n")
+          : allChecks;
+        const manuscript = idxs.map((i) => parts[i]).join("\n\n");
+        const text = await gemini(
+          `${ctx}
 
 STYLE BIBLE
 ${book.styleBible || "(none)"}
 
 AUTOMATED CHECKS (already run by the Studio, treat as facts)
-${automatedChecks(book)}
+${checks}
 
-MANUSCRIPT
+MANUSCRIPT${note}
 ${manuscript || "(no sections yet)"}
 
 You are a proofreader and print-formatting QA editor running just BEFORE the cover. Stay strictly inside: spelling, grammar and typos; consistency of names and Tagalog or other special terms; broken "[" brackets or missing [TAG] blocks; Answer Key vs Worksheet accuracy (every answer must match its question); missing section artwork; reading-level and format consistency for the audience "${book.audience || "not set"}". ${toddler ? "This is a toddler STORYBOOK: it must contain NO elementary fill-in Word Bank drills, no spelling worksheets and no answer keys; flag any that exist and any wording too hard for the age." : ""} Do NOT comment on plot, market or structure.
@@ -488,10 +508,34 @@ You are a proofreader and print-formatting QA editor running just BEFORE the cov
 Return ONLY JSON: {"review": string, "reviewFixes": [{"id": string, "title": string, "detail": string, "target": "sections"}]}.
 "review" is readable Markdown QA notes with headings "## Spelling & grammar", "## Names & special terms", "## Tags & formatting", "## Answer Key vs Worksheet", "## Artwork", "## Reading level" (write "No problems found." under a heading that is clean). Mention sections by number and title.
 "reviewFixes" has at most 12 specific, separate fixes (a short imperative title and a detail naming the section and the exact words). Empty array if nothing needs fixing.`,
-        true,
-      );
-      const data = parseJson<{ review?: string; reviewFixes?: unknown }>(text);
-      return { review: String(data.review ?? "").trim() || "No problems found.", reviewFixes: cleanFixes(data.reviewFixes, ["sections"]), reviewSelected: [] };
+          true,
+        );
+        return parseJson<{ review?: string; reviewFixes?: unknown }>(text);
+      };
+      if (batches.length <= 1) {
+        const data = await reviewPart(batches[0] ?? [], "");
+        return { review: String(data.review ?? "").trim() || "No problems found.", reviewFixes: cleanFixes(data.reviewFixes, ["sections"]), reviewSelected: [] };
+      }
+      const t0 = Date.now();
+      const reviews: string[] = [];
+      const fixes: ReturnType<typeof cleanFixes> = [];
+      const seen = new Set<string>();
+      let reviewed = 0;
+      for (let k = 0; k < batches.length; k++) {
+        if (k > 0 && Date.now() - t0 > 10 * 60 * 1000) { reviews.push(`# Not reviewed\nSections ${batches[k][0] + 1} to ${book.sections.length} were not reached before the 15-minute limit. Run the review again after fixing the items below.`); break; }
+        await setJob(book.id, { jobAction: `review_book:${k + 1}/${batches.length}` });
+        const first = batches[k][0] + 1, last = batches[k][batches[k].length - 1] + 1;
+        const data = await reviewPart(batches[k], ` (PART ${k + 1} OF ${batches.length}: sections ${first} to ${last}. The other parts are reviewed separately, so do not flag something only because it is explained elsewhere.)`);
+        reviews.push(`# Part ${k + 1} of ${batches.length} (sections ${first} to ${last})\n\n${String(data.review ?? "").trim() || "No problems found."}`);
+        for (const f of cleanFixes(data.reviewFixes, ["sections"])) {
+          const t = f.title.toLowerCase();
+          if (seen.has(t)) continue;
+          seen.add(t);
+          fixes.push({ ...f, id: `p${k + 1}-${f.id}`.slice(0, 30) });
+        }
+        reviewed++;
+      }
+      return { review: `Reviewed in ${reviewed} part${reviewed === 1 ? "" : "s"} (about 30,000 words each) so nothing was cut off.\n\n${reviews.join("\n\n")}`, reviewFixes: fixes.slice(0, 24), reviewSelected: [] };
     }
 
     case "fill_details": {
