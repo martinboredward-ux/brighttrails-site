@@ -13,7 +13,7 @@ import { findCandidates } from "../utils/assetDetector";
 import { pagePicture } from "../utils/checks";
 import { DEFAULT_LEAD, INTERIOR_LABEL, KDP_COST_NOTE, KDP_REMINDERS, LAUNCH_STEPS, addFlag, bookType, claudePacket, flagsText, isLargeTrim, launchProgress, meta, minPrice, printCost, removeFlag, restoreSnapshot, royalty, seasonPlan, setFlagDone, withSnapshot, type InteriorType } from "../utils/studioMeta";
 import { CLAIM_WORDS, PICTURE_TPLS } from "../../../netlify/lib/templates";
-import { IntegrityPanel, SnapshotCompare } from "../components/IntegrityPanel";
+import { CanonPanel, IntegrityPanel, SnapshotCompare } from "../components/IntegrityPanel";
 
 interface Props {
   book: Book;
@@ -293,6 +293,7 @@ export default function TabTools({ book, update, commit, save, setBook, fail, on
       <div id="t-outside"><OutsideReview book={book} commit={commit} run={run} /></div>
       <div id="t-ask" className="lg:col-span-2"><AskClaude book={book} /></div>
       <div id="t-integrity" className="lg:col-span-2"><IntegrityPanel book={book} commit={commit} /></div>
+      <div id="t-canon" className="lg:col-span-2"><CanonPanel book={book} /></div>
       <div id="t-flags"><Flags book={book} commit={commit} /></div>
       <div id="t-snaps"><Snapshots book={book} commit={commit} /></div>
     </div>

@@ -3,6 +3,7 @@ import type { Book, Section } from "../types";
 import { TooltipButton } from "./TooltipButton";
 import { checkRevision, checksum, fingerprint, paragraphDiff, verifyAgainst, wordCount, type DiffOp } from "../../../netlify/lib/integrity";
 import { meta, withSnapshot } from "../utils/studioMeta";
+import { readRules, scanCanon, type CanonHit } from "../../../netlify/lib/canon";
 
 interface Props { book: Book; commit: (p: Partial<Book>) => Promise<void> }
 
@@ -171,5 +172,32 @@ export function ProposalsPanel({ book, commit }: Props) {
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Free canon check: banned terms and fixed names from the Style Bible and Notes, scanned across every chapter. No AI, no credits. */
+export function CanonPanel({ book }: { book: Book }) {
+  const [hits, setHits] = useState<CanonHit[] | null>(null);
+  const rules = useMemo(() => readRules(book.styleBible ?? "", book.notes ?? ""), [book.styleBible, book.notes]);
+  const run = () => setHits(scanCanon(book.sections.map((s) => ({ title: s.title, draft: s.draft ?? "" })), rules));
+  return (
+    <section className="card space-y-2">
+      <h2 className="text-base font-bold text-forest">Canon check (free)</h2>
+      <p className="hint">Reads your Style Bible and Notes for banned terms (a line like Never use "Ashgrave" or "Redoubt") and fixed names (a line starting FIXED NAMES: …), then scans every chapter for the banned terms and for names that are one letter off. No AI and no credits; it only flags, it never changes text. Some flags will be real different names; check each one.</p>
+      <p className="text-sm">Found in your Style Bible and Notes: {rules.banned.length} banned term{rules.banned.length === 1 ? "" : "s"}, {rules.names.length} fixed-name word{rules.names.length === 1 ? "" : "s"}.</p>
+      <TooltipButton className="btn" disabled={!rules.banned.length && !rules.names.length} onClick={run}>Run canon check</TooltipButton>
+      {!rules.banned.length && !rules.names.length && <p className="text-xs text-muted">Nothing to check yet. Add a line such as FIXED NAMES (spell exactly): Marit. Kaelen. Hobb. Never use "Ashgrave" or "Redoubt". to the Style Bible in Tab 1.</p>}
+      {hits && !hits.length && <p className="text-sm text-green">No banned terms and no near-miss names found in any chapter.</p>}
+      {hits && hits.length > 0 && (
+        <ul className="space-y-1 text-sm">
+          {hits.map((h, k) => (
+            <li key={k} className="rounded border border-line p-2">
+              <span className={h.kind === "banned" ? "text-accent" : ""}>{h.kind === "banned" ? "Banned term" : "Possible misspelling"}: “{h.found}”{h.expected ? ` (fixed name is ${h.expected})` : ""} · {h.count}× in {h.section}. {h.title}</span>
+              <div className="text-xs text-muted">…{h.snippet}…</div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
