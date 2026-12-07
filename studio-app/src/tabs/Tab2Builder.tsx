@@ -422,6 +422,9 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
             <TooltipButton className="btn" disabled={!book.sections.length || htmlBusy} onClick={async () => { try { setHtmlBusy(true); download(`${book.slug}.docx`, await buildDocx(book)); } catch (e) { fail(e); } finally { setHtmlBusy(false); } }}>Export Word (.DOCX)</TooltipButton>
             <TooltipButton className="btn" disabled={!book.sections.length} onClick={() => { try { download(`${book.slug}-print-interior.html`, new Blob([buildPrintInterior(book)], { type: "text/html" })); } catch (e) { fail(e); } }}>Export Print Interior (.HTML)</TooltipButton>
           </div>
+          {book.mode === "fiction" && (
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={eo.seriesLine ?? false} onChange={(e) => setEo({ seriesLine: e.target.checked })} /> Print the series line on the title page{book.seriesName?.trim() ? ` (${book.seriesName.trim()}${(meta(book) as { seriesNo?: string }).seriesNo ? " \u2014 Book " + (meta(book) as { seriesNo?: string }).seriesNo : ""})` : " (set the Series name on tab 1 first)"}</label>
+          )}
           <ExportFormats book={book} assets={assets} fail={fail} />
           <p className="hint">Print interior: open the HTML in Chrome or Edge, press Ctrl+P, Save as PDF, and set the paper size to your trim size. Page numbers and running headers appear in recent Chrome and Edge.</p>
         </section>

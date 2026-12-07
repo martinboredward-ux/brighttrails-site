@@ -96,7 +96,7 @@ export interface BookStudio {
   /** Book Rescue Audit settings: a pass on one of our own books, with the sections (and any pasted excerpt) the AI should read. */
   rescue?: { own?: boolean; sectionIds?: string[]; excerpt?: string };
   /** Printable-book export choices, saved per book so they survive a reload. */
-  exportOpts?: { doodleLayout?: "inline" | "page"; pictureLayout?: "page" | "inline"; backing?: boolean; copyrightPage?: boolean; evenPages?: boolean };
+  exportOpts?: { doodleLayout?: "inline" | "page"; pictureLayout?: "page" | "inline"; backing?: boolean; copyrightPage?: boolean; evenPages?: boolean; /** Fiction: print the series line (name and book number) on the title page. */ seriesLine?: boolean };
   /** Narrator / guide character that can be switched on or off (adds or removes its lines in the Style Bible and notes). */
   guide?: GuideChar;
   /** Bright Trails collection id (tiny, happy, rising, quiet, mellow, alone) and the book's number in its series. */

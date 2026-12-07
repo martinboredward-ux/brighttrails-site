@@ -5,6 +5,19 @@ import { trimDims } from "./trims";
 type Piece = { t: "p"; text: string } | { t: "break" };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const NUM_WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+/** "The Vaelora Chronicles \u2014 Book One" when the "series line" box is ticked and the book has a series name; otherwise "". */
+export function seriesLineText(b: Book): string {
+  const meta = (b.studio ?? {}) as { exportOpts?: { seriesLine?: boolean }; seriesNo?: string };
+  if (!meta.exportOpts?.seriesLine) return "";
+  const name = String(b.seriesName ?? "").trim();
+  if (!name) return "";
+  const no = String(meta.seriesNo ?? "").trim();
+  if (!no) return name;
+  const n = /^\d+$/.test(no) ? Number(no) : 0;
+  const word = n >= 1 && n < NUM_WORDS.length ? NUM_WORDS[n] : no;
+  return `${name} \u2014 Book ${word}`;
+}
 const author = (b: Book) => String((b.cover as { author?: string })?.author ?? "").trim();
 /** Italics from *thought* marks; any other Markdown the AI slipped in is removed. */
 const inlineHtml = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "$1").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/\*/g, "");
@@ -133,6 +146,7 @@ section { break-before: page; }
 .title h1 { font-size: ${small ? 26 : 32}pt; margin: 0 0 0.2in; line-height: 1.15; }
 .title .sub { font-size: 13pt; font-style: italic; margin: 0 0 0.6in; }
 .title .by { font-size: 13pt; letter-spacing: 3px; text-transform: uppercase; }
+.title .series { font-size: 12pt; font-style: italic; letter-spacing: 1px; margin: -0.35in 0 0.6in; }
 .title .pub { margin-top: 1.6in; font-size: 10pt; }
 .copy { font-size: 9pt; padding-top: ${h * 0.5}in; }
 .copy p { margin: 0 0 0.09in; text-indent: 0; text-align: left; }
@@ -170,7 +184,7 @@ p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px
     .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" : ""}"><h2>${esc(m.title)}</h2>${matterBody(m)}</section>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>
 <div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, set the paper size to ${w} × ${h} in (Custom), Margins "Default" (the book sets its own), and turn Background graphics on. This note does not print. Page numbers and running headers need a recent Chrome or Edge.${chs.length ? "" : " No chapter is drafted yet."}</div>
-<section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? `<p class="sub">${esc(book.subtitle)}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
+<section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? `<p class="sub">${esc(book.subtitle)}</p>` : ""}${seriesLineText(book) ? `<p class="series">${esc(seriesLineText(book))}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
 <section class="front copy">${copyright(book).map((l) => `<p>${esc(l)}</p>`).join("")}</section>
 ${matterHtml("front")}
 ${sections}
@@ -204,6 +218,7 @@ export async function buildFictionDocx(book: Book): Promise<Blob> {
     center("", 24, { before: 2600 }),
     new Paragraph({ heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: book.title, font: FONT, size: 60, bold: true })] }),
     ...(book.subtitle ? [center(book.subtitle, 26, { italics: true })] : []),
+    ...(seriesLineText(book) ? [center(seriesLineText(book), 22, { italics: true, before: 200 })] : []),
     ...(a ? [center(a.toUpperCase(), 24, { before: 800 })] : []),
     center("Bright Trails Publishing", 20, { before: 2400 }),
     brk(),
