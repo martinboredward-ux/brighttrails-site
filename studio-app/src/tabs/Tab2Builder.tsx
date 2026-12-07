@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Action, Book, GeneratedImage, ImageAspect, RefKind, WidgetKind } from "../types";
 import { startJob } from "../api";
 import { PATTERNS, buildActivityPdf, type ImagePage, type Pattern } from "../activityPdf";
@@ -121,6 +121,15 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
   const togglePick = (id: string) => setPdfPick((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const [moreN, setMoreN] = useState(10);
+  // Locked chapters: ask once per chapter (per visit) before the author's own edits go in.
+  const lockEditOk = useRef<Set<string>>(new Set());
+  const editDraft = (sec: Book["sections"][number], v: string) => {
+    if (sec.locked && !lockEditOk.current.has(sec.id)) {
+      if (!window.confirm(`"${sec.title}" is locked (approved). Edit it anyway?\n\nAfterwards Tab 6 will show it as changed; press "Accept current text" there to approve the new version, or restore an earlier one from a restore point.`)) return;
+      lockEditOk.current.add(sec.id);
+    }
+    setSection(sec.id, { draft: v });
+  };
   const run = async (action: Action, sectionId?: string, onlyEmpty?: boolean, count?: number) => {
     // Approved (locked) chapters are never rewritten by AI (the server enforces this too; this answers at once).
     const tgt = sectionId ? book.sections.find((x) => x.id === sectionId) : undefined;
@@ -307,7 +316,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                   <TooltipButton
                     className={`btn-alt !px-2 !py-1 ${s.locked ? "!border-green !text-green" : ""}`}
                     tip={s.locked ? (s.lockFp && !verifyAgainst(s.draft, s.lockFp).ok ? "Locked, but the text differs from the approved version. Click to unlock." : "Approved and locked: AI jobs skip this chapter. Click to unlock.") : "Approve this chapter: AI jobs will never rewrite it, and Studio remembers its word count and checksum so any change shows in Tab 6."}
-                    onClick={() => setSection(s.id, s.locked ? { locked: false, lockFp: undefined } : { locked: true, lockFp: fingerprint(s.draft) })}
+                    onClick={() => { lockEditOk.current.delete(s.id); setSection(s.id, s.locked ? { locked: false, lockFp: undefined } : { locked: true, lockFp: fingerprint(s.draft) }); }}
                   >{s.locked ? (s.lockFp && !verifyAgainst(s.draft, s.lockFp).ok ? "🔒 edited" : "🔒 Locked") : "Lock"}</TooltipButton>
                 )}
                 <TooltipButton className="btn-alt !px-3 !py-1" disabled={running || s.kind === "coloring" || s.kind === "cutout" || s.kind === "picture" || !!s.tpl} tip={s.kind === "coloring" || s.kind === "cutout" ? "A picture-only page has no text to draft." : s.tpl ? "Template pages are written with Fill the words with AI." : undefined} onClick={() => run("draft_section", s.id)}>Draft</TooltipButton>
@@ -367,7 +376,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                   {book.mode === "activity" && <label className="block text-xs text-muted">Bonus doodle answer (printed in the Answer Key)<input className="field mt-1" value={s.doodleAnswer ?? ""} readOnly={running} onChange={(e) => setSection(s.id, { doodleAnswer: e.target.value })} placeholder="e.g. compass" /></label>}
                   {book.mode === "fiction" && <label className="block text-xs text-muted">Viewpoint (printed under the chapter number, e.g. Teresa; leave blank to read it from a summary that starts "POV Teresa.")<input className="field mt-1" value={s.pov ?? ""} readOnly={running} onChange={(e) => setSection(s.id, { pov: e.target.value })} placeholder="Teresa" /></label>}
                   <textarea className="field min-h-16" value={s.summary} readOnly={running} onChange={(e) => setSection(s.id, { summary: e.target.value })} placeholder="Summary" />
-                  {!s.tpl && s.kind !== "cutout" && s.kind !== "picture" && <DraftEditor className="field min-h-48 w-full font-mono" value={s.draft} readOnly={running} onChange={(v) => setSection(s.id, { draft: v })} placeholder="Draft spec (paste from your web chat or let the Draft button write it)" />}
+                  {!s.tpl && s.kind !== "cutout" && s.kind !== "picture" && <DraftEditor className="field min-h-48 w-full font-mono" value={s.draft} readOnly={running} onChange={(v) => editDraft(s, v)} placeholder="Draft spec (paste from your web chat or let the Draft button write it)" />}
                   <details className="rounded-lg border border-line p-2"><summary className="cursor-pointer text-sm font-bold text-forest">Pictures for this section ({book.images.filter((i) => i.sectionId === s.id).length}) <span className="text-xs font-normal text-muted">click to open or close</span></summary><div className="space-y-2 pt-2">
                   <ImageEngine key={`${s.id}:${defaultScenePrompt(s, mascotName(book), book.mode)}`} book={book} sectionId={s.id} initialPrompt={defaultScenePrompt(s, mascotName(book), book.mode)} defaultAspect={book.trim === "8.5x8.5" ? "square" : book.mode === "activity" || newMode ? "portrait" : "landscape"} defaultPreset={presetFor(s)} onDone={addImage} fail={fail} commit={commit} pinned={pins[s.id]} />
                   <ImageGallery book={book} images={book.images.filter((i) => i.sectionId === s.id)} selected={pdfPick} onToggle={togglePick} onCharacter={toggleLibrary} onRemoved={removeImage} fail={fail} />
