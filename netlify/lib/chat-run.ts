@@ -68,18 +68,21 @@ ${secs || "(none yet)"}`.slice(0, BUDGET + 20000);
     await logUsage(guest ? "chat:guest" : `chat:owner`);
     await logUsage(`text:${MODELS[which]}:chat`);
     const client = new Anthropic();
-    const params = { model: MODELS[which], max_tokens: roomy ? 6000 : 1400, system, messages: msgs };
+    const params = { model: MODELS[which], max_tokens: roomy ? 16000 : 1400, system, messages: msgs };
     // Thinking is turned off so it cannot use up the answer budget; if the model rejects that setting, ask again without it.
+    let thinkingOff = true;
     const msg = await client.messages.create({ ...params, thinking: { type: "disabled" } }).catch((e) => {
-      if (/thinking/i.test(String(e?.message ?? e))) return client.messages.create(params);
+      if (/thinking/i.test(String(e?.message ?? e))) { thinkingOff = false; return client.messages.create(params); }
       throw e;
     });
     const reply = msg.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim();
+    const note = `model ${MODELS[which]}, thinking ${thinkingOff ? "off" : "on"}, blocks ${msg.content.map((c) => c.type).join("+") || "none"}, stop ${msg.stop_reason}, out ${msg.usage?.output_tokens ?? "?"} tokens, in ${msg.usage?.input_tokens ?? "?"} tokens`;
+    console.log("studio-chat", note);
     if (!reply) {
       const why = msg.stop_reason === "max_tokens"
         ? "The answer ran out of length before any text came out. Ask for part of it at a time (for example items 1 to 5, then 6 to 10), or try again in a moment."
         : "No answer came back. Try asking again, or ask for a smaller part.";
-      return out({ reply: `(${why})` });
+      return out({ reply: `(${why})\n\n[Details for Edward's helper: ${note}]` });
     }
     return out({ reply: msg.stop_reason === "max_tokens" ? `${reply}\n\n(Cut off at the length limit. Ask me to continue, or ask for the remaining items.)` : reply });
   } catch (err) {

@@ -17,7 +17,8 @@ export default async (req: Request): Promise<Response | void> => {
   if (!ID_RE.test(id)) return;
   const store = studioStore();
   const key = `chat/${id}`;
-  await store.setJSON(key, { status: "running" }).catch(() => {});
+  await store.setJSON(key, { status: "running", startedAt: new Date().toISOString() }).catch(() => {});
+  console.log("studio-chat-background start", id);
   try {
     const r = await runChat(b, getRole(req) === "guest");
     await store.setJSON(key, r.status === 200 ? { status: "done", reply: r.data.reply } : { status: "error", error: String(r.data.error ?? "No answer came back.") });
