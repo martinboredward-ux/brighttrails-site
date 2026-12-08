@@ -27,6 +27,9 @@ export function EditorialReview({ book }: { book: Book }) {
   const [err, setErr] = useState("");
   const [past, setPast] = useState<ReviewListItem[]>([]);
   const [copied, setCopied] = useState("");
+  // Text size for this panel (browser zoom on the panel only), remembered between visits. Default is larger than the rest of the Studio.
+  const [zoom, setZoom] = useState<number>(() => { try { const z = Number(localStorage.getItem("rvZoom")); return z >= 1 && z <= 2 ? z : 1.35; } catch { return 1.35; } });
+  const bump = (d: number) => setZoom((z) => { const n = Math.min(2, Math.max(1, Math.round((z + d) * 100) / 100)); try { localStorage.setItem("rvZoom", String(n)); } catch { /* storage unavailable */ } return n; });
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const refreshPast = () => listReviews(book.id).then((r) => alive.current && setPast(r)).catch(() => {});
@@ -81,8 +84,15 @@ export function EditorialReview({ book }: { book: Book }) {
   const label = (i: number) => `${i + 1}. ${secs[i].title}`;
 
   return (
-    <section className="card space-y-3">
-      <h2 className="text-base font-bold text-forest">Editorial review (AI, read-only)</h2>
+    <section className="card space-y-3" style={{ zoom }}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-forest">Editorial review (AI, read-only)</h2>
+        <span className="inline-flex items-center gap-1 text-sm" aria-label="Text size for this panel">
+          Text size
+          <button type="button" className="rounded border border-line px-2 font-bold" aria-label="Smaller text" disabled={zoom <= 1} onClick={() => bump(-0.15)}>A−</button>
+          <button type="button" className="rounded border border-line px-2 font-bold" aria-label="Larger text" disabled={zoom >= 2} onClick={() => bump(0.15)}>A+</button>
+        </span>
+      </div>
       <p className="hint">Reviews only the chapters you pick and sends them in full, never shortened. It cannot change your manuscript or your chapter locks: results are stored here, apart from the drafts. A long selection is split into batches, and a failed batch can be retried without repeating the ones that finished.</p>
 
       <div className="flex flex-wrap gap-3 text-sm">
