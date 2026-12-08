@@ -35,7 +35,13 @@ export function EditorialReview({ book }: { book: Book }) {
   const refreshPast = () => listReviews(book.id).then((r) => alive.current && setPast(r)).catch(() => {});
   useEffect(() => { void refreshPast(); }, [book.id]);
 
-  const scope: ReviewScope = kind === "chapter" ? { kind, index: one } : kind === "range" ? { kind, from, to } : kind === "act" ? { kind, index: actIdx } : { kind: "book" };
+  // The pickers start from the book as it was when the page opened, which can be before it finished loading. Use the first real choice until the author picks one.
+  const valid = (i: number) => withText.some((x) => x.i === i);
+  const effOne = valid(one) ? one : withText[0]?.i ?? 0;
+  const effFrom = valid(from) ? from : withText[0]?.i ?? 0;
+  const effTo = valid(to) ? to : withText[Math.min(2, withText.length - 1)]?.i ?? 0;
+  const effAct = actList.some((a) => a.index === actIdx) ? actIdx : actList[0]?.index ?? 0;
+  const scope: ReviewScope = kind === "chapter" ? { kind, index: effOne } : kind === "range" ? { kind, from: effFrom, to: effTo } : kind === "act" ? { kind, index: effAct } : { kind: "book" };
   const pf = useMemo(() => preflight(book, secs, scope, opts, model), [book, secs, kind, one, from, to, actIdx, opts, model]);
   const shown = resolveScope(secs, scope);
 
@@ -103,16 +109,16 @@ export function EditorialReview({ book }: { book: Book }) {
         ))}
       </div>
       {kind === "chapter" && (
-        <select className="input" value={one} onChange={(e) => setOne(Number(e.target.value))}>{withText.map(({ i }) => <option key={i} value={i}>{label(i)}</option>)}</select>
+        <select className="input" value={effOne} onChange={(e) => setOne(Number(e.target.value))}>{withText.map(({ i }) => <option key={i} value={i}>{label(i)}</option>)}</select>
       )}
       {kind === "range" && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          From <select className="input" value={from} onChange={(e) => setFrom(Number(e.target.value))}>{withText.map(({ i }) => <option key={i} value={i}>{label(i)}</option>)}</select>
-          to <select className="input" value={to} onChange={(e) => setTo(Number(e.target.value))}>{withText.map(({ i }) => <option key={i} value={i}>{label(i)}</option>)}</select>
+          From <select className="input" value={effFrom} onChange={(e) => setFrom(Number(e.target.value))}>{withText.map(({ i }) => <option key={i} value={i}>{label(i)}</option>)}</select>
+          to <select className="input" value={effTo} onChange={(e) => setTo(Number(e.target.value))}>{withText.map(({ i }) => <option key={i} value={i}>{label(i)}</option>)}</select>
         </div>
       )}
       {kind === "act" && (
-        <select className="input" value={actIdx} onChange={(e) => setActIdx(Number(e.target.value))}>{actList.map((a) => <option key={a.index} value={a.index}>{a.title}</option>)}</select>
+        <select className="input" value={effAct} onChange={(e) => setActIdx(Number(e.target.value))}>{actList.map((a) => <option key={a.index} value={a.index}>{a.title}</option>)}</select>
       )}
 
       <div className="text-sm space-y-1">
