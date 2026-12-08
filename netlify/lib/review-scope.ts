@@ -151,7 +151,7 @@ export function preflight(
   };
 }
 
-export type FailureKind = "empty_response" | "context_limit" | "timeout" | "api_error" | "malformed_response" | "truncated";
+export type FailureKind = "empty_response" | "context_limit" | "timeout" | "api_error" | "malformed_response" | "truncated" | "rate_limit" | "connection";
 
 export interface Diagnostics {
   provider: "Anthropic";
@@ -166,6 +166,9 @@ export interface Diagnostics {
   failure?: FailureKind;
   reason?: string;
   ms?: number;
+  /** How many times the call was made, and how long the job waited between tries (rate limits and dropped connections are retried). */
+  attempts?: number;
+  waitedSeconds?: number;
 }
 
 /** Sorts a failed provider call into one of the named failure kinds, with a plain-words reason. */
@@ -175,9 +178,26 @@ export function classifyFailure(err: unknown): { kind: FailureKind; reason: stri
   const status = typeof e?.status === "number" ? e.status : undefined;
   if (/timed? ?out|timeout|ETIMEDOUT|aborted|AbortError/i.test(msg) || e?.name === "APIConnectionTimeoutError" || status === 408 || status === 504)
     return { kind: "timeout", reason: "The AI provider did not answer in time. Retry this batch.", status };
+  if (status === 429 || /rate.?limit|too many requests/i.test(msg))
+    return { kind: "rate_limit", reason: "The AI provider's rate limit was reached (too many words in a short time). Wait a minute, then press Retry.", status };
+  if (e?.name === "APIConnectionError" || /connection error|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|fetch failed|socket hang up|network/i.test(msg))
+    return { kind: "connection", reason: "The connection to the AI provider dropped before an answer came back. Press Retry.", status };
+  if (status === 529 || status === 503 || /overloaded/i.test(msg))
+    return { kind: "api_error", reason: "The AI provider is overloaded right now. Wait a minute, then press Retry.", status };
   if (/context|too long|too large|prompt is too|exceed|maximum.*tokens|input length/i.test(msg) || status === 413)
     return { kind: "context_limit", reason: "The request is larger than the model can read in one go. Use a smaller scope or untick some context.", status };
   return { kind: "api_error", reason: msg.slice(0, 300) || "The AI provider returned an error.", status };
+}
+
+/** Rate limits, dropped connections and an overloaded provider usually clear within a minute, so they are tried again. */
+export const isRetryable = (kind: FailureKind, status?: number) => kind === "rate_limit" || kind === "connection" || status === 529 || status === 503;
+
+/** Seconds to wait before the next try: the provider's own retry-after when it gives one, otherwise a minute for rate limits. */
+export function retryDelaySeconds(err: unknown, kind: FailureKind, attempt: number): number {
+  const h = (err as { headers?: { get?: (k: string) => string | null } } | undefined)?.headers;
+  const ra = Number(h?.get?.("retry-after"));
+  if (Number.isFinite(ra) && ra > 0) return Math.min(120, Math.ceil(ra) + 2);
+  return kind === "rate_limit" ? 65 : 8 * attempt;
 }
 
 export type BatchStatus = "pending" | "running" | "done" | "failed";

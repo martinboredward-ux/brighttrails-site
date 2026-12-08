@@ -5,7 +5,7 @@ import { getBook, studioStore } from "../lib/studio-store.ts";
 import { logUsage } from "../lib/studio-settings.ts";
 import { wordCount } from "../lib/integrity.ts";
 import {
-  REVIEW_MODELS, classifyFailure, contextBlock, estimateTokens, manuscriptSums, preflight, readHeader, sameSums,
+  REVIEW_MODELS, classifyFailure, contextBlock, estimateTokens, isRetryable, manuscriptSums, retryDelaySeconds, preflight, readHeader, sameSums,
   type BatchRecord, type ContextOptions, type Diagnostics, type ModelKey, type ReviewRun, type ReviewScope,
 } from "../lib/review-scope.ts";
 
@@ -34,6 +34,7 @@ Rules:
 - Use only the manuscript and context supplied. Do not invent missing information, errors, plot or canon. If the style bible, notes or summaries are not supplied, say what you could not verify.
 - Report only real findings. Never list an item to say that something is fine, consistent or needs no action, and never pad the review. If an area has no findings, write that area's heading followed by "No findings." and move on.
 - Quote the exact manuscript words for each finding, copied character for character. If you cannot quote it exactly, do not report it. Do not correct your own quotation in the text.
+- The SECTION numbers in the manuscript can skip (for example 2, 11 or 21) because empty act divider pages are left out on purpose. A skipped number is not a gap, a truncation or a finding. Do not mention it.
 - Refer to each chapter by its title, for example "Chapter 4 — The Ghost Registry". The SECTION number in the manuscript is only its position in the book; do not use it in findings.
 - Use these severities consistently: Critical (breaks the story or contradicts canon), High (clear error or strong effect on the reader), Medium (worth fixing), Low (small polish). Do not mark a style preference higher than Medium.
 - Mark each finding as an objective error, a stylistic recommendation, or something that needs verification against canon (provisional worldbuilding is not an error).
@@ -69,6 +70,23 @@ async function callClaude(model: string, user: string): Promise<{ text: string; 
     throw e;
   });
   return { text: msg.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim(), stop: msg.stop_reason ?? null, inTok: msg.usage?.input_tokens, outTok: msg.usage?.output_tokens };
+}
+
+const wait = (sec: number) => new Promise<void>((res) => setTimeout(res, process.env.STUDIO_TEST_FAST ? 1 : sec * 1000));
+
+/** One batch call, tried again (up to 4 times) after a rate limit or dropped connection, waiting as the provider asks. Stops waiting once the job is well into its time limit. */
+async function callWithRetry(model: string, user: string, diag: Diagnostics, t0: number) {
+  let waited = 0;
+  for (let attempt = 1; ; attempt++) {
+    diag.attempts = attempt; diag.waitedSeconds = waited;
+    try { return await callClaude(model, user); }
+    catch (e) {
+      const f = classifyFailure(e);
+      const delay = retryDelaySeconds(e, f.kind, attempt);
+      if (attempt >= 4 || !isRetryable(f.kind, f.status) || Date.now() - t0 + delay * 1000 > 12 * 60 * 1000) throw e;
+      await wait(delay); waited += delay;
+    }
+  }
 }
 
 export default async (req: Request): Promise<Response | void> => {
@@ -133,7 +151,7 @@ export default async (req: Request): Promise<Response | void> => {
         if (s === "timeout") throw Object.assign(new Error("Request timed out (simulated)"), { name: "APIConnectionTimeoutError" });
       }
       await logUsage(`text:${diag.model}:editorial_review`);
-      const r: { text: string; stop: string | null; inTok?: number; outTok?: number } = fakeEmpty ? { text: "", stop: "end_turn" } : await callClaude(diag.model, user);
+      const r: { text: string; stop: string | null; inTok?: number; outTok?: number } = fakeEmpty ? { text: "", stop: "end_turn" } : await callWithRetry(diag.model, user, diag, t0);
       diag.responseChars = r.text.length; diag.stopReason = r.stop; diag.inputTokens = r.inTok; diag.outputTokens = r.outTok; diag.httpStatus = 200;
       bt.text = r.text;
       if (!r.text) { diag.failure = "empty_response"; diag.reason = "The AI returned no text."; bt.status = "failed"; }
@@ -148,7 +166,7 @@ export default async (req: Request): Promise<Response | void> => {
       }
     } catch (e) {
       const f = classifyFailure(e);
-      diag.failure = f.kind; diag.reason = f.reason; diag.httpStatus = f.status; bt.status = "failed";
+      diag.failure = f.kind; diag.reason = f.reason + ((diag.attempts ?? 1) > 1 ? ` Tried ${diag.attempts} times, waiting ${diag.waitedSeconds} s in total.` : ""); diag.httpStatus = f.status; bt.status = "failed";
     }
     diag.ms = Date.now() - started; bt.diag = diag; bt.at = new Date().toISOString();
     console.log("studio-review", bt.n, bt.status, JSON.stringify(diag));

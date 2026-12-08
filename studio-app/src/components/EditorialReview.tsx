@@ -77,7 +77,7 @@ export function EditorialReview({ book }: { book: Book }) {
   const chapterNames = (nums: number[]) => nums.map((n) => book.sections[n - 1]?.title || `Section ${n}`).join("; ");
   const diagText = (b: ReviewRun["batches"][number]) => {
     const d = b.diag;
-    return d ? `Provider ${d.provider} · model ${d.model} · request ≈ ${d.requestWords.toLocaleString()} words (≈ ${d.requestTokensEstimated.toLocaleString()} tokens) · response ${d.responseChars.toLocaleString()} characters · HTTP ${d.httpStatus ?? "n/a"} · stop ${d.stopReason ?? "n/a"}${d.ms ? ` · ${(d.ms / 1000).toFixed(1)} s` : ""}${d.failure ? ` · failure: ${d.failure} (${d.reason})` : ""}` : "";
+    return d ? `Provider ${d.provider} · model ${d.model} · request ≈ ${d.requestWords.toLocaleString()} words (≈ ${d.requestTokensEstimated.toLocaleString()} tokens) · response ${d.responseChars.toLocaleString()} characters · HTTP ${d.httpStatus ?? "n/a"} · stop ${d.stopReason ?? "n/a"}${d.ms ? ` · ${(d.ms / 1000).toFixed(1)} s` : ""}${d.attempts && d.attempts > 1 ? ` · tried ${d.attempts} times, waited ${d.waitedSeconds ?? 0} s` : ""}${d.failure ? ` · failure: ${d.failure} (${d.reason})` : ""}` : "";
   };
   const reportText = (withDiag: boolean) => !run ? "" : [
     `Editorial review: ${run.label}`, `Model: ${run.model}`, `Status: ${run.status}`,
@@ -161,7 +161,7 @@ export function EditorialReview({ book }: { book: Book }) {
         <div className="space-y-2 text-sm">
           <div className="font-semibold">
             {run.label} · {run.status === "running" ? "Processing…" : run.status === "done" ? "Complete" : run.status === "partial" ? "Partly complete" : "Failed"}
-            {run.status !== "running" && <span className="ml-2 inline-flex gap-1"><CopyBtn id="report" text={reportText(false)} label="Copy report" /><CopyBtn id="report+diag" text={reportText(true)} label="Copy report + diagnostics" /></span>}
+            <span className="ml-2 inline-flex flex-wrap gap-1"><CopyBtn id="report" text={reportText(false)} label="Copy report" /><CopyBtn id="report+diag" text={reportText(true)} label="Copy report + diagnostics" /></span>
           </div>
           {run.error && <p className="text-accent">{run.error}</p>}
           {run.unchanged === true && <p className="text-green text-xs">Verified: the reviewed chapters, their locks, the Notes and the Style Bible are exactly as they were. This review changed nothing.</p>}
@@ -169,19 +169,23 @@ export function EditorialReview({ book }: { book: Book }) {
           <ul className="space-y-2">
             {run.batches.map((b) => (
               <li key={b.n} className="rounded border border-line p-2">
-                <div className="font-semibold">Batch {b.n} of {run.batches.length} · {chapterNames(b.chapters)} · {statusText[b.status]}</div>
+                <div className="flex flex-wrap items-center gap-2 font-semibold">
+                  <span>Batch {b.n} of {run.batches.length} · {chapterNames(b.chapters)} · {statusText[b.status]}</span>
+                  {b.text && <CopyBtn id={`text${b.n}`} text={b.text} label="Copy this review" />}
+                  {b.diag && <CopyBtn id={`diag${b.n}`} text={diagText(b)} label="Copy diagnostics" />}
+                </div>
                 {b.status === "failed" && <div className="text-accent">{b.diag?.reason ?? "This batch failed."}</div>}
                 {b.incomplete && !/^none\.?$/i.test(b.incomplete) && <div className="text-accent text-xs">AI reports incomplete content: {b.incomplete}</div>}
-                {b.text && <details open={b.status === "done"}><summary className="cursor-pointer text-xs text-muted">Review text</summary><div className="mt-1"><CopyBtn id={`text${b.n}`} text={b.text} label="Copy this review" /></div><div className="whitespace-pre-wrap mt-1">{b.text}</div></details>}
+                {b.text && <details key={`t${b.n}-${b.status}`} open={b.status === "done"}><summary className="cursor-pointer text-xs text-muted">Review text</summary><div className="whitespace-pre-wrap mt-1">{b.text}</div></details>}
                 {b.diag && (
                   <details className="text-xs text-muted"><summary className="cursor-pointer">Diagnostics</summary>
-                    <div className="my-1"><CopyBtn id={`diag${b.n}`} text={diagText(b)} label="Copy diagnostics" /></div>
                     <div>{diagText(b)}</div>
                   </details>
                 )}
               </li>
             ))}
           </ul>
+          <div className="flex flex-wrap gap-1"><CopyBtn id="report-bottom" text={reportText(false)} label="Copy report" /><CopyBtn id="report+diag-bottom" text={reportText(true)} label="Copy report + diagnostics" /></div>
         </div>
       )}
 
