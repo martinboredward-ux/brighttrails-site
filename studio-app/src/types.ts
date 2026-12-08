@@ -90,7 +90,7 @@ export interface GeneratedImage {
   slot?: "puzzle";
 }
 export interface Flag { id: string; sectionId?: string; where: string; note: string; at: string; done?: boolean }
-export interface Snapshot { id: string; at: string; label: string; title: string; subtitle: string; notes: string; styleBible: string; sections: Section[]; /** Cover settings at that moment (older restore points have none, and restoring them leaves the cover alone). */ cover?: CoverSettings; /** Series, matter pages, layout choices and the other project settings at that moment (older restore points have none). */ extra?: SnapshotExtra }
+export interface Snapshot { /** A light entry: the full restore point is stored apart from the book and fetched on demand. */ light?: boolean; sectionCount?: number; bytes?: number; id: string; at: string; label: string; title: string; subtitle: string; notes: string; styleBible: string; sections: Section[]; /** Cover settings at that moment (older restore points have none, and restoring them leaves the cover alone). */ cover?: CoverSettings; /** Series, matter pages, layout choices and the other project settings at that moment (older restore points have none). */ extra?: SnapshotExtra }
 /** Project settings kept in a restore point besides the text. */
 export interface SnapshotExtra { mode: Mode; audience: string; seriesName: string; linkedBookIds: string[]; trim: Trim; workbook: string; studio: Partial<BookStudio> }
 export interface GuideChar { on: boolean; name: string; look: string; voice: string }

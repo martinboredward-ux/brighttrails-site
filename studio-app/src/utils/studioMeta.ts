@@ -1,4 +1,5 @@
 import type { Book, BookStudio, Flag, Snapshot, SnapshotExtra } from "../types";
+import { getSnapshot } from "../api";
 
 export const meta = (b: Book): BookStudio => b.studio ?? {};
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -158,3 +159,19 @@ export const KDP_REMINDERS = [
   "Order a proof copy and have it checked in the US before approving.",
   "Search the exact title on Amazon first; do not use trademarks or reserved names.",
 ];
+
+/** Restore points are stored apart from the book. The book carries a light entry for each; this fetches the full one when needed. */
+export async function loadSnapshot(book: Book, s: Snapshot): Promise<Snapshot> {
+  return s.light ? getSnapshot(book.id, s.id) : s;
+}
+export const snapSections = (s: Snapshot): number => s.sectionCount ?? s.sections.length;
+
+/** After a verified save the server holds the full restore points; keep only light entries in memory so later saves stay small. */
+export function lightenSnapshots(studio: BookStudio | undefined, ids: Set<string>): BookStudio | undefined {
+  if (!studio?.snapshots?.some((s) => !s.light && ids.has(s.id))) return studio;
+  return { ...studio, snapshots: studio.snapshots.map((s) => (s.light || !ids.has(s.id) ? s : { id: s.id, at: s.at, label: s.label, title: "", subtitle: "", notes: "", styleBible: "", sections: [], light: true, sectionCount: s.sections.length, bytes: JSON.stringify(s).length })) };
+}
+
+/** Size of the book as saved (what Netlify's roughly 6 MB limit applies to). */
+export const BOOK_LIMIT_MB = 6, BOOK_WARN_MB = 4, BOOK_RED_MB = 5;
+export const bookMegabytes = (b: Book): number => JSON.stringify(b).length / 1_000_000;

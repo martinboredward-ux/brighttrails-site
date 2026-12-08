@@ -12,7 +12,7 @@ import { scanBanned } from "../banned";
 import { bibleSummary, defaultScenePrompt, mascotName, wrapPrompt } from "../imagePrompts";
 import { findCandidates } from "../utils/assetDetector";
 import { pagePicture } from "../utils/checks";
-import { DEFAULT_LEAD, INTERIOR_LABEL, KDP_COST_NOTE, KDP_REMINDERS, LAUNCH_STEPS, addFlag, bookType, claudePacket, flagsText, isLargeTrim, launchProgress, meta, minPrice, printCost, removeFlag, restoreSnapshot, royalty, seasonPlan, setFlagDone, withSnapshot, type InteriorType } from "../utils/studioMeta";
+import { DEFAULT_LEAD, INTERIOR_LABEL, KDP_COST_NOTE, KDP_REMINDERS, LAUNCH_STEPS, addFlag, bookType, claudePacket, flagsText, isLargeTrim, launchProgress, meta, minPrice, printCost, removeFlag, loadSnapshot, patchFromSnapshot, snapSections, royalty, seasonPlan, setFlagDone, withSnapshot, type InteriorType } from "../utils/studioMeta";
 import { CLAIM_WORDS, PICTURE_TPLS } from "../../../netlify/lib/templates";
 import { CanonPanel, IntegrityPanel, SnapshotCompare } from "../components/IntegrityPanel";
 import { EditorialReview } from "../components/EditorialReview";
@@ -124,10 +124,10 @@ function Snapshots({ book, commit }: Pick<Props, "book" | "commit">) {
       </details>
       <ul className="space-y-1 text-sm">
         {snaps.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center gap-2"><span>{new Date(s.at).toLocaleString()} · {s.label} · {s.sections.length} sections</span>
+          <li key={s.id} className="flex flex-wrap items-center gap-2"><span>{new Date(s.at).toLocaleString()} · {s.label} · {snapSections(s)} sections</span>
             <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" tip="Shows which chapters differ from this restore point, with the added and removed paragraphs." onClick={() => setCmp(cmp === s.id ? null : s.id)}>Compare</TooltipButton>
-            <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" tip="Saves this restore point (not the current book) to your computer as a checked backup file. It stays importable after Studio drops older restore points." onClick={async () => { const bk = await buildBackup(book, s); download(backupFileName(book, s), new Blob([JSON.stringify(bk, null, 1)], { type: "application/json" })); }}>Download</TooltipButton>
-            <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" onClick={() => { if (confirm("Restore this version of the title, notes, style bible, sections and cover settings?")) { const p = restoreSnapshot(book, s.id); if (p) void commit(p); } }}>Restore</TooltipButton>
+            <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" tip="Saves this restore point (not the current book) to your computer as a checked backup file. It stays importable after Studio drops older restore points." onClick={async () => { try { const full = await loadSnapshot(book, s); const bk = await buildBackup(book, full); download(backupFileName(book, s), new Blob([JSON.stringify(bk, null, 1)], { type: "application/json" })); } catch (e) { alert("Could not download this restore point: " + (e instanceof Error ? e.message : String(e))); } }}>Download</TooltipButton>
+            <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" onClick={async () => { if (!confirm("Restore this version of the title, notes, style bible, sections and cover settings?")) return; try { const full = await loadSnapshot(book, s); void commit(patchFromSnapshot(book, full, "Before restoring " + new Date(full.at).toLocaleString())); } catch (e) { alert("Could not restore: " + (e instanceof Error ? e.message : String(e))); } }}>Restore</TooltipButton>
             {cmp === s.id && <div className="w-full"><SnapshotCompare book={book} snapId={s.id} onClose={() => setCmp(null)} /></div>}</li>
         ))}
         {!snaps.length && <li className="text-muted">No restore points yet.</li>}

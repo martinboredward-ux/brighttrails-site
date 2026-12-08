@@ -1,4 +1,4 @@
-import type { Action, Book, GeneratedImage, ImageAspect, ImageProvider, KdpPackage, StylePreset, CoverIdeas } from "./types";
+import type { Action, Book, GeneratedImage, ImageAspect, ImageProvider, KdpPackage, StylePreset, CoverIdeas, Snapshot } from "./types";
 
 const KEY = "studio-password";
 export const getPassword = () => sessionStorage.getItem(KEY) ?? "";
@@ -32,6 +32,8 @@ const unstick = (b: Book): Book =>
     : b;
 export const listBooks = () => call<{ books: Book[] }>("/api/studio/books").then((r) => r.books.map(unstick));
 export const getBook = (id: string) => call<{ book: Book }>(`/api/studio/books/${id}`).then((r) => unstick(r.book));
+/** One restore point in full (the book itself only carries a light entry for each). */
+export const getSnapshot = (bookId: string, id: string) => call<{ snapshot: Snapshot }>(`/api/studio/books/${bookId}/snapshots/${encodeURIComponent(id)}`).then((r) => r.snapshot);
 export const createBook = (b: Partial<Book>) =>
   call<{ book: Book }>("/api/studio/books", { method: "POST", body: JSON.stringify(b) }).then((r) => r.book);
 export interface SaveVerify { notes: { length: number; sha: string }; styleBible: { length: number; sha: string }; sections: { count: number; draftLength: number } }

@@ -269,6 +269,30 @@ export async function putBook(book: Book): Promise<void> {
 
 export async function deleteBook(id: string): Promise<void> {
   await studioStore().delete(key(id));
+  await deleteSnapshotBlobs(id);
+}
+
+// Restore points live in their own blobs (snap/<bookId>/<id>), not inside the book.
+const snapKey = (bookId: string, id: string) => `snap/${bookId}/${id}`;
+const SNAP_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+export async function putSnapshotBlob(bookId: string, snap: Record<string, unknown>): Promise<number> {
+  const id = String(snap.id ?? "");
+  if (!SNAP_ID_RE.test(id)) throw new Error("A restore point has an invalid id, so it was not saved.");
+  const text = JSON.stringify(snap);
+  await studioStore().setJSON(snapKey(bookId, id), snap);
+  const back = await studioStore().get(snapKey(bookId, id), { type: "json" });
+  if (!back || JSON.stringify(back).length !== text.length) throw new Error("A restore point could not be stored completely, so nothing was changed.");
+  return text.length;
+}
+export async function getSnapshotBlob(bookId: string, id: string): Promise<Record<string, unknown> | null> {
+  if (!SNAP_ID_RE.test(id)) return null;
+  return (await studioStore().get(snapKey(bookId, id), { type: "json" })) as Record<string, unknown> | null;
+}
+export async function deleteSnapshotBlobs(bookId: string, ids?: string[]): Promise<void> {
+  const store = studioStore();
+  if (ids) { await Promise.all(ids.filter((i) => SNAP_ID_RE.test(i)).map((i) => store.delete(snapKey(bookId, i)))); return; }
+  const { blobs } = await store.list({ prefix: `snap/${bookId}/` });
+  await Promise.all(blobs.map((b) => store.delete(b.key)));
 }
 
 export async function listBooks(): Promise<Book[]> {

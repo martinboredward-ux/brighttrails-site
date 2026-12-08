@@ -17,6 +17,7 @@ import { TooltipButton } from "./components/TooltipButton";
 import StudioSettings from "./components/StudioSettings";
 import ScrollNav from "./components/ScrollNav";
 import { lineOf } from "./utils/lines";
+import { BOOK_LIMIT_MB, BOOK_RED_MB, BOOK_WARN_MB, bookMegabytes, lightenSnapshots } from "./utils/studioMeta";
 
 const TABS = ["1 · Research & Style Bible", "2 · Book Builder", "3 · Cover Studio", "4 · KDP Package", "5 · A+ Content", "6 · Studio Tools"] as const;
 
@@ -100,6 +101,8 @@ export default function App() {
   const [saveNote, setSaveNote] = useState("");
   /** The book as the server last had it. A save sends only the fields that differ from this. */
   const baseRef = useRef<Book | null>(null);
+  // Book size is measured when a book opens and after each save, not on every keystroke.
+  const [mb, setMb] = useState(0);
   const assets = useRef<ExportAssets>({ pdf: null });
   const bookRef = useRef<Book | null>(null);
   bookRef.current = book;
@@ -158,9 +161,12 @@ export default function App() {
         setSaveFail(`SAVE NOT VERIFIED. ${problems.join(". ")}. Your text is still on this page: do not refresh, and keep a copy of it.`);
         return null;
       }
-      baseRef.current = b;
+      // The server now holds any new restore points in full, apart from the book; keep only light entries here so later saves stay small.
+      const sent = new Set((b.studio?.snapshots ?? []).filter((x) => !x.light).map((x) => x.id));
+      const lightStudio = "studio" in patch ? lightenSnapshots(b.studio, sent) : b.studio;
+      baseRef.current = lightStudio === b.studio ? b : { ...b, studio: lightStudio };
       const edited = bookRef.current !== b; // typed more while the save was running
-      setBook((cur) => (cur && cur.id === saved.id ? { ...cur, slug: saved.slug, updatedAt: saved.updatedAt } : cur));
+      setBook((cur) => (cur && cur.id === saved.id ? { ...cur, slug: saved.slug, updatedAt: saved.updatedAt, ...(lightStudio !== b.studio && cur.studio ? { studio: lightenSnapshots(cur.studio, sent) } : {}) } : cur));
       setBooks((bs) => bs.map((x) => (x.id === saved.id ? { ...x, title: saved.title } : x)));
       setDirty(edited);
       setSaveFail("");
@@ -183,6 +189,7 @@ export default function App() {
 
   // Whenever a different book is opened, what is on screen is what the server has.
   useEffect(() => { baseRef.current = bookRef.current; setSaveFail(""); setSaveNote(""); }, [book?.id]);
+  useEffect(() => { if (bookRef.current) setMb(bookMegabytes(bookRef.current)); }, [book?.id, saveNote]);
 
   // Poll while a background job is running, then pull in the finished work.
   const running = book?.jobStatus === "running";
@@ -311,6 +318,7 @@ export default function App() {
                     {STAGES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
                   </select>
                 </label>
+                {(() => { return <span className={`text-xs ${mb >= BOOK_RED_MB ? "font-semibold text-red-700" : mb >= BOOK_WARN_MB ? "text-accent" : "text-muted"}`} title={`Size of this book as Studio saves it. The server refuses a save of about ${BOOK_LIMIT_MB} MB. Studio warns at ${BOOK_WARN_MB} MB and refuses to grow the book past 5.2 MB. Restore points are stored apart and do not count.`}>Book {mb.toFixed(1)} MB of {BOOK_LIMIT_MB}{mb >= BOOK_RED_MB ? " · almost full" : mb >= BOOK_WARN_MB ? " · getting large" : ""}</span>; })()}
                 {dirty && <span className="text-xs text-accent">Unsaved changes</span>}
                 {saveNote && !dirty && !saveFail && <span className="text-xs text-muted">{saveNote}</span>}
                 <TooltipButton className="btn-alt" onClick={save} disabled={!dirty || saving || running}>{saving ? "Saving…" : "Save"}</TooltipButton>

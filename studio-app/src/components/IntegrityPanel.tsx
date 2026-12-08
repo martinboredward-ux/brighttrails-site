@@ -1,8 +1,8 @@
-import { useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
 import type { Book, Section, Snapshot } from "../types";
 import { TooltipButton } from "./TooltipButton";
 import { checkRevision, checksum, fingerprint, paragraphDiff, verifyAgainst, wordCount, type DiffOp } from "../../../netlify/lib/integrity";
-import { meta, withSnapshot } from "../utils/studioMeta";
+import { loadSnapshot, meta, withSnapshot } from "../utils/studioMeta";
 import { readRules, scanCanon, type CanonHit } from "../../../netlify/lib/canon";
 
 interface Props { book: Book; commit: (p: Partial<Book>) => Promise<void> }
@@ -82,7 +82,17 @@ function Diff({ ops }: { ops: DiffOp[] }) {
 
 /** Shows what changed between a restore point and the book as it is now, chapter by chapter. */
 export function SnapshotCompare({ book, snapId, snap: given, onClose }: { book: Book; snapId?: string; snap?: Snapshot; onClose: () => void }) {
-  const snap = given ?? (meta(book).snapshots ?? []).find((s) => s.id === snapId);
+  const found = given ?? (meta(book).snapshots ?? []).find((s) => s.id === snapId);
+  const [full, setFull] = useState<Snapshot | null>(found && !found.light ? found : null);
+  const [loadErr, setLoadErr] = useState("");
+  useEffect(() => {
+    if (!found) return;
+    if (!found.light) { setFull(found); return; }
+    let live = true;
+    loadSnapshot(book, found).then((f) => { if (live) setFull(f); }).catch((e) => { if (live) setLoadErr(e instanceof Error ? e.message : String(e)); });
+    return () => { live = false; };
+  }, [found?.id, found?.light]); // eslint-disable-line react-hooks/exhaustive-deps
+  const snap = full ?? undefined;
   const [openId, setOpenId] = useState<string | null>(null);
   const changes = useMemo(() => {
     if (!snap) return [];
@@ -94,7 +104,7 @@ export function SnapshotCompare({ book, snapId, snap: given, onClose }: { book: 
       return { id, title: (after ?? before)!.title, before: before ? wordCount(b) : null, after: after ? wordCount(a) : null, b, a };
     }).filter((x): x is NonNullable<typeof x> => !!x);
   }, [snap, book.sections]);
-  if (!snap) return null;
+  if (!snap) return found ? <p className="mt-2 text-sm text-muted">{loadErr ? `Could not load this restore point: ${loadErr}` : "Loading this restore point…"}</p> : null;
   return (
     <div className="mt-2 space-y-1 rounded border border-line p-2">
       <div className="flex items-center gap-2"><strong className="text-sm">Changes since “{snap.label}” ({new Date(snap.at).toLocaleString()})</strong><TooltipButton className="text-xs underline" onClick={onClose}>Close</TooltipButton></div>
