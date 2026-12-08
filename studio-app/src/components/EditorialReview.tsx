@@ -26,6 +26,7 @@ export function EditorialReview({ book }: { book: Book }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [past, setPast] = useState<ReviewListItem[]>([]);
+  const [copied, setCopied] = useState("");
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const refreshPast = () => listReviews(book.id).then((r) => alive.current && setPast(r)).catch(() => {});
@@ -58,11 +59,22 @@ export function EditorialReview({ book }: { book: Book }) {
     finally { setBusy(false); void refreshPast(); }
   };
   const open = async (id: string) => { setErr(""); try { setRun(await getReviewRun(book.id, id)); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } };
-  const copy = () => {
-    if (!run) return;
-    const txt = [`Editorial review: ${run.label}`, `Model: ${run.model}`, ...run.batches.map((b) => `\n--- Batch ${b.n} (${b.status}) ---\n${b.text ?? b.diag?.reason ?? ""}`)].join("\n");
-    void navigator.clipboard?.writeText(txt);
+  const put = (what: string, text: string) => {
+    const done = () => { setCopied(what); setTimeout(() => setCopied((c) => (c === what ? "" : c)), 2000); };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, () => setErr("Could not copy. Select the text and copy it by hand."));
+    else setErr("Copying is not available in this browser. Select the text and copy it by hand.");
   };
+  const diagText = (b: ReviewRun["batches"][number]) => {
+    const d = b.diag;
+    return d ? `Provider ${d.provider} · model ${d.model} · request ≈ ${d.requestWords.toLocaleString()} words (≈ ${d.requestTokensEstimated.toLocaleString()} tokens) · response ${d.responseChars.toLocaleString()} characters · HTTP ${d.httpStatus ?? "n/a"} · stop ${d.stopReason ?? "n/a"}${d.ms ? ` · ${(d.ms / 1000).toFixed(1)} s` : ""}${d.failure ? ` · failure: ${d.failure} (${d.reason})` : ""}` : "";
+  };
+  const reportText = (withDiag: boolean) => !run ? "" : [
+    `Editorial review: ${run.label}`, `Model: ${run.model}`, `Status: ${run.status}`,
+    ...run.batches.map((b) => `\n--- Batch ${b.n} of ${run.batches.length} (chapters ${b.chapters.join(", ")}; ${b.status}) ---\n${b.text ?? b.diag?.reason ?? ""}${withDiag && b.diag ? `\n\n[Diagnostics] ${diagText(b)}` : ""}`),
+  ].join("\n");
+  const CopyBtn = ({ id, text, label }: { id: string; text: string; label: string }) => (
+    <button type="button" className="rounded border border-line px-2 py-0.5 text-xs hover:bg-black/10" onClick={() => put(id, text)}>{copied === id ? "Copied ✓" : label}</button>
+  );
 
   const failed = run?.batches.filter((b) => b.status === "failed").length ?? 0;
   const unreached = run?.batches.filter((b) => b.status === "pending").length ?? 0;
@@ -131,7 +143,7 @@ export function EditorialReview({ book }: { book: Book }) {
         <div className="space-y-2 text-sm">
           <div className="font-semibold">
             {run.label} · {run.status === "running" ? "Processing…" : run.status === "done" ? "Complete" : run.status === "partial" ? "Partly complete" : "Failed"}
-            {run.status !== "running" && <button type="button" className="ml-2 text-xs text-accent underline" onClick={copy}>Copy report</button>}
+            {run.status !== "running" && <span className="ml-2 inline-flex gap-1"><CopyBtn id="report" text={reportText(false)} label="Copy report" /><CopyBtn id="report+diag" text={reportText(true)} label="Copy report + diagnostics" /></span>}
           </div>
           {run.error && <p className="text-accent">{run.error}</p>}
           {run.unchanged === true && <p className="text-green text-xs">Verified: the reviewed chapters and their locks are exactly as they were. This review changed nothing.</p>}
@@ -142,9 +154,10 @@ export function EditorialReview({ book }: { book: Book }) {
                 <div className="font-semibold">Batch {b.n} of {run.batches.length} · chapters {b.chapters.join(", ")} · {statusText[b.status]}</div>
                 {b.status === "failed" && <div className="text-accent">{b.diag?.reason ?? "This batch failed."}</div>}
                 {b.incomplete && !/^none\.?$/i.test(b.incomplete) && <div className="text-accent text-xs">AI reports incomplete content: {b.incomplete}</div>}
-                {b.text && <details open={b.status === "done"}><summary className="cursor-pointer text-xs text-muted">Review text</summary><div className="whitespace-pre-wrap mt-1">{b.text}</div></details>}
+                {b.text && <details open={b.status === "done"}><summary className="cursor-pointer text-xs text-muted">Review text</summary><div className="mt-1"><CopyBtn id={`text${b.n}`} text={b.text} label="Copy this review" /></div><div className="whitespace-pre-wrap mt-1">{b.text}</div></details>}
                 {b.diag && (
                   <details className="text-xs text-muted"><summary className="cursor-pointer">Diagnostics</summary>
+                    <div className="my-1"><CopyBtn id={`diag${b.n}`} text={diagText(b)} label="Copy diagnostics" /></div>
                     <div>Provider {b.diag.provider} · model {b.diag.model} · request ≈ {b.diag.requestWords.toLocaleString()} words (≈ {b.diag.requestTokensEstimated.toLocaleString()} tokens) · response {b.diag.responseChars.toLocaleString()} characters · HTTP {b.diag.httpStatus ?? "n/a"} · stop {b.diag.stopReason ?? "n/a"} · {b.diag.ms ? `${(b.diag.ms / 1000).toFixed(1)} s` : ""}{b.diag.failure ? ` · failure: ${b.diag.failure} (${b.diag.reason})` : ""}</div>
                   </details>
                 )}
