@@ -38,7 +38,22 @@ export default async (req: Request): Promise<Response> => {
     if (used >= guestCap()) return json({ error: `Today's Ask Claude limit (${guestCap()} messages) is used up. It resets at midnight UTC.` }, 429);
   }
 
-  const secs = book.sections.slice(0, 60).map((s, i) => `${i + 1}. ${clip(s.title, 100)}: ${clip(s.summary, 400)}${s.draft?.trim() ? `\n   DRAFT: ${clip(s.draft, 2500)}` : ""}`).join("\n");
+  // Chapters the author names ("Chapter 1: Blood on the Reef", "section 4") are sent in full so a review sees the whole text.
+  // The rest are shortened evenly to fit one budget, so the end of a long book is no longer cut off.
+  const asked = msgs[msgs.length - 1].content.toLowerCase();
+  const focus = new Set<number>();
+  book.sections.forEach((s, i) => {
+    const bare = s.title.toLowerCase().replace(/^\s*chapter\s*\d+\s*[:.\-\u2013\u2014]?\s*/, "").trim();
+    if (bare.length >= 6 && asked.includes(bare)) focus.add(i);
+    for (const m of asked.matchAll(/\b(?:chapter|ch\.?)\s*(\d{1,3})\b/g)) if (new RegExp(`^\\s*(chapter|ch\\.?)\\s*${Number(m[1])}\\b`, "i").test(s.title)) focus.add(i);
+  });
+  for (const m of asked.matchAll(/\bsection\s*(\d{1,3})\b/g)) { const k = Number(m[1]) - 1; if (k >= 0 && k < book.sections.length) focus.add(k); }
+  const focusList = [...focus].slice(0, 3);
+  const BUDGET = 120000;
+  const focusChars = focusList.reduce((n, i) => n + Math.min(book.sections[i].draft?.length ?? 0, 45000), 0);
+  const others = Math.max(1, Math.min(book.sections.length, 80) - focusList.length);
+  const per = Math.max(300, Math.min(2500, Math.floor((BUDGET - focusChars - 6000) / others) - 450));
+  const secs = book.sections.slice(0, 80).map((s, i) => `${i + 1}. ${clip(s.title, 100)}: ${clip(s.summary, 400)}${s.draft?.trim() ? `\n   DRAFT${focusList.includes(i) ? " (FULL TEXT)" : ""}: ${clip(s.draft, focusList.includes(i) ? 45000 : per)}` : ""}`).join("\n");
   const reserved = reservedPromptBlock(await getReserved(), book);
   const system = `You are a writing partner helping an author inside Bright Trails Studio, a book-building tool. Answer the author's questions and suggest edits for this one book. Be concrete and brief. When you suggest new text, give it ready to paste. You cannot change the book yourself, so say which section to paste it into. Stay faithful to the author's story and voice; do not invent plot the author has not written.
 
@@ -50,15 +65,23 @@ ${clip(book.styleBible, 6000) || "(none)"}
 NOTES:
 ${clip(book.notes, 2000) || "(none)"}
 SECTIONS:
-${secs || "(none yet)"}`.slice(0, 70000);
+${secs || "(none yet)"}`.slice(0, BUDGET + 20000);
 
   try {
     const which = b.model === "sonnet" ? "sonnet" : "haiku";
     await logUsage(guest ? "chat:guest" : `chat:owner`);
     await logUsage(`text:${MODELS[which]}:chat`);
-    const msg = await new Anthropic().messages.create({ model: MODELS[which], max_tokens: 1400, system, messages: msgs });
+    // Short questions get a short answer. A long request (a multi-part review) gets more room.
+    const roomy = msgs[msgs.length - 1].content.length > 400 || focusList.length > 0;
+    const msg = await new Anthropic().messages.create({ model: MODELS[which], max_tokens: roomy ? 3200 : 1400, system, messages: msgs });
     const reply = msg.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim();
-    return json({ reply: reply || "(No answer came back. Try asking again.)" });
+    if (!reply) {
+      const why = msg.stop_reason === "max_tokens"
+        ? "The answer ran out of length before any text came out. Ask for part of it at a time (for example items 1 to 5, then 6 to 10), or switch to Sonnet."
+        : "No answer came back. Try asking again, or ask for a smaller part.";
+      return json({ reply: `(${why})` });
+    }
+    return json({ reply: msg.stop_reason === "max_tokens" ? `${reply}\n\n(Cut off at the length limit. Ask me to continue, or ask for the remaining items.)` : reply });
   } catch (err) {
     return json({ error: err instanceof Error ? err.message : String(err) }, 500);
   }
