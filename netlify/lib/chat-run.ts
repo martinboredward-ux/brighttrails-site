@@ -72,7 +72,7 @@ ${secs || "(none yet)"}`.slice(0, BUDGET + 20000);
     // Thinking is turned off so it cannot use up the answer budget; if the model rejects that setting, ask again without it.
     let thinkingOff = true;
     const msg = await client.messages.create({ ...params, thinking: { type: "disabled" } }).catch((e) => {
-      if (/thinking/i.test(String(e?.message ?? e))) { thinkingOff = false; return client.messages.create(params); }
+      if (/thinking/i.test(String(e?.message ?? e))) { thinkingOff = false; return client.messages.create({ ...params, output_config: { effort: "low" } }); }
       throw e;
     });
     const reply = msg.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim();
@@ -84,7 +84,7 @@ ${secs || "(none yet)"}`.slice(0, BUDGET + 20000);
         : "No answer came back. Try asking again, or ask for a smaller part.";
       return out({ reply: `(${why})\n\n[Details for Edward's helper: ${note}]` });
     }
-    return out({ reply: msg.stop_reason === "max_tokens" ? `${reply}\n\n(Cut off at the length limit. Ask me to continue, or ask for the remaining items.)` : reply });
+    return out({ reply: msg.stop_reason === "max_tokens" ? `${reply}\n\n(Cut off at the length limit. Ask me to continue, or ask for the remaining items.)\n[Details for Edward's helper: ${note}]` : reply });
   } catch (err) {
     return out({ error: err instanceof Error ? err.message : String(err) }, 500);
   }
