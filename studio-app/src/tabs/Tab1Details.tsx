@@ -1,5 +1,6 @@
 import { TRIMS } from "../utils/trims";
 import BibleHealth from "../components/BibleHealth";
+import { TextCounts } from "../components/StepGuide";
 import { useState } from "react";
 import type { Book, GuideChar } from "../types";
 import CharacterLibrary from "../components/CharacterLibrary";
@@ -191,6 +192,7 @@ export default function Tab1Details({ book, books, update, commit, fail, locked 
         </div>
         <p className="text-xs text-muted">Voice, visuals, characters and layout rules. The Book Builder sends this with every section it drafts. {locked && "Locked while an AI job is running."}</p>
         <textarea className="field min-h-[26rem] font-mono" value={book.styleBible} readOnly={locked} onChange={(e) => update({ styleBible: e.target.value })} placeholder="Generate an outline in the Book Builder to draft this, or write your own." />
+        <TextCounts text={book.styleBible} />
         <BibleHealth bible={book.styleBible} />
       </section>
 

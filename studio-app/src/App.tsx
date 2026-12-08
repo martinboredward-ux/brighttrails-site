@@ -74,6 +74,13 @@ const OPEN_KEY = "studio-open-groups";
 const readOpen = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}") as Record<string, boolean>; } catch { return {}; } };
 const stageLabel = (id: string) => STAGES.find((x) => x.id === id)?.label ?? "Idea";
 
+/** Fields a save never needs to send: the server owns them. */
+const SAVE_SKIP = new Set(["id", "slug", "createdAt", "updatedAt", "jobStatus", "jobAction", "jobError", "jobUpdatedAt", "images", "owner"]);
+async function sha256(t: string): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
 export default function App() {
   const [theme, toggleTheme] = useTheme();
   const [authed, setAuthed] = useState(!!getPassword());
@@ -87,6 +94,12 @@ export default function App() {
   const setGroup = (m: string, v: boolean) => setOpenGroups((o) => { const n = { ...o, [m]: v }; try { localStorage.setItem(OPEN_KEY, JSON.stringify(n)); } catch { /* storage unavailable */ } return n; });
   const setAllGroups = (v: boolean) => { const n = Object.fromEntries(GROUPS.map((g) => [g.mode, v])); setOpenGroups(n); try { localStorage.setItem(OPEN_KEY, JSON.stringify(n)); } catch { /* storage unavailable */ } };
   const [saving, setSaving] = useState(false);
+  /** Set when a save fails or the server's stored copy does not match what was sent. Stays on screen until a save succeeds. */
+  const [saveFail, setSaveFail] = useState("");
+  /** One line proving the last save: the server's stored length of Notes and Style Bible. */
+  const [saveNote, setSaveNote] = useState("");
+  /** The book as the server last had it. A save sends only the fields that differ from this. */
+  const baseRef = useRef<Book | null>(null);
   const assets = useRef<ExportAssets>({ pdf: null });
   const bookRef = useRef<Book | null>(null);
   bookRef.current = book;
@@ -122,15 +135,54 @@ export default function App() {
   const save = useCallback(async (): Promise<Book | null> => {
     const b = bookRef.current;
     if (!b) return null;
+    // Send only what changed since the server's copy. A whole 5 MB book in one request can be refused (413) and loses edits.
+    const base = baseRef.current && baseRef.current.id === b.id ? baseRef.current : null;
+    const patch: Record<string, unknown> = {};
+    for (const k of Object.keys(b)) {
+      if (SAVE_SKIP.has(k)) continue;
+      const cur = (b as unknown as Record<string, unknown>)[k];
+      if (!base || JSON.stringify(cur) !== JSON.stringify((base as unknown as Record<string, unknown>)[k])) patch[k] = cur;
+    }
+    if (base && !Object.keys(patch).length) { setDirty(false); return b; }
     setSaving(true);
     try {
-      const saved = await saveBook(b);
+      const { book: saved, verify } = await saveBook(b.id, patch as Partial<Book>);
+      const problems: string[] = [];
+      if ("notes" in patch && (verify.notes.length !== b.notes.length || verify.notes.sha !== (await sha256(b.notes)))) problems.push(`Notes: this page has ${b.notes.length.toLocaleString()} characters, the server stored ${verify.notes.length.toLocaleString()}`);
+      if ("styleBible" in patch && (verify.styleBible.length !== b.styleBible.length || verify.styleBible.sha !== (await sha256(b.styleBible)))) problems.push(`Style Bible: this page has ${b.styleBible.length.toLocaleString()} characters, the server stored ${verify.styleBible.length.toLocaleString()}`);
+      if ("sections" in patch) {
+        const drafts = b.sections.reduce((n, x) => n + (x.draft ?? "").length, 0);
+        if (verify.sections.count !== b.sections.length || verify.sections.draftLength !== drafts) problems.push(`Sections: this page has ${b.sections.length} sections and ${drafts.toLocaleString()} draft characters, the server stored ${verify.sections.count} and ${verify.sections.draftLength.toLocaleString()}`);
+      }
+      if (problems.length) {
+        setSaveFail(`SAVE NOT VERIFIED. ${problems.join(". ")}. Your text is still on this page: do not refresh, and keep a copy of it.`);
+        return null;
+      }
+      baseRef.current = b;
+      const edited = bookRef.current !== b; // typed more while the save was running
       setBook((cur) => (cur && cur.id === saved.id ? { ...cur, slug: saved.slug, updatedAt: saved.updatedAt } : cur));
       setBooks((bs) => bs.map((x) => (x.id === saved.id ? { ...x, title: saved.title } : x)));
-      setDirty(false);
-      return saved;
-    } catch (e) { fail(e); return null; } finally { setSaving(false); }
+      setDirty(edited);
+      setSaveFail("");
+      setSaveNote(`Saved and verified at ${new Date().toLocaleTimeString()}: Notes ${verify.notes.length.toLocaleString()} characters · Style Bible ${verify.styleBible.length.toLocaleString()} characters · ${verify.sections.count} sections`);
+      return b;
+    } catch (e) {
+      if (e instanceof AuthError) { fail(e); return null; }
+      setSaveFail(`NOT SAVED. ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    } finally { setSaving(false); }
   }, [fail]);
+
+  // The browser asks before closing or refreshing while there are unsaved changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty]);
+
+  // Whenever a different book is opened, what is on screen is what the server has.
+  useEffect(() => { baseRef.current = bookRef.current; setSaveFail(""); setSaveNote(""); }, [book?.id]);
 
   // Poll while a background job is running, then pull in the finished work.
   const running = book?.jobStatus === "running";
@@ -140,6 +192,7 @@ export default function App() {
     const t = setInterval(async () => {
       try {
         const fresh = await getBook(bookId);
+        if (baseRef.current && baseRef.current.id === bookId) baseRef.current = fresh.jobStatus !== "running" ? fresh : { ...baseRef.current, jobStatus: fresh.jobStatus, jobAction: fresh.jobAction, sections: fresh.sections };
         if (fresh.jobStatus !== "running") {
           setBook((cur) => (cur && cur.id === bookId ? { ...cur, ...fresh, ...(dirtyRef.current ? { title: cur.title, subtitle: cur.subtitle, audience: cur.audience, notes: cur.notes } : {}) } : cur));
         } else {
@@ -229,6 +282,9 @@ export default function App() {
 
       <ScrollNav />
       <main className="min-w-0 flex-1 space-y-4">
+        {saveFail && (
+          <div role="alert" className="sticky top-2 z-40 rounded-lg border-2 border-red-500 bg-red-950 p-3 text-base font-bold text-red-100 shadow-lg">{saveFail}</div>
+        )}
         {error && (
           <div className="card flex items-start justify-between gap-3 border-accent/40 text-sm text-accent">
             <span>{error}</span>
@@ -256,6 +312,7 @@ export default function App() {
                   </select>
                 </label>
                 {dirty && <span className="text-xs text-accent">Unsaved changes</span>}
+                {saveNote && !dirty && !saveFail && <span className="text-xs text-muted">{saveNote}</span>}
                 <TooltipButton className="btn-alt" onClick={save} disabled={!dirty || saving || running}>{saving ? "Saving…" : "Save"}</TooltipButton>
                 <TooltipButton className="btn" onClick={exportZip}>Export .ZIP Bundle</TooltipButton>
                 <TooltipButton className="btn-alt" onClick={del}>Delete</TooltipButton>

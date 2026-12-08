@@ -213,8 +213,10 @@ export interface ReviewRun {
 }
 
 /** The checksum of each chapter's text, used to prove the review changed nothing. */
-export function manuscriptSums(sections: ReviewSection[], idxs: number[]): Record<string, string> {
+export function manuscriptSums(sections: ReviewSection[], idxs: number[], texts?: { notes?: string; styleBible?: string }): Record<string, string> {
   const o: Record<string, string> = {};
+  // Notes and Style Bible are only read by a review. Their checksums prove they were not changed either.
+  if (texts) { o.__notes = fingerprint(texts.notes ?? "").sum; o.__styleBible = fingerprint(texts.styleBible ?? "").sum; }
   for (const i of idxs) o[sections[i].id] = fingerprint(sections[i].draft ?? "").sum + `|${sections[i].locked ? "L" : ""}|${sections[i].lockFp?.sum ?? ""}`;
   return o;
 }

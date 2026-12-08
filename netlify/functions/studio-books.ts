@@ -1,4 +1,5 @@
 import type { Config } from "@netlify/functions";
+import { createHash } from "node:crypto";
 import { checkAuth, getRole, json } from "../lib/studio-auth.ts";
 import {
   IMAGE_ID_RE,
@@ -24,6 +25,18 @@ const EDITABLE: (keyof Book)[] = [
   "previousStyleBibleBackup", "previousSectionsBackup", "nameplateLabel", "cover",
   "preReviewFixes", "preReviewSelected", "reviewFixes", "reviewSelected", "lastApplied", "approvedAt", "ignoredAssetNames", "cornerPropId", "stage", "studio",
 ];
+
+const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+/** Length and SHA-256 of the fields that matter most, plus a section count and total draft length. */
+function verifyOf(b: Book) {
+  const notes = String(b.notes ?? ""), bible = String(b.styleBible ?? "");
+  const drafts = Array.isArray(b.sections) ? b.sections.reduce((n, x) => n + String(x?.draft ?? "").length, 0) : 0;
+  return {
+    notes: { length: notes.length, sha: sha(notes) },
+    styleBible: { length: bible.length, sha: sha(bible) },
+    sections: { count: Array.isArray(b.sections) ? b.sections.length : 0, draftLength: drafts },
+  };
+}
 
 function idFromPath(req: Request): string | null {
   const parts = new URL(req.url).pathname.split("/").filter(Boolean);
@@ -82,7 +95,10 @@ export default async (req: Request): Promise<Response> => {
       next.slug = slugify(next.title);
       next.updatedAt = new Date().toISOString();
       await putBook(next);
-      return json({ book: next });
+      // Read the stored copy back and report its size and checksum, so the browser can prove the whole text was kept.
+      // The reply is small on purpose: sending the whole book back made saves slow and pushed them toward the size limit.
+      const stored = (await getBook(id)) ?? next;
+      return json({ book: { id: stored.id, slug: stored.slug, title: stored.title, updatedAt: stored.updatedAt }, verify: verifyOf(stored) });
     }
 
     if (req.method === "DELETE" && id) {

@@ -32,7 +32,10 @@ const key = (bookId: string, id: string) => `review/${bookId}/${id}`;
 const SYSTEM = `You are a developmental and line editor reviewing part of a novel for its author. Your review is strictly read-only: you never rewrite or regenerate chapters, and every fix you give is an option for the author to approve.
 Rules:
 - Use only the manuscript and context supplied. Do not invent missing information, errors, plot or canon. If the style bible, notes or summaries are not supplied, say what you could not verify.
-- Quote the exact manuscript words for each finding. If you cannot quote it, do not report it.
+- Report only real findings. Never list an item to say that something is fine, consistent or needs no action, and never pad the review. If an area has no findings, write that area's heading followed by "No findings." and move on.
+- Quote the exact manuscript words for each finding, copied character for character. If you cannot quote it exactly, do not report it. Do not correct your own quotation in the text.
+- Refer to each chapter by its title, for example "Chapter 4 — The Ghost Registry". The SECTION number in the manuscript is only its position in the book; do not use it in findings.
+- Use these severities consistently: Critical (breaks the story or contradicts canon), High (clear error or strong effect on the reader), Medium (worth fixing), Low (small polish). Do not mark a style preference higher than Medium.
 - Mark each finding as an objective error, a stylistic recommendation, or something that needs verification against canon (provisional worldbuilding is not an error).
 - If a chapter looks incomplete (it stops mid-sentence, has missing sections, or ends abruptly), say so plainly under INCOMPLETE CONTENT.
 Begin your answer with exactly these two parts, then the review:
@@ -41,7 +44,7 @@ CHAPTERS REVIEWED:
 
 INCOMPLETE CONTENT: None, or a plain description of what looks incomplete.
 
-Then, for each area you were asked to evaluate, give findings as: Severity (Critical, High, Medium or Low); Exact quotation; The issue; Proposed correction; Continuity implications; Objective error, stylistic recommendation or needs verification. End with a prioritized editorial action list for this batch.`;
+Then, for each area you were asked to evaluate, give findings as: Severity (Critical, High, Medium or Low); Exact quotation; The issue; Proposed correction; Continuity implications; Objective error, stylistic recommendation or needs verification. End with a prioritized editorial action list for this batch that contains only the real findings above, most important first, each naming its chapter by title.`;
 
 const AREAS = [
   "Canon and historical continuity", "Character consistency", "Biological and engineering limitations", "Point-of-view consistency",
@@ -93,7 +96,7 @@ export default async (req: Request): Promise<Response | void> => {
       id, bookId, createdAt: now, updatedAt: now, status: "running", label: pf.label, scope, options, focus: String(b.focus ?? "").slice(0, 1500), model,
       chapters: pf.chapters, skipped: pf.skipped,
       batches: pf.batches.map((idx, n) => ({ n: n + 1, chapters: idx.map((i) => i + 1), status: "pending" as const })),
-      before: manuscriptSums(book.sections, pf.batches.flat()),
+      before: manuscriptSums(book.sections, pf.batches.flat(), book),
     };
     if (pf.problems.length || !pf.batches.length) {
       run.status = "failed"; run.error = pf.problems.join(" ") || "Nothing to review.";
@@ -102,6 +105,8 @@ export default async (req: Request): Promise<Response | void> => {
     }
   } else {
     run.status = "running"; run.error = undefined; run.unchanged = undefined;
+    // The proof covers this attempt only: take a fresh baseline, so edits made between the first run and the retry are not mistaken for changes by the review.
+    run.before = manuscriptSums(book.sections, run.batches.flatMap((x) => x.chapters.map((n) => n - 1)), book);
     for (const bt of run.batches) if (bt.status !== "done") bt.status = "pending";
   }
   await save();
@@ -152,7 +157,7 @@ export default async (req: Request): Promise<Response | void> => {
 
   // Prove the review changed nothing: the chapters (and their locks) must be exactly as they were.
   const after = await getBook(bookId);
-  run.unchanged = after ? sameSums(run.before, manuscriptSums(after.sections, run.batches.flatMap((x) => x.chapters.map((n) => n - 1)))) : undefined;
+  run.unchanged = after ? sameSums(run.before, manuscriptSums(after.sections, run.batches.flatMap((x) => x.chapters.map((n) => n - 1)), after)) : undefined;
   const done = run.batches.filter((x) => x.status === "done").length;
   const pending = run.batches.filter((x) => x.status === "pending").length;
   run.status = done === run.batches.length ? "done" : done > 0 ? "partial" : "failed";

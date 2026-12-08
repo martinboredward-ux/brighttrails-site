@@ -45,6 +45,12 @@ export default function StepGuide({ book }: Props) {
   );
 }
 
+/** Live size of a text box, so a cut-off paste or a short copy is obvious at a glance. */
+export function TextCounts({ text }: { text: string }) {
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  return <p className="hint">{text.length.toLocaleString()} characters · {words.toLocaleString()} words</p>;
+}
+
 /** 1A: the Notes box. */
 export function NotesCard({ book, update, locked }: { book: Book; update: (p: Partial<Book>) => void; locked: boolean }) {
   return (
@@ -53,6 +59,7 @@ export function NotesCard({ book, update, locked }: { book: Book; update: (p: Pa
         <label className="label">Notes (your idea, rough is fine)</label>
         <textarea className="field min-h-48" value={book.notes} readOnly={locked} onChange={(e) => update({ notes: e.target.value })}
           placeholder={"Type messy ideas here. Or write storyline choices like:\nOption A: ...\nOption B: ...\nThe review in 1D compares them and recommends one."} />
+        <TextCounts text={book.notes} />
       </div>
     </section>
   );

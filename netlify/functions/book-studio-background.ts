@@ -623,6 +623,8 @@ Return ONLY JSON: {"review": string, "reviewFixes": [{"id": string, "title": str
       const picked = (book.preReviewFixes ?? []).filter((f) => (book.preReviewSelected ?? []).includes(f.id));
       const extra = book.reviewDirection?.trim();
       if (!picked.length && !extra) throw new Error("Tick at least one fix, or type extra instructions, then apply.");
+      // The AI rewrite is capped at 12,000 characters of Notes and 8,000 of Style Bible. A longer document would be cut short, so refuse instead.
+      if (book.notes.length > 12000 || book.styleBible.length > 8000) throw new Error(`Apply is switched off for this book because the Notes (${book.notes.length.toLocaleString()} characters) or Style Bible (${book.styleBible.length.toLocaleString()}) are longer than the AI rewrite can safely hold (12,000 and 8,000). Nothing was changed. Edit those two boxes by hand instead.`);
       const text = await gemini(
         `${ctx}
 

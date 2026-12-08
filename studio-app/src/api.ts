@@ -13,6 +13,8 @@ async function call<T>(url: string, init: RequestInit = {}): Promise<T> {
     headers: { "content-type": "application/json", "x-studio-password": getPassword(), ...(init.headers ?? {}) },
   });
   if (res.status === 401) throw new AuthError("Wrong password");
+  // Netlify refuses a request bigger than about 6 MB before the Studio sees it. Say so plainly instead of showing a stray error page.
+  if (res.status === 413) throw new Error("SAVE FAILED: the request is too large for the server (413). Nothing was saved. Your text is still on this page, so do not refresh. Keep a copy of anything important.");
   const text = await res.text();
   let data: Record<string, unknown> = {};
   try { data = text ? JSON.parse(text) : {}; } catch {
@@ -32,8 +34,11 @@ export const listBooks = () => call<{ books: Book[] }>("/api/studio/books").then
 export const getBook = (id: string) => call<{ book: Book }>(`/api/studio/books/${id}`).then((r) => unstick(r.book));
 export const createBook = (b: Partial<Book>) =>
   call<{ book: Book }>("/api/studio/books", { method: "POST", body: JSON.stringify(b) }).then((r) => r.book);
-export const saveBook = (b: Book) =>
-  call<{ book: Book }>(`/api/studio/books/${b.id}`, { method: "PUT", body: JSON.stringify(b) }).then((r) => r.book);
+export interface SaveVerify { notes: { length: number; sha: string }; styleBible: { length: number; sha: string }; sections: { count: number; draftLength: number } }
+export interface SaveReply { book: { id: string; slug: string; title: string; updatedAt: string }; verify: SaveVerify }
+/** Saves only the fields in `patch`. The server keeps every other field as it was. */
+export const saveBook = (id: string, patch: Partial<Book>) =>
+  call<SaveReply>(`/api/studio/books/${id}`, { method: "PUT", body: JSON.stringify(patch) });
 export const removeBook = (id: string) => call<{ ok: boolean }>(`/api/studio/books/${id}`, { method: "DELETE" });
 export const generateKdp = (bookId: string) =>
   call<{ kdp: KdpPackage }>("/api/studio/generate-kdp-package", { method: "POST", body: JSON.stringify({ bookId }) }).then((r) => r.kdp);
