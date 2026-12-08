@@ -11,7 +11,7 @@ import { scanBanned } from "../banned";
 import { bibleSummary, defaultScenePrompt, mascotName, wrapPrompt } from "../imagePrompts";
 import { findCandidates } from "../utils/assetDetector";
 import { pagePicture } from "../utils/checks";
-import { DEFAULT_LEAD, INTERIOR_LABEL, KDP_COST_NOTE, KDP_REMINDERS, LAUNCH_STEPS, addFlag, bookType, claudePacket, flagsText, isLargeTrim, launchProgress, meta, minPrice, printCost, removeFlag, restoreSnapshot, royalty, seasonPlan, setFlagDone, withSnapshot, type InteriorType } from "../utils/studioMeta";
+import { DEFAULT_LEAD, INTERIOR_LABEL, KDP_COST_NOTE, KDP_REMINDERS, LAUNCH_STEPS, addFlag, bookType, claudePacket, flagsText, isLargeTrim, launchProgress, meta, minPrice, printCost, removeFlag, restoreSnapshot, importSnapshot, royalty, seasonPlan, setFlagDone, withSnapshot, type InteriorType } from "../utils/studioMeta";
 import { CLAIM_WORDS, PICTURE_TPLS } from "../../../netlify/lib/templates";
 import { CanonPanel, IntegrityPanel, SnapshotCompare } from "../components/IntegrityPanel";
 
@@ -98,10 +98,14 @@ function Snapshots({ book, commit }: Pick<Props, "book" | "commit">) {
         <datalist id="rp-names"><option value="Style Bible update" /><option value="Notes update" /><option value="Chapters update" /><option value="Title and subtitle update" /><option value="Cover update" /></datalist>
         <TooltipButton className="btn-alt" onClick={() => { void commit({ studio: withSnapshot(book, name.trim() || "Saved by me") }); setName(""); }}>Save a restore point now</TooltipButton>
       </div>
+      <label className="block text-xs text-muted">Load a restore point from a downloaded file
+        <input type="file" accept=".json,application/json" className="field mt-1" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; try { const st = importSnapshot(book, JSON.parse(await f.text())); if (!st) { alert("That file is not a Studio restore point."); return; } void commit({ studio: st }); } catch { alert("Could not read that file."); } }} />
+      </label>
       <ul className="space-y-1 text-sm">
         {snaps.map((s) => (
           <li key={s.id} className="flex flex-wrap items-center gap-2"><span>{new Date(s.at).toLocaleString()} · {s.label} · {s.sections.length} sections</span>
             <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" tip="Shows which chapters differ from this restore point, with the added and removed paragraphs." onClick={() => setCmp(cmp === s.id ? null : s.id)}>Compare</TooltipButton>
+            <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" tip="Saves this restore point to your computer as a file, so it is kept even after Studio drops older ones." onClick={() => { const safe = s.label.replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-").slice(0, 40) || "restore-point"; download(`${book.slug}-${s.at.slice(0, 16).replace(/[:T]/g, "-")}-${safe}.json`, new Blob([JSON.stringify({ app: "bright-trails-studio", book: book.title, restorePoint: s }, null, 1)], { type: "application/json" })); }}>Download</TooltipButton>
             <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" onClick={() => { if (confirm("Restore this version of the title, notes, style bible, sections and cover settings?")) { const p = restoreSnapshot(book, s.id); if (p) void commit(p); } }}>Restore</TooltipButton>
             {cmp === s.id && <div className="w-full"><SnapshotCompare book={book} snapId={s.id} onClose={() => setCmp(null)} /></div>}</li>
         ))}

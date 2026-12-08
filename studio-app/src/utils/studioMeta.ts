@@ -10,6 +10,15 @@ export function withSnapshot(book: Book, label: string): BookStudio {
   return { ...m, snapshots: [...(m.snapshots ?? []), snap].slice(-10) };
 }
 
+/** Adds a restore point loaded from a downloaded file (a new id, so it never overwrites one). Returns null if the file is not a restore point. */
+export function importSnapshot(book: Book, raw: unknown): BookStudio | null {
+  const o = (raw as { restorePoint?: Partial<Snapshot> })?.restorePoint;
+  if (!o || typeof o !== "object" || !Array.isArray(o.sections) || typeof o.styleBible !== "string" || typeof o.notes !== "string") return null;
+  const snap: Snapshot = { id: uid(), at: typeof o.at === "string" ? o.at : new Date().toISOString(), label: String(o.label ?? "Loaded from file"), title: String(o.title ?? ""), subtitle: String(o.subtitle ?? ""), notes: o.notes, styleBible: o.styleBible, sections: o.sections, ...(o.cover ? { cover: o.cover } : {}) };
+  const m = meta(book);
+  return { ...m, snapshots: [...(m.snapshots ?? []), snap].slice(-10) };
+}
+
 export function restoreSnapshot(book: Book, id: string): Partial<Book> | null {
   const snap = (meta(book).snapshots ?? []).find((s) => s.id === id);
   if (!snap) return null;
