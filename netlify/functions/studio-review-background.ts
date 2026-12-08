@@ -62,12 +62,12 @@ ${ms}`;
 }
 
 async function callClaude(model: string, user: string, maxTokens: number): Promise<{ text: string; stop: string | null; inTok?: number; outTok?: number; blocks: string }> {
-  // Streaming keeps bytes flowing during a long answer, which avoids dropped connections, and allows a larger answer limit.
+  // One plain request. (Streaming was tried and the AI gateway ends the stream with no message, so it is not used.) The explicit timeout also lifts the SDK non-streaming size guard.
   const client = new Anthropic({ maxRetries: 0, timeout: 10 * 60 * 1000 });
   const params = { model, max_tokens: maxTokens, system: SYSTEM, messages: [{ role: "user" as const, content: user }] };
   // Thinking is turned off so it cannot use up the answer budget; if the model rejects that, ask for low effort instead.
-  const msg = await client.messages.stream({ ...params, thinking: { type: "disabled" } }).finalMessage().catch((e) => {
-    if (/thinking/i.test(String(e?.message ?? e))) return client.messages.stream({ ...params, output_config: { effort: "low" } }).finalMessage();
+  const msg = await client.messages.create({ ...params, thinking: { type: "disabled" } }).catch((e) => {
+    if (/thinking/i.test(String(e?.message ?? e))) return client.messages.create({ ...params, output_config: { effort: "low" } });
     throw e;
   });
   const counts: Record<string, number> = {};
