@@ -68,16 +68,19 @@ SECTIONS:
 ${secs || "(none yet)"}`.slice(0, BUDGET + 20000);
 
   try {
-    const which = b.model === "sonnet" ? "sonnet" : "haiku";
+    // Short questions get a short answer. A long request (a multi-part review) gets the stronger
+    // model and more room, since the chat box has no model switch.
+    const roomy = msgs[msgs.length - 1].content.length > 400 || focusList.length > 0;
+    const which = b.model === "sonnet" || roomy ? "sonnet" : "haiku";
     await logUsage(guest ? "chat:guest" : `chat:owner`);
     await logUsage(`text:${MODELS[which]}:chat`);
-    // Short questions get a short answer. A long request (a multi-part review) gets more room.
-    const roomy = msgs[msgs.length - 1].content.length > 400 || focusList.length > 0;
-    const msg = await new Anthropic().messages.create({ model: MODELS[which], max_tokens: roomy ? 3200 : 1400, system, messages: msgs });
+    const msg = await new Anthropic().messages.create({
+      model: MODELS[which], max_tokens: roomy ? 6000 : 1400, thinking: { type: "disabled" }, system, messages: msgs,
+    });
     const reply = msg.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim();
     if (!reply) {
       const why = msg.stop_reason === "max_tokens"
-        ? "The answer ran out of length before any text came out. Ask for part of it at a time (for example items 1 to 5, then 6 to 10), or switch to Sonnet."
+        ? "The answer ran out of length before any text came out. Ask for part of it at a time (for example items 1 to 5, then 6 to 10), or try again in a moment."
         : "No answer came back. Try asking again, or ask for a smaller part.";
       return json({ reply: `(${why})` });
     }
