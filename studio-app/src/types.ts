@@ -90,7 +90,9 @@ export interface GeneratedImage {
   slot?: "puzzle";
 }
 export interface Flag { id: string; sectionId?: string; where: string; note: string; at: string; done?: boolean }
-export interface Snapshot { id: string; at: string; label: string; title: string; subtitle: string; notes: string; styleBible: string; sections: Section[]; /** Cover settings at that moment (older restore points have none, and restoring them leaves the cover alone). */ cover?: CoverSettings }
+export interface Snapshot { id: string; at: string; label: string; title: string; subtitle: string; notes: string; styleBible: string; sections: Section[]; /** Cover settings at that moment (older restore points have none, and restoring them leaves the cover alone). */ cover?: CoverSettings; /** Series, matter pages, layout choices and the other project settings at that moment (older restore points have none). */ extra?: SnapshotExtra }
+/** Project settings kept in a restore point besides the text. */
+export interface SnapshotExtra { mode: Mode; audience: string; seriesName: string; linkedBookIds: string[]; trim: Trim; workbook: string; studio: Partial<BookStudio> }
 export interface GuideChar { on: boolean; name: string; look: string; voice: string }
 export interface BookStudio {
   /** Steps in the tab checklists that were ticked by hand (key = tab title + step label). A step is done if Studio detects it OR it is ticked here. */

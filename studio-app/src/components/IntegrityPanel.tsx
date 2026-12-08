@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from "react";
-import type { Book, Section } from "../types";
+import type { Book, Section, Snapshot } from "../types";
 import { TooltipButton } from "./TooltipButton";
 import { checkRevision, checksum, fingerprint, paragraphDiff, verifyAgainst, wordCount, type DiffOp } from "../../../netlify/lib/integrity";
 import { meta, withSnapshot } from "../utils/studioMeta";
@@ -81,8 +81,8 @@ function Diff({ ops }: { ops: DiffOp[] }) {
 }
 
 /** Shows what changed between a restore point and the book as it is now, chapter by chapter. */
-export function SnapshotCompare({ book, snapId, onClose }: { book: Book; snapId: string; onClose: () => void }) {
-  const snap = (meta(book).snapshots ?? []).find((s) => s.id === snapId);
+export function SnapshotCompare({ book, snapId, snap: given, onClose }: { book: Book; snapId?: string; snap?: Snapshot; onClose: () => void }) {
+  const snap = given ?? (meta(book).snapshots ?? []).find((s) => s.id === snapId);
   const [openId, setOpenId] = useState<string | null>(null);
   const changes = useMemo(() => {
     if (!snap) return [];

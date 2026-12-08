@@ -1,29 +1,39 @@
-import type { Book, BookStudio, Flag, Snapshot } from "../types";
+import type { Book, BookStudio, Flag, Snapshot, SnapshotExtra } from "../types";
 
 export const meta = (b: Book): BookStudio => b.studio ?? {};
 const uid = () => Math.random().toString(36).slice(2, 10);
 
+/** The BookStudio settings a restore point keeps (text, series, matter pages and layout choices). Never keys, tokens or job state. */
+export const EXTRA_STUDIO_KEYS = ["matter", "exportOpts", "line", "seriesNo", "bookType", "guide", "progressMap", "picFrame", "factKey", "badgePage", "paperFor", "listPrice", "seriesKit", "reviewFirst"] as const;
+const clone = <T,>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+export function captureExtra(book: Book): SnapshotExtra {
+  const m = meta(book) as Record<string, unknown>;
+  const studio: Record<string, unknown> = {};
+  for (const k of EXTRA_STUDIO_KEYS) if (m[k] !== undefined) studio[k] = clone(m[k]);
+  return { mode: book.mode, audience: book.audience, seriesName: book.seriesName, linkedBookIds: [...(book.linkedBookIds ?? [])], trim: book.trim, workbook: book.workbook ?? "", studio };
+}
+
 /** Adds a restore point (kept: newest 4). Returns the new studio object to save. */
 export function withSnapshot(book: Book, label: string): BookStudio {
   const m = meta(book);
-  const snap: Snapshot = { id: uid(), at: new Date().toISOString(), label, title: book.title, subtitle: book.subtitle, notes: book.notes, styleBible: book.styleBible, sections: book.sections.map((s) => ({ ...s })), cover: JSON.parse(JSON.stringify(book.cover ?? {})) };
+  const snap: Snapshot = { id: uid(), at: new Date().toISOString(), label, title: book.title, subtitle: book.subtitle, notes: book.notes, styleBible: book.styleBible, sections: book.sections.map((s) => ({ ...s })), cover: clone(book.cover ?? {}), extra: captureExtra(book) };
   return { ...m, snapshots: [...(m.snapshots ?? []), snap].slice(-10) };
 }
 
-/** Adds a restore point loaded from a downloaded file (a new id, so it never overwrites one). Returns null if the file is not a restore point. */
-export function importSnapshot(book: Book, raw: unknown): BookStudio | null {
-  const o = (raw as { restorePoint?: Partial<Snapshot> })?.restorePoint;
-  if (!o || typeof o !== "object" || !Array.isArray(o.sections) || typeof o.styleBible !== "string" || typeof o.notes !== "string") return null;
-  const snap: Snapshot = { id: uid(), at: typeof o.at === "string" ? o.at : new Date().toISOString(), label: String(o.label ?? "Loaded from file"), title: String(o.title ?? ""), subtitle: String(o.subtitle ?? ""), notes: o.notes, styleBible: o.styleBible, sections: o.sections, ...(o.cover ? { cover: o.cover } : {}) };
-  const m = meta(book);
-  return { ...m, snapshots: [...(m.snapshots ?? []), snap].slice(-10) };
+/** The book fields that put a restore point back. The state before is kept as a new restore point first, so this can be undone. */
+export function patchFromSnapshot(book: Book, snap: Snapshot, safetyLabel: string): Partial<Book> {
+  const studio: Record<string, unknown> = { ...withSnapshot(book, safetyLabel) };
+  const x = snap.extra;
+  const patch: Partial<Book> = { title: snap.title, subtitle: snap.subtitle, notes: snap.notes, styleBible: snap.styleBible, sections: clone(snap.sections), ...(snap.cover ? { cover: clone(snap.cover) } : {}) };
+  if (x) {
+    Object.assign(patch, { mode: x.mode, audience: x.audience, seriesName: x.seriesName, linkedBookIds: [...x.linkedBookIds], trim: x.trim, workbook: x.workbook });
+    for (const k of EXTRA_STUDIO_KEYS) { if ((x.studio as Record<string, unknown>)[k] !== undefined) studio[k] = clone((x.studio as Record<string, unknown>)[k]); else delete studio[k]; }
+  }
+  return { ...patch, studio: studio as BookStudio };
 }
-
 export function restoreSnapshot(book: Book, id: string): Partial<Book> | null {
   const snap = (meta(book).snapshots ?? []).find((s) => s.id === id);
-  if (!snap) return null;
-  // The state before the restore is itself kept, so a restore can be undone.
-  return { title: snap.title, subtitle: snap.subtitle, notes: snap.notes, styleBible: snap.styleBible, sections: snap.sections, ...(snap.cover ? { cover: snap.cover } : {}), studio: withSnapshot(book, "Before restoring " + new Date(snap.at).toLocaleString()) };
+  return snap ? patchFromSnapshot(book, snap, "Before restoring " + new Date(snap.at).toLocaleString()) : null;
 }
 
 export function addFlag(book: Book, sectionId: string | undefined, where: string, note: string): BookStudio {
