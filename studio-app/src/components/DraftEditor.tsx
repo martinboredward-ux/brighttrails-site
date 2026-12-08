@@ -1,7 +1,10 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 // A section's draft box with a find-and-replace bar. Search is case-insensitive.
-// Ctrl+F / Cmd+F inside the box opens the bar; Enter in the find field jumps to the next match.
+// Ctrl+F / Cmd+F inside the box opens the bar; Enter in the find field jumps to the next match. The find and replace
+// fields take several lines (Shift+Enter adds a line, or paste a whole passage).
+// Matches are highlighted by a layer behind the text (yellow for every match, orange for the current one), so the
+// highlight shows whether or not the box has focus, and the box scrolls so the current match sits near the top.
 export default function DraftEditor({ value, onChange, readOnly, placeholder, className }: {
   value: string;
   onChange: (v: string) => void;
@@ -10,7 +13,8 @@ export default function DraftEditor({ value, onChange, readOnly, placeholder, cl
   className?: string;
 }) {
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const findRef = useRef<HTMLInputElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
+  const findRef = useRef<HTMLTextAreaElement>(null);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [rep, setRep] = useState("");
@@ -27,50 +31,50 @@ export default function DraftEditor({ value, onChange, readOnly, placeholder, cl
     return out;
   }, [value, q]);
 
-  const select = (n: number) => {
-    const ta = taRef.current;
-    if (!ta || !matches.length) return;
-    const k = ((n % matches.length) + matches.length) % matches.length;
-    setIdx(k);
-    setNote("");
-    // Blur, select, refocus: the browser then scrolls the selection into view.
-    ta.blur();
-    ta.setSelectionRange(matches[k], matches[k] + q.length);
-    ta.focus();
-  };
+  const active = open && !!q && matches.length > 0;
+  const cur = idx >= 0 && idx < matches.length ? idx : -1;
 
-  const next = () => {
-    const ta = taRef.current;
-    if (!ta || !matches.length) return;
-    const from = ta.selectionEnd ?? 0;
-    const k = matches.findIndex((m) => m >= from);
-    select(k === -1 ? 0 : k);
+  // The layer behind the text: the same text, invisible, with every match marked.
+  const layer = useMemo(() => {
+    if (!active) return null;
+    const parts: ReactNode[] = [];
+    let last = 0;
+    matches.forEach((m, k) => {
+      parts.push(value.slice(last, m));
+      parts.push(<mark key={k} data-cur={k === cur ? "1" : undefined} style={{ background: k === cur ? "#f59e0b" : "#fde68a", color: "transparent", borderRadius: 2 }}>{value.slice(m, m + q.length)}</mark>);
+      last = m + q.length;
+    });
+    parts.push(value.slice(last));
+    return parts;
+  }, [active, matches, cur, value, q]);
+
+  // Bring the current match into view: scroll inside the box, then scroll the page so the box is on screen.
+  useEffect(() => {
+    const ta = taRef.current, back = backRef.current;
+    if (!ta || !back || cur < 0) return;
+    const el = back.querySelector("mark[data-cur]") as HTMLElement | null;
+    if (!el) return;
+    const top = Math.max(0, el.offsetTop - ta.clientHeight / 3);
+    ta.scrollTop = top;
+    back.scrollTop = top;
+    ta.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }, [cur, matches, q]);
+
+  const go = (n: number) => {
+    if (!matches.length) return;
+    setIdx(((n % matches.length) + matches.length) % matches.length);
+    setNote("");
   };
-  const prev = () => {
-    const ta = taRef.current;
-    if (!ta || !matches.length) return;
-    const from = ta.selectionStart ?? 0;
-    let k = -1;
-    for (let j = matches.length - 1; j >= 0; j--) if (matches[j] < from) { k = j; break; }
-    select(k === -1 ? matches.length - 1 : k);
-  };
+  const next = () => go(cur + 1);
+  const prev = () => go(cur < 0 ? matches.length - 1 : cur - 1);
 
   const replaceOne = () => {
-    const ta = taRef.current;
-    if (!ta || readOnly || !matches.length) return;
-    const s = ta.selectionStart, e = ta.selectionEnd;
-    if (value.slice(s, e).toLowerCase() === q.toLowerCase() && e > s) {
-      onChange(value.slice(0, s) + rep + value.slice(e));
-      setNote("Replaced 1");
-      // The next match is picked up after the new text renders.
-      requestAnimationFrame(() => {
-        const t = taRef.current;
-        if (!t) return;
-        t.setSelectionRange(s + rep.length, s + rep.length);
-      });
-    } else {
-      next();
-    }
+    if (readOnly || !matches.length) return;
+    if (cur < 0) { go(0); return; }
+    const m = matches[cur];
+    onChange(value.slice(0, m) + rep + value.slice(m + q.length));
+    setNote("Replaced 1");
+    // The following match now sits at the same position in the list, so the highlight moves on by itself.
   };
 
   const replaceAll = () => {
@@ -88,7 +92,7 @@ export default function DraftEditor({ value, onChange, readOnly, placeholder, cl
   const openBar = () => {
     setOpen(true);
     const sel = taRef.current ? taRef.current.value.slice(taRef.current.selectionStart, taRef.current.selectionEnd) : "";
-    if (sel && !sel.includes("\n") && sel.length < 80) setQ(sel);
+    if (sel && sel.length < 600) setQ(sel);
     setTimeout(() => findRef.current?.select(), 0);
   };
 
@@ -100,24 +104,25 @@ export default function DraftEditor({ value, onChange, readOnly, placeholder, cl
       {open && (
         <div className="rounded-lg border border-line bg-white p-2 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <input
+            <textarea
               ref={findRef}
-              className="field flex-1 min-w-40"
+              rows={2}
+              className="field flex-1 min-w-40 resize-y"
               value={q}
-              placeholder="Find"
+              placeholder="Find (Enter: next. Shift+Enter: new line. You can paste several lines.)"
               onChange={(e) => { setQ(e.target.value); setIdx(-1); setNote(""); }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") { e.preventDefault(); e.shiftKey ? prev() : next(); }
+                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); next(); }
                 if (e.key === "Escape") setOpen(false);
               }}
             />
-            <span className="text-xs text-muted whitespace-nowrap">{q ? (matches.length ? `${idx >= 0 ? idx + 1 : "–"} of ${matches.length}` : "No matches") : ""}</span>
+            <span className="text-xs text-muted whitespace-nowrap">{q ? (matches.length ? `${cur >= 0 ? cur + 1 : "–"} of ${matches.length}` : "No matches") : ""}</span>
             <button type="button" className="btn-alt" disabled={!matches.length} onClick={prev}>Prev</button>
             <button type="button" className="btn-alt" disabled={!matches.length} onClick={next}>Next</button>
           </div>
           {!readOnly && (
             <div className="flex flex-wrap items-center gap-2">
-              <input className="field flex-1 min-w-40" value={rep} placeholder="Replace with" onChange={(e) => setRep(e.target.value)} />
+              <textarea rows={2} className="field flex-1 min-w-40 resize-y" value={rep} placeholder="Replace with (Shift+Enter: new line; leave empty to delete)" onChange={(e) => setRep(e.target.value)} />
               <button type="button" className="btn-alt" disabled={!matches.length} onClick={replaceOne}>Replace</button>
               <button type="button" className="btn-alt" disabled={!matches.length} onClick={replaceAll}>Replace all</button>
             </div>
@@ -125,17 +130,24 @@ export default function DraftEditor({ value, onChange, readOnly, placeholder, cl
           {note && <p className="hint">{note}</p>}
         </div>
       )}
-      <textarea
-        ref={taRef}
-        className={className}
-        value={value}
-        readOnly={readOnly}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); openBar(); }
-        }}
-      />
+      <div className="relative">
+        {active && (
+          <div ref={backRef} aria-hidden className={`${className ?? ""} pointer-events-none absolute inset-0 overflow-y-auto whitespace-pre-wrap break-words`} style={{ color: "transparent", scrollbarGutter: "stable" }}>{layer}</div>
+        )}
+        <textarea
+          ref={taRef}
+          className={`${className ?? ""} relative block`}
+          style={active ? { background: "transparent", scrollbarGutter: "stable" } : { scrollbarGutter: "stable" }}
+          value={value}
+          readOnly={readOnly}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          onScroll={(e) => { if (backRef.current) backRef.current.scrollTop = e.currentTarget.scrollTop; }}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); openBar(); }
+          }}
+        />
+      </div>
     </div>
   );
 }
