@@ -79,7 +79,7 @@ export function EditorialReview({ book }: { book: Book }) {
   };
   const reportText = (withDiag: boolean) => !run ? "" : [
     `Editorial review: ${run.label}`, `Model: ${run.model}`, `Status: ${run.status}`,
-    ...run.batches.map((b) => `\n--- Batch ${b.n} of ${run.batches.length} (chapters ${b.chapters.join(", ")}; ${b.status}) ---\n${b.text ?? b.diag?.reason ?? ""}${withDiag && b.diag ? `\n\n[Diagnostics] ${diagText(b)}` : ""}`),
+    ...run.batches.map((b) => `\n--- Batch ${b.n} of ${run.batches.length} (chapters ${b.chapters.join(", ")}; ${b.status}) ---\n${b.text || b.diag?.reason || ""}${withDiag && b.diag ? `\n\n[Diagnostics] ${diagText(b)}` : ""}`),
   ].join("\n");
   const CopyBtn = ({ id, text, label }: { id: string; text: string; label: string }) => (
     <button type="button" className="rounded border border-line px-2 py-0.5 text-xs hover:bg-black/10" onClick={() => put(id, text)}>{copied === id ? "Copied ✓" : label}</button>
