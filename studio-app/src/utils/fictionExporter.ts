@@ -1,3 +1,4 @@
+import { matterOf } from "./matter";
 import type { Book } from "../types";
 import { trimDims } from "./trims";
 
@@ -42,13 +43,25 @@ export function parseFiction(text: string): Piece[] {
 
 /** Unnumbered front or back matter: a section titled "Front: Map of Hollin" or "Back: Glossary". */
 const MATTER = /^(front|back)\s*:\s*\S/i;
-interface Matter { where: "front" | "back"; title: string; draft: string }
-function matterSections(book: Book): Matter[] {
+export interface Matter { where: "front" | "back"; title: string; draft: string }
+export function matterSections(book: Book): Matter[] {
   const out: Matter[] = [];
   for (const s of book.sections) {
     const m = /^(front|back)\s*:\s*(.+)$/i.exec(s.title.trim());
     if (m && s.draft?.trim()) out.push({ where: m[1].toLowerCase() as "front" | "back", title: m[2].trim(), draft: s.draft });
   }
+  // Boxes filled in under "Front & back matter pages" on tab 2 print too (one line per paragraph).
+  const mb = matterOf(book);
+  const box = (where: "front" | "back", title: string, text: string, first = false) => {
+    if (!text.trim()) return;
+    const m: Matter = { where, title, draft: text.trim().replace(/\n+/g, "\n\n") };
+    if (first) out.unshift(m); else out.push(m);
+  };
+  box("front", "", mb.dedication, true);
+  box("front", "How to use this book", mb.howTo);
+  box("back", "About the author", mb.about);
+  box("back", "More books", mb.alsoBy);
+  box("back", "One small favor", mb.review);
   return out;
 }
 /** A draft that starts with <svg is a drawing (a map): kept as is, minus scripts and event handlers. */
@@ -153,6 +166,8 @@ section { break-before: page; }
 .matter { page: opener; }
 .matter.mappg { page: front; }
 .matter h2 { font-size: 17pt; font-weight: normal; text-align: center; letter-spacing: 3px; text-transform: uppercase; margin: 0.5in 0 0.3in; }
+.matter.ded { text-align: center; font-style: italic; padding-top: 2.2in; }
+.matter.ded p { text-indent: 0; text-align: center; margin: 0 0 0.12in; }
 .matter.mappg h2 { margin: 0.2in 0 0.15in; }
 .matter .map svg { display: block; width: 100%; height: auto; max-height: ${(h - 2.6).toFixed(2)}in; margin: 0 auto; }
 .matter p.gl { text-indent: 0; text-align: left; margin: 0 0 0.09in; hyphens: none; }
@@ -181,7 +196,7 @@ p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px
     return `<section class="chap" id="ch${c.n ?? "x" + i}"><div class="head">${lead}${c.pov ? `<span class="pov">${esc(c.pov)}</span>` : ""}<span class="orn"></span></div>${body(c.pieces)}</section>`;
   }).join("\n");
   const matterHtml = (where: "front" | "back") => matterSections(book).filter((m) => m.where === where)
-    .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" : ""}"><h2>${esc(m.title)}</h2>${matterBody(m)}</section>`).join("\n");
+    .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" : ""}${m.title ? "" : " ded"}">${m.title ? `<h2>${esc(m.title)}</h2>` : ""}${matterBody(m)}</section>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>
 <div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, set the paper size to ${w} × ${h} in (Custom), Margins "Default" (the book sets its own), and turn Background graphics on. This note does not print. Page numbers and running headers need a recent Chrome or Edge.${chs.length ? "" : " No chapter is drafted yet."}</div>
 <section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? `<p class="sub">${esc(book.subtitle)}</p>` : ""}${seriesLineText(book) ? `<p class="series">${esc(seriesLineText(book))}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
@@ -226,8 +241,8 @@ export async function buildFictionDocx(book: Book): Promise<Blob> {
     ...copyright(book).map((l) => new Paragraph({ spacing: { after: 100 }, children: [new TextRun({ text: l, font: FONT, size: 18 })] })),
   ];
   const matterDocx = (where: "front" | "back") => matterSections(book).filter((m) => m.where === where && !isSvg(m.draft)).flatMap((m) => [
-    brk(), center(m.title.toUpperCase(), 32, { before: 800, after: 300 }),
-    ...parseFiction(m.draft).flatMap((p) => p.t !== "p" ? [] : [new Paragraph({ spacing: { after: 120 }, children: runs(p.text) })]),
+    brk(), m.title ? center(m.title.toUpperCase(), 32, { before: 800, after: 300 }) : center("", 20, { before: 3000 }),
+    ...parseFiction(m.draft).flatMap((p) => p.t !== "p" ? [] : [m.title ? new Paragraph({ spacing: { after: 120 }, children: runs(p.text) }) : center(p.text, 24, { italics: true, after: 120 })]),
   ]);
   const body = chs.flatMap((c) => {
     if (c.part) return [brk(), center("", 24, { before: 3000 }), center(c.part.toUpperCase(), 40), ...c.pieces.filter((p) => p.t === "p").map((p) => center((p as { text: string }).text, 22, { italics: true }))];

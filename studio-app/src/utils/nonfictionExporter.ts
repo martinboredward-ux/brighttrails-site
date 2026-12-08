@@ -1,6 +1,6 @@
 import type { Book } from "../types";
 import { trimDims } from "./trims";
-import { buildFictionDocx, buildFictionInterior } from "./fictionExporter";
+import { buildFictionDocx, buildFictionInterior, matterSections } from "./fictionExporter";
 
 /** One block of simple Markdown. */
 type Blk =
@@ -124,6 +124,8 @@ export function buildPrintInterior(book: Book): string {
     if (ruled) html += `<div class="rule"></div><div class="rule"></div><div class="rule"></div>`;
     return html;
   };
+  const matterHtml = (where: "front" | "back") => matterSections(book).filter((m) => m.where === where && !/^\s*<svg/i.test(m.draft))
+    .map((m) => `<section class="matter ${where}${m.title ? "" : " ded"}">${m.title ? `<h2>${esc(m.title)}</h2>` : ""}${m.draft.split(/\n{2,}/).filter((x) => x.trim()).map((x) => `<p>${inlineHtml(x.trim())}</p>`).join("")}</section>`).join("\n");
   const toc = [...chapters.map((c) => `<li><a href="#ch${c.n}"><span class="n">${c.n}</span> ${esc(c.title)}</a></li>`), ...(workbook.length ? [`<li><a href="#wb">Companion Workbook</a></li>`] : [])].join("");
   const css = `
 @page { size: ${w}in ${h}in; }
@@ -174,6 +176,10 @@ table { width: 100%; border-collapse: collapse; margin: 0.14in 0; font-size: 0.9
 th, td { border: 1px solid #000; padding: 0.05in 0.08in; text-align: left; vertical-align: top; }
 th { background: #e6e6e6; }
 .wb h2 { font-size: 22pt; margin: 0.9in 0 0.3in; }
+.matter { page: front; }
+.matter h2 { font-size: 20pt; margin: 0.5in 0 0.3in; text-align: center; }
+.matter.ded { text-align: center; font-style: italic; padding-top: 2.2in; }
+.matter.ded p { text-align: center; margin: 0 0 0.12in; }
 @media screen { body { background: #e9e9e9; } section { background: #fff; max-width: ${w}in; margin: 12px auto; padding: 0.8in; } }
 @media print { .tip { display: none; } }
 `;
@@ -181,9 +187,11 @@ th { background: #e6e6e6; }
 <div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, set the paper size to ${w} × ${h} in (Custom), Margins "Default" (the book sets its own), and turn Background graphics on. This note does not print. Page numbers and running headers need a recent Chrome or Edge.</div>
 <section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? `<p class="sub">${esc(book.subtitle)}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
 <section class="front copy">${copyright(book).map((l) => `<p>${esc(l)}</p>`).join("")}</section>
+${matterHtml("front")}
 <section class="front toc"><h2>Contents</h2><ol>${toc}</ol></section>
 ${chapters.map((c) => `<section class="chap" id="ch${c.n}"><h2><span class="num">Chapter ${c.n}</span>${esc(c.title)}</h2>${render(c.blocks)}</section>`).join("\n")}
 ${workbook.length ? `<section class="wb" id="wb"><h2>Companion Workbook</h2>${render(workbook, true)}</section>` : ""}
+${matterHtml("back")}
 </body></html>`;
 }
 
@@ -242,6 +250,10 @@ export async function buildDocx(book: Book): Promise<Blob> {
   const brk = () => new Paragraph({ children: [new PageBreak()] });
   const center = (text: string, size: number, opts: { bold?: boolean; italics?: boolean; before?: number } = {}) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: opts.before ?? 0, after: 160 }, children: [new TextRun({ text, font: FONT, size, bold: opts.bold, italics: opts.italics })] });
 
+  const matterDocx = (where: "front" | "back") => matterSections(book).filter((m) => m.where === where && !/^\s*<svg/i.test(m.draft)).flatMap((m) => [
+    brk(), m.title ? center(m.title.toUpperCase(), 32, { before: 800 }) : center("", 20, { before: 3000 }),
+    ...m.draft.split(/\n{2,}/).filter((x) => x.trim()).map((x) => m.title ? new Paragraph({ spacing: { after: 120 }, children: runs(x.trim()) }) : center(x.trim(), 24, { italics: true })),
+  ]);
   const front = [
     center("", 24, { before: 2600 }),
     new Paragraph({ heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: book.title, font: FONT, size: 64, bold: true })] }),
@@ -271,7 +283,7 @@ export async function buildDocx(book: Book): Promise<Blob> {
     styles: { default: { document: { run: { font: FONT, size: 23 } } } },
     sections: [{
       properties: { page: { size: { width: twip(w), height: twip(h) }, margin: { top: twip(0.8), bottom: twip(0.85), left: twip(0.85), right: twip(0.7), gutter: twip(0.15) } } },
-      children: [...front, ...body, ...wb],
+      children: [...front, ...matterDocx("front"), ...body, ...wb, ...matterDocx("back")],
     }],
   });
   return Packer.toBlob(doc);
