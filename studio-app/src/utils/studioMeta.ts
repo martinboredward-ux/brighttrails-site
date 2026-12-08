@@ -7,7 +7,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 export function withSnapshot(book: Book, label: string): BookStudio {
   const m = meta(book);
   const snap: Snapshot = { id: uid(), at: new Date().toISOString(), label, title: book.title, subtitle: book.subtitle, notes: book.notes, styleBible: book.styleBible, sections: book.sections.map((s) => ({ ...s })) };
-  return { ...m, snapshots: [...(m.snapshots ?? []), snap].slice(-4) };
+  return { ...m, snapshots: [...(m.snapshots ?? []), snap].slice(-10) };
 }
 
 export function restoreSnapshot(book: Book, id: string): Partial<Book> | null {

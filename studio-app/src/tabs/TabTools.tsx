@@ -88,11 +88,16 @@ function AskClaude({ book }: { book: Book }) {
 function Snapshots({ book, commit }: Pick<Props, "book" | "commit">) {
   const snaps = (meta(book).snapshots ?? []).slice().reverse();
   const [cmp, setCmp] = useState<string | null>(null);
+  const [name, setName] = useState("");
   return (
     <section className="card space-y-2">
       <h2 className="text-base font-bold text-forest">Restore points</h2>
-      <p className="hint">Studio saves one automatically before it applies fixes or redrafts text. Restoring keeps a restore point of the current text too, so nothing is lost. Studio keeps the newest 4 restore points; older ones are dropped automatically.</p>
-      <TooltipButton className="btn-alt" onClick={() => void commit({ studio: withSnapshot(book, "Saved by me") })}>Save a restore point now</TooltipButton>
+      <p className="hint">Studio saves one automatically before it applies fixes or redrafts text. Restoring keeps a restore point of the current text too, so nothing is lost. Studio keeps the newest 10 restore points; older ones are dropped automatically.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input className="field !w-72" list="rp-names" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name it, e.g. Style Bible update" />
+        <datalist id="rp-names"><option value="Style Bible update" /><option value="Notes update" /><option value="Chapters update" /><option value="Title and subtitle update" /><option value="Cover update" /></datalist>
+        <TooltipButton className="btn-alt" onClick={() => { void commit({ studio: withSnapshot(book, name.trim() || "Saved by me") }); setName(""); }}>Save a restore point now</TooltipButton>
+      </div>
       <ul className="space-y-1 text-sm">
         {snaps.map((s) => (
           <li key={s.id} className="flex flex-wrap items-center gap-2"><span>{new Date(s.at).toLocaleString()} · {s.label} · {s.sections.length} sections</span>
