@@ -187,3 +187,24 @@ export async function askClaude(bookId: string, messages: { role: "user" | "assi
   }
   throw new Error("The answer is taking too long. Try asking for a smaller part, such as items 1 to 3.");
 }
+
+// Editorial Review (read-only). The job writes its results to storage apart from the manuscript; these start it and read them back.
+import type { ReviewRun, ReviewScope, ContextOptions, ModelKey } from "../../netlify/lib/review-scope";
+export type { ReviewRun, ReviewScope, ContextOptions, ModelKey };
+export type ReviewListItem = { id: string; label: string; status: ReviewRun["status"]; createdAt: string; model: ModelKey; batches: number; done: number };
+
+export async function startReview(payload: { bookId: string; runId?: string; scope?: ReviewScope; options?: ContextOptions; focus?: string; model?: ModelKey; retry?: string; simulate?: "empty" | "context" | "timeout" }) {
+  const res = await fetch("/.netlify/functions/studio-review-background", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-studio-password": getPassword() },
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 401) throw new AuthError("Wrong password");
+  if (!res.ok && res.status !== 202) throw new Error(`Could not start the review (${res.status})`);
+}
+export const getReviewRun = (bookId: string, id: string) =>
+  call<{ run: ReviewRun | null }>(`/api/studio/review?bookId=${encodeURIComponent(bookId)}&id=${id}`).then((r) => r.run);
+export const listReviews = (bookId: string) =>
+  call<{ runs: ReviewListItem[] }>(`/api/studio/review?bookId=${encodeURIComponent(bookId)}`).then((r) => r.runs);
+export const deleteReview = (bookId: string, id: string) =>
+  call<{ ok: boolean }>(`/api/studio/review?bookId=${encodeURIComponent(bookId)}&id=${id}`, { method: "DELETE" });
