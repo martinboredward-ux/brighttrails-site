@@ -77,7 +77,7 @@ export function EditorialReview({ book }: { book: Book }) {
   const chapterNames = (nums: number[]) => nums.map((n) => book.sections[n - 1]?.title || `Section ${n}`).join("; ");
   const diagText = (b: ReviewRun["batches"][number]) => {
     const d = b.diag;
-    return d ? `Provider ${d.provider} · model ${d.model} · request ≈ ${d.requestWords.toLocaleString()} words (≈ ${d.requestTokensEstimated.toLocaleString()} tokens) · response ${d.responseChars.toLocaleString()} characters · HTTP ${d.httpStatus ?? "n/a"} · stop ${d.stopReason ?? "n/a"}${d.ms ? ` · ${(d.ms / 1000).toFixed(1)} s` : ""}${d.attempts && d.attempts > 1 ? ` · tried ${d.attempts} times, waited ${d.waitedSeconds ?? 0} s` : ""}${d.failure ? ` · failure: ${d.failure} (${d.reason})` : ""}` : "";
+    return d ? `Provider ${d.provider} · model ${d.model} · request ≈ ${d.requestWords.toLocaleString()} words (≈ ${d.requestTokensEstimated.toLocaleString()} tokens) · response ${d.responseChars.toLocaleString()} characters${d.outputTokens ? ` (${d.outputTokens.toLocaleString()} output tokens${d.blocks ? `; ${d.blocks}` : ""})` : ""} · HTTP ${d.httpStatus ?? "n/a"} · stop ${d.stopReason ?? "n/a"}${d.ms ? ` · ${(d.ms / 1000).toFixed(1)} s` : ""}${d.attempts && d.attempts > 1 ? ` · tried ${d.attempts} times, waited ${d.waitedSeconds ?? 0} s` : ""}${d.failure ? ` · failure: ${d.failure} (${d.reason})` : ""}` : "";
   };
   const reportText = (withDiag: boolean) => !run ? "" : [
     `Editorial review: ${run.label}`, `Model: ${run.model}`, `Status: ${run.status}`,

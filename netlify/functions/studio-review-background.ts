@@ -61,25 +61,28 @@ MANUSCRIPT (${chapters.length} section${chapters.length === 1 ? "" : "s"}, each 
 ${ms}`;
 }
 
-async function callClaude(model: string, user: string): Promise<{ text: string; stop: string | null; inTok?: number; outTok?: number }> {
-  const client = new Anthropic({ maxRetries: 0, timeout: 5 * 60 * 1000 });
-  const params = { model, max_tokens: 16000, system: SYSTEM, messages: [{ role: "user" as const, content: user }] };
+async function callClaude(model: string, user: string, maxTokens: number): Promise<{ text: string; stop: string | null; inTok?: number; outTok?: number; blocks: string }> {
+  // Streaming keeps bytes flowing during a long answer, which avoids dropped connections, and allows a larger answer limit.
+  const client = new Anthropic({ maxRetries: 0, timeout: 10 * 60 * 1000 });
+  const params = { model, max_tokens: maxTokens, system: SYSTEM, messages: [{ role: "user" as const, content: user }] };
   // Thinking is turned off so it cannot use up the answer budget; if the model rejects that, ask for low effort instead.
-  const msg = await client.messages.create({ ...params, thinking: { type: "disabled" } }).catch((e) => {
-    if (/thinking/i.test(String(e?.message ?? e))) return client.messages.create({ ...params, output_config: { effort: "low" } });
+  const msg = await client.messages.stream({ ...params, thinking: { type: "disabled" } }).finalMessage().catch((e) => {
+    if (/thinking/i.test(String(e?.message ?? e))) return client.messages.stream({ ...params, output_config: { effort: "low" } }).finalMessage();
     throw e;
   });
-  return { text: msg.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim(), stop: msg.stop_reason ?? null, inTok: msg.usage?.input_tokens, outTok: msg.usage?.output_tokens };
+  const counts: Record<string, number> = {};
+  for (const c of msg.content) counts[c.type] = (counts[c.type] ?? 0) + 1;
+  return { text: msg.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim(), stop: msg.stop_reason ?? null, inTok: msg.usage?.input_tokens, outTok: msg.usage?.output_tokens, blocks: Object.entries(counts).map(([k, v]) => `${k} x${v}`).join(", ") };
 }
 
 const wait = (sec: number) => new Promise<void>((res) => setTimeout(res, process.env.STUDIO_TEST_FAST ? 1 : sec * 1000));
 
 /** One batch call, tried again (up to 4 times) after a rate limit or dropped connection, waiting as the provider asks. Stops waiting once the job is well into its time limit. */
-async function callWithRetry(model: string, user: string, diag: Diagnostics, t0: number) {
+async function callWithRetry(model: string, user: string, maxTokens: number, diag: Diagnostics, t0: number) {
   let waited = 0;
   for (let attempt = 1; ; attempt++) {
     diag.attempts = attempt; diag.waitedSeconds = waited;
-    try { return await callClaude(model, user); }
+    try { return await callClaude(model, user, maxTokens); }
     catch (e) {
       const f = classifyFailure(e);
       const delay = retryDelaySeconds(e, f.kind, attempt);
@@ -151,8 +154,8 @@ export default async (req: Request): Promise<Response | void> => {
         if (s === "timeout") throw Object.assign(new Error("Request timed out (simulated)"), { name: "APIConnectionTimeoutError" });
       }
       await logUsage(`text:${diag.model}:editorial_review`);
-      const r: { text: string; stop: string | null; inTok?: number; outTok?: number } = fakeEmpty ? { text: "", stop: "end_turn" } : await callWithRetry(diag.model, user, diag, t0);
-      diag.responseChars = r.text.length; diag.stopReason = r.stop; diag.inputTokens = r.inTok; diag.outputTokens = r.outTok; diag.httpStatus = 200;
+      const r: { text: string; stop: string | null; inTok?: number; outTok?: number; blocks?: string } = fakeEmpty ? { text: "", stop: "end_turn" } : await callWithRetry(diag.model, user, REVIEW_MODELS[run.model].outputTokens, diag, t0);
+      diag.responseChars = r.text.length; diag.stopReason = r.stop; diag.inputTokens = r.inTok; diag.outputTokens = r.outTok; diag.blocks = r.blocks; diag.httpStatus = 200;
       bt.text = r.text;
       if (!r.text) { diag.failure = "empty_response"; diag.reason = "The AI returned no text."; bt.status = "failed"; }
       else if (r.stop === "max_tokens") { diag.failure = "truncated"; diag.reason = "The answer was cut off at the length limit. Retry, or review fewer chapters at a time."; bt.status = "failed"; }

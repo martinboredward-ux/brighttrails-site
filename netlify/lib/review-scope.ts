@@ -13,7 +13,7 @@ export interface ContextOptions { notes: boolean; styleBible: boolean; summaries
 
 export type ModelKey = "sonnet" | "haiku";
 export const REVIEW_MODELS: Record<ModelKey, { id: string; label: string; contextTokens: number; outputTokens: number }> = {
-  sonnet: { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", contextTokens: 200000, outputTokens: 16000 },
+  sonnet: { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", contextTokens: 200000, outputTokens: 24000 },
   haiku: { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", contextTokens: 200000, outputTokens: 8000 },
 };
 
@@ -169,6 +169,8 @@ export interface Diagnostics {
   /** How many times the call was made, and how long the job waited between tries (rate limits and dropped connections are retried). */
   attempts?: number;
   waitedSeconds?: number;
+  /** The kinds of content blocks the model returned, for example "thinking x1, text x1". Hidden thinking uses output tokens without adding visible text. */
+  blocks?: string;
 }
 
 /** Sorts a failed provider call into one of the named failure kinds, with a plain-words reason. */
