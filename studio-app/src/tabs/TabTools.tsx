@@ -102,7 +102,7 @@ function Snapshots({ book, commit }: Pick<Props, "book" | "commit">) {
         {snaps.map((s) => (
           <li key={s.id} className="flex flex-wrap items-center gap-2"><span>{new Date(s.at).toLocaleString()} · {s.label} · {s.sections.length} sections</span>
             <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" tip="Shows which chapters differ from this restore point, with the added and removed paragraphs." onClick={() => setCmp(cmp === s.id ? null : s.id)}>Compare</TooltipButton>
-            <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" onClick={() => { if (confirm("Restore this version of the title, notes, style bible and sections?")) { const p = restoreSnapshot(book, s.id); if (p) void commit(p); } }}>Restore</TooltipButton>
+            <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" onClick={() => { if (confirm("Restore this version of the title, notes, style bible, sections and cover settings?")) { const p = restoreSnapshot(book, s.id); if (p) void commit(p); } }}>Restore</TooltipButton>
             {cmp === s.id && <div className="w-full"><SnapshotCompare book={book} snapId={s.id} onClose={() => setCmp(null)} /></div>}</li>
         ))}
         {!snaps.length && <li className="text-muted">No restore points yet.</li>}

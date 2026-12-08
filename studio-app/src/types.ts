@@ -90,7 +90,7 @@ export interface GeneratedImage {
   slot?: "puzzle";
 }
 export interface Flag { id: string; sectionId?: string; where: string; note: string; at: string; done?: boolean }
-export interface Snapshot { id: string; at: string; label: string; title: string; subtitle: string; notes: string; styleBible: string; sections: Section[] }
+export interface Snapshot { id: string; at: string; label: string; title: string; subtitle: string; notes: string; styleBible: string; sections: Section[]; /** Cover settings at that moment (older restore points have none, and restoring them leaves the cover alone). */ cover?: CoverSettings }
 export interface GuideChar { on: boolean; name: string; look: string; voice: string }
 export interface BookStudio {
   /** Steps in the tab checklists that were ticked by hand (key = tab title + step label). A step is done if Studio detects it OR it is ticked here. */

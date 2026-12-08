@@ -6,7 +6,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 /** Adds a restore point (kept: newest 4). Returns the new studio object to save. */
 export function withSnapshot(book: Book, label: string): BookStudio {
   const m = meta(book);
-  const snap: Snapshot = { id: uid(), at: new Date().toISOString(), label, title: book.title, subtitle: book.subtitle, notes: book.notes, styleBible: book.styleBible, sections: book.sections.map((s) => ({ ...s })) };
+  const snap: Snapshot = { id: uid(), at: new Date().toISOString(), label, title: book.title, subtitle: book.subtitle, notes: book.notes, styleBible: book.styleBible, sections: book.sections.map((s) => ({ ...s })), cover: JSON.parse(JSON.stringify(book.cover ?? {})) };
   return { ...m, snapshots: [...(m.snapshots ?? []), snap].slice(-10) };
 }
 
@@ -14,7 +14,7 @@ export function restoreSnapshot(book: Book, id: string): Partial<Book> | null {
   const snap = (meta(book).snapshots ?? []).find((s) => s.id === id);
   if (!snap) return null;
   // The state before the restore is itself kept, so a restore can be undone.
-  return { title: snap.title, subtitle: snap.subtitle, notes: snap.notes, styleBible: snap.styleBible, sections: snap.sections, studio: withSnapshot(book, "Before restoring " + new Date(snap.at).toLocaleString()) };
+  return { title: snap.title, subtitle: snap.subtitle, notes: snap.notes, styleBible: snap.styleBible, sections: snap.sections, ...(snap.cover ? { cover: snap.cover } : {}), studio: withSnapshot(book, "Before restoring " + new Date(snap.at).toLocaleString()) };
 }
 
 export function addFlag(book: Book, sectionId: string | undefined, where: string, note: string): BookStudio {
