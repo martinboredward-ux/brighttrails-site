@@ -1,91 +1,24 @@
 import type { Config } from "@netlify/functions";
-import Anthropic from "@anthropic-ai/sdk";
 import { checkAuth, getRole, json } from "../lib/studio-auth.ts";
-import { getBook } from "../lib/studio-store.ts";
-import { getReserved, guestChatCount, logUsage, reservedPromptBlock } from "../lib/studio-settings.ts";
+import { studioStore } from "../lib/studio-store.ts";
+import { runChat, type ChatBody } from "../lib/chat-run.ts";
 
 export const config: Config = { path: "/api/studio/chat" };
 
-const MODELS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5" } as const;
-const clip = (s: unknown, n: number) => String(s ?? "").slice(0, n);
-/** Most Ask Claude messages the guest login may send per day (UTC). Set GUEST_CHAT_PER_DAY in Netlify to change it. */
-const guestCap = () => {
-  const n = Number(process.env.GUEST_CHAT_PER_DAY);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n) : 30;
-};
+const ID_RE = /^[0-9a-f-]{36}$/;
 
-interface Body { bookId?: string; messages?: { role?: string; content?: string }[]; model?: "haiku" | "sonnet" }
-
-/** Ask Claude: a chat about one book. The book's text is added on the server, so the browser sends only the conversation. */
+/** Ask Claude. GET ?id= returns the answer a background chat job has stored; POST answers a short question straight away. */
 export default async (req: Request): Promise<Response> => {
   const denied = checkAuth(req);
   if (denied) return denied;
+  if (req.method === "GET") {
+    const id = new URL(req.url).searchParams.get("id") ?? "";
+    if (!ID_RE.test(id)) return json({ error: "Bad id" }, 400);
+    const found = await studioStore().get(`chat/${id}`, { type: "json" }).catch(() => null);
+    return json(found ?? { status: "running" });
+  }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  const guest = getRole(req) === "guest";
-  const b = (await req.json().catch(() => ({}))) as Body;
-  const book = b.bookId ? await getBook(String(b.bookId)) : null;
-  if (!book || (guest && book.owner !== "guest")) return json({ error: "Book not found" }, 404);
-
-  const msgs = (b.messages ?? [])
-    .filter((m) => (m.role === "user" || m.role === "assistant") && String(m.content ?? "").trim())
-    .slice(-12)
-    .map((m) => ({ role: m.role as "user" | "assistant", content: clip(m.content, 6000) }));
-  if (!msgs.length || msgs[msgs.length - 1].role !== "user") return json({ error: "Type a message first." }, 400);
-  while (msgs[0].role !== "user") msgs.shift();
-
-  if (guest) {
-    const used = await guestChatCount();
-    if (used >= guestCap()) return json({ error: `Today's Ask Claude limit (${guestCap()} messages) is used up. It resets at midnight UTC.` }, 429);
-  }
-
-  // Chapters the author names ("Chapter 1: Blood on the Reef", "section 4") are sent in full so a review sees the whole text.
-  // The rest are shortened evenly to fit one budget, so the end of a long book is no longer cut off.
-  const asked = msgs[msgs.length - 1].content.toLowerCase();
-  const focus = new Set<number>();
-  book.sections.forEach((s, i) => {
-    const bare = s.title.toLowerCase().replace(/^\s*chapter\s*\d+\s*[:.\-\u2013\u2014]?\s*/, "").trim();
-    if (bare.length >= 6 && asked.includes(bare)) focus.add(i);
-    for (const m of asked.matchAll(/\b(?:chapter|ch\.?)\s*(\d{1,3})\b/g)) if (new RegExp(`^\\s*(chapter|ch\\.?)\\s*${Number(m[1])}\\b`, "i").test(s.title)) focus.add(i);
-  });
-  for (const m of asked.matchAll(/\bsection\s*(\d{1,3})\b/g)) { const k = Number(m[1]) - 1; if (k >= 0 && k < book.sections.length) focus.add(k); }
-  const focusList = [...focus].slice(0, 3);
-  const BUDGET = 120000;
-  const focusChars = focusList.reduce((n, i) => n + Math.min(book.sections[i].draft?.length ?? 0, 45000), 0);
-  const others = Math.max(1, Math.min(book.sections.length, 80) - focusList.length);
-  const per = Math.max(300, Math.min(2500, Math.floor((BUDGET - focusChars - 6000) / others) - 450));
-  const secs = book.sections.slice(0, 80).map((s, i) => `${i + 1}. ${clip(s.title, 100)}: ${clip(s.summary, 400)}${s.draft?.trim() ? `\n   DRAFT${focusList.includes(i) ? " (FULL TEXT)" : ""}: ${clip(s.draft, focusList.includes(i) ? 45000 : per)}` : ""}`).join("\n");
-  const reserved = reservedPromptBlock(await getReserved(), book);
-  const system = `You are a writing partner helping an author inside Bright Trails Studio, a book-building tool. Answer the author's questions and suggest edits for this one book. Be concrete and brief. When you suggest new text, give it ready to paste. You cannot change the book yourself, so say which section to paste it into. Stay faithful to the author's story and voice; do not invent plot the author has not written.
-
-BOOK: "${clip(book.title, 200)}"${book.subtitle ? ` (${clip(book.subtitle, 200)})` : ""}
-Type: ${clip(book.mode, 30)} | Audience: ${clip(book.audience, 120) || "not set"}
-${reserved}
-STYLE BIBLE:
-${clip(book.styleBible, 6000) || "(none)"}
-NOTES:
-${clip(book.notes, 2000) || "(none)"}
-SECTIONS:
-${secs || "(none yet)"}`.slice(0, BUDGET + 20000);
-
-  try {
-    // Short questions get a short answer. A long request (a multi-part review) gets the stronger
-    // model and more room, since the chat box has no model switch.
-    const roomy = msgs[msgs.length - 1].content.length > 400 || focusList.length > 0;
-    const which = b.model === "sonnet" || roomy ? "sonnet" : "haiku";
-    await logUsage(guest ? "chat:guest" : `chat:owner`);
-    await logUsage(`text:${MODELS[which]}:chat`);
-    const msg = await new Anthropic().messages.create({
-      model: MODELS[which], max_tokens: roomy ? 6000 : 1400, thinking: { type: "disabled" }, system, messages: msgs,
-    });
-    const reply = msg.content.map((c) => (c.type === "text" ? c.text : "")).join("").trim();
-    if (!reply) {
-      const why = msg.stop_reason === "max_tokens"
-        ? "The answer ran out of length before any text came out. Ask for part of it at a time (for example items 1 to 5, then 6 to 10), or try again in a moment."
-        : "No answer came back. Try asking again, or ask for a smaller part.";
-      return json({ reply: `(${why})` });
-    }
-    return json({ reply: msg.stop_reason === "max_tokens" ? `${reply}\n\n(Cut off at the length limit. Ask me to continue, or ask for the remaining items.)` : reply });
-  } catch (err) {
-    return json({ error: err instanceof Error ? err.message : String(err) }, 500);
-  }
+  const b = (await req.json().catch(() => ({}))) as ChatBody;
+  const r = await runChat(b, getRole(req) === "guest");
+  return json(r.data, r.status);
 };

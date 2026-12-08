@@ -160,6 +160,30 @@ export interface AplusAutoModule { slot: string; size: "970x600" | "970x300" | "
 export const aplusAuto = (payload: { bookId: string; candidates: { id: string; label: string; jpeg: string }[]; model?: "haiku" | "sonnet" }) =>
   call<{ modules: AplusAutoModule[] }>("/api/studio/aplus-auto", { method: "POST", body: JSON.stringify(payload) });
 
-/** Ask Claude: chat about one book. The server adds the book's text; send only the conversation. */
-export const askClaude = (bookId: string, messages: { role: "user" | "assistant"; content: string }[], model: "haiku" | "sonnet" = "haiku") =>
-  call<{ reply: string }>("/api/studio/chat", { method: "POST", body: JSON.stringify({ bookId, messages, model }) }).then((r) => r.reply);
+/** Ask Claude: chat about one book. The server adds the book's text; send only the conversation.
+ *  The answer is written by a background job (a long review outlasts a normal request), so this starts it and waits for it. */
+export async function askClaude(bookId: string, messages: { role: "user" | "assistant"; content: string }[], model: "haiku" | "sonnet" = "haiku"): Promise<string> {
+  const chatId = crypto.randomUUID();
+  const res = await fetch("/.netlify/functions/studio-chat-background", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-studio-password": getPassword() },
+    body: JSON.stringify({ chatId, bookId, messages, model }),
+  });
+  if (res.status === 401) throw new AuthError("Wrong password");
+  if (!res.ok && res.status !== 202) throw new Error(`Could not start the chat (${res.status})`);
+  const until = Date.now() + 6 * 60 * 1000;
+  let misses = 0;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 2500));
+    try {
+      const r = await call<{ status: string; reply?: string; error?: string }>(`/api/studio/chat?id=${chatId}`);
+      misses = 0;
+      if (r.status === "done") return r.reply ?? "";
+      if (r.status === "error") throw new Error(r.error || "No answer came back.");
+    } catch (e) {
+      if (e instanceof AuthError || (e instanceof Error && !/connection|network|fetch|failed/i.test(e.message))) throw e;
+      if (++misses > 6) throw e;
+    }
+  }
+  throw new Error("The answer is taking too long. Try asking for a smaller part, such as items 1 to 3.");
+}
