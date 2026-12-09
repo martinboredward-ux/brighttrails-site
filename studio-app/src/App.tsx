@@ -17,6 +17,8 @@ import StudioSettings from "./components/StudioSettings";
 import StageBar from "./components/StageBar";
 import StatusBar from "./components/StatusBar";
 import AssistDock from "./components/AssistDock";
+import CommandPalette, { type Cmd } from "./components/CommandPalette";
+import { STAGE_DEFS } from "./components/StageBar";
 import { estimatePages } from "./utils/checks";
 import { trimLabel } from "./utils/trims";
 import { lineOf } from "./utils/lines";
@@ -111,6 +113,8 @@ export default function App() {
   const DOCK_KEY = "studio-dock-open";
   const [dockOpen, setDockOpen] = useState(() => { try { return localStorage.getItem(DOCK_KEY) !== "0"; } catch { return true; } });
   const toggleDock = () => setDockOpen((v) => { try { localStorage.setItem(DOCK_KEY, v ? "0" : "1"); } catch { /* storage unavailable */ } return !v; });
+  const [palette, setPalette] = useState(false);
+  const [openChapter, setOpenChapter] = useState("");
   const toggleRail = () => setRailOpen((v) => { try { localStorage.setItem(RAIL_KEY, v ? "0" : "1"); } catch { /* storage unavailable */ } return !v; });
   const assets = useRef<ExportAssets>({ pdf: null });
   const bookRef = useRef<Book | null>(null);
@@ -248,6 +252,31 @@ export default function App() {
     } catch (e) { fail(e); }
   };
 
+  // Ctrl+K / Cmd+K opens the command palette.
+  useEffect(() => {
+    if (!authed) return;
+    const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((v) => !v); } };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [authed]);
+
+  const commands: Cmd[] = (() => {
+    const out: Cmd[] = [];
+    if (book && view === "book") {
+      STAGE_DEFS.forEach((st, i) => st.tabs.forEach((t, j) => out.push({ id: `tab${t}`, label: `Go to ${st.label}${st.tabs.length > 1 ? ": " + st.tabNames[j] : ""}`, hint: `Stage ${i + 1}`, run: () => setTab(t) })));
+      out.push({ id: "save", label: "Save now", hint: "Ctrl+S in the chapter editor", run: () => void save() });
+      out.push({ id: "export", label: "Export .ZIP bundle", run: () => void exportZip() });
+      out.push({ id: "assist", label: dockOpen ? "Hide the Assist panel" : "Show the Assist panel", run: () => { if (!dockOpen) setTab(1); toggleDock(); } });
+      out.push({ id: "rail", label: railOpen ? "Hide the book list" : "Show the book list", run: toggleRail });
+      book.sections.forEach((s) => { if (s.draft?.trim()) out.push({ id: `ch${s.id}`, label: `Edit ${s.title}`, hint: s.locked ? "locked · Chapter Workbench" : "Chapter Workbench", run: () => { setTab(1); setOpenChapter(s.id); } }); });
+    }
+    books.forEach((b) => { if (b.id !== book?.id) out.push({ id: `bk${b.id}`, label: `Open book: ${b.title}`, hint: stageLabel(b.stage), run: () => { setView("book"); void pick(b.id); } }); });
+    out.push({ id: "new", label: "New book", run: add });
+    out.push({ id: "port", label: "Portfolio overview", run: () => setView("portfolio") });
+    out.push({ id: "theme", label: "Switch light/dark theme", run: toggleTheme });
+    return out;
+  })();
+
   if (!authed) return <Login onDone={() => setAuthed(true)} />;
 
   return (
@@ -321,7 +350,7 @@ export default function App() {
           <>
             <ManualTicks.Provider value={{ ticks: book.studio?.manualTicks ?? {}, set: (key, on) => update({ studio: { ...(book.studio ?? {}), manualTicks: { ...(book.studio?.manualTicks ?? {}), [key]: on } } }) }}>
             {tab === 0 && <Tab1Research book={book} books={books} update={update} commit={commit} save={save} setBook={setBook} fail={fail} locked={running} />}
-            {tab === 1 && <Tab2Builder book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} status={{ dirty, saving, note: saveNote, fail: saveFail }} />}
+            {tab === 1 && <Tab2Builder openChapter={openChapter} onOpenedChapter={() => setOpenChapter("")} book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} status={{ dirty, saving, note: saveNote, fail: saveFail }} />}
             {tab === 2 && <TabCover book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
             {tab === 3 && <Tab3Kdp book={book} update={update} save={save} setBook={setBook} fail={fail} />}
             {tab === 4 && <Tab4APlus book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
@@ -332,6 +361,7 @@ export default function App() {
       </main>
       {view === "book" && book && tab === 1 && dockOpen && <AssistDock book={book} commit={commit} onClose={toggleDock} />}
       </div>
+      {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
       {view === "book" && book && <StatusBar note={saveNote} fail={!!saveFail} mb={mb} pages={pages} trim={trimLabel(book.trim)} />}
     </div>
   );

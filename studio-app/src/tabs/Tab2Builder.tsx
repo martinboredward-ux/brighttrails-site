@@ -1,4 +1,4 @@
-import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Action, Book, GeneratedImage, ImageAspect, RefKind, WidgetKind } from "../types";
 import { startJob } from "../api";
 import { PATTERNS, buildActivityPdf, type ImagePage, type Pattern } from "../activityPdf";
@@ -53,10 +53,14 @@ interface Props {
   assets: RefObject<ExportAssets>;
   fail: (e: unknown) => void;
   status?: SaveStatus;
+  /** Set by the command palette: open the Chapter Workbench on this section, then call onOpenedChapter. */
+  openChapter?: string;
+  onOpenedChapter?: () => void;
 }
 
-export default function Tab2Builder({ book, update, commit, save, setBook, assets, fail, status }: Props) {
+export default function Tab2Builder({ book, update, commit, save, setBook, assets, fail, status, openChapter, onOpenedChapter }: Props) {
   const [wb, setWb] = useState<string | null>(null);
+  useEffect(() => { if (openChapter) { setWb(openChapter); onOpenedChapter?.(); } }, [openChapter]); // eslint-disable-line react-hooks/exhaustive-deps
   const [model, setModel] = useState<"haiku" | "sonnet">("haiku");
   const [pattern, setPattern] = useState<Pattern>("dotted");
   const [pages, setPages] = useState(26);
