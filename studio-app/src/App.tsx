@@ -118,6 +118,7 @@ export default function App() {
   const [openChapter, setOpenChapter] = useState("");
   /** Write stage for novels and nonfiction: the chapter editor in the page, or the classic Book Builder (outline, drafting, matter, pictures, export). */
   const [writeView, setWriteView] = useState<"chapters" | "tools">("chapters");
+  const [launchView, setLaunchView] = useState<"prelaunch" | "toolbox">("prelaunch");
   const toggleRail = () => setRailOpen((v) => { try { localStorage.setItem(RAIL_KEY, v ? "0" : "1"); } catch { /* storage unavailable */ } return !v; });
   const assets = useRef<ExportAssets>({ pdf: null });
   const bookRef = useRef<Book | null>(null);
@@ -368,7 +369,14 @@ export default function App() {
             {tab === 2 && <TabCover book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
             {tab === 3 && <Tab3Kdp book={book} update={update} save={save} setBook={setBook} fail={fail} />}
             {tab === 4 && <Tab4APlus book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
-            {tab === 5 && <TabTools book={book} update={update} commit={commit} save={save} setBook={setBook} fail={fail} onNewBook={(b) => { setBooks((bs) => [...bs, b]); setBook(b); setDirty(false); setTab(0); }} />}
+            {tab === 5 && (
+              <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Launch sections">
+                <TooltipButton onClick={() => setLaunchView("prelaunch")} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${launchView === "prelaunch" ? "bg-forest/15" : "hover:bg-forest/10"}`}>Pre-launch</TooltipButton>
+                <TooltipButton onClick={() => setLaunchView("toolbox")} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${launchView === "toolbox" ? "bg-forest/15" : "hover:bg-forest/10"}`}>Toolbox</TooltipButton>
+                <span className="ml-2 hidden self-center truncate text-xs text-muted xl:inline">{launchView === "prelaunch" ? "Originality, print cost, price, countdown, checklist, series kit" : "Titles, art pack, outside review, integrity, canon, review, flags, restore points"}</span>
+              </div>
+            )}
+            {tab === 5 && <TabTools part={launchView} book={book} update={update} commit={commit} save={save} setBook={setBook} fail={fail} onNewBook={(b) => { setBooks((bs) => [...bs, b]); setBook(b); setDirty(false); setTab(0); }} />}
             </ManualTicks.Provider>
           </>
         )}

@@ -18,6 +18,7 @@ import { CanonPanel, IntegrityPanel, SnapshotCompare } from "../components/Integ
 import { EditorialReview } from "../components/EditorialReview";
 
 interface Props {
+  part?: "all" | "prelaunch" | "toolbox";
   book: Book;
   update: (p: Partial<Book>) => void;
   commit: (p: Partial<Book>) => Promise<void>;
@@ -303,20 +304,23 @@ function Launch({ book, commit, onNewBook, fail }: Pick<Props, "book" | "commit"
   );
 }
 
-export default function TabTools({ book, update, commit, save, setBook, fail, onNewBook }: Props) {
+export default function TabTools({ part = "all", book, update, commit, save, setBook, fail, onNewBook }: Props) {
   const run = useRunJob({ book, save, setBook, fail, commit });
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <div className="lg:col-span-2"><TabSteps title="Tab 6: do 6A before you upload to KDP. Use 6B any time" steps={[
+      {part === "all" && <div className="lg:col-span-2"><TabSteps title="Tab 6: do 6A before you upload to KDP. Use 6B any time" steps={[
         { code: "6A-1", label: "Quality and originality check", hint: "Before you publish", target: "t-orig", done: !!book.studio?.originality },
         { code: "6A-2", label: "Print cost and royalty", hint: "Set the list price", target: "t-launch" },
         { code: "6A-3", label: "Season countdown and launch checklist", hint: "Proof copy, US inspection, KDP upload", target: "t-launch" },
         { code: "6A-4", label: "Series kit", hint: "Start the next book when this one is done", target: "t-launch" },
         { code: "6B", label: "Anytime toolbox", hint: "Titles, art pack, outside review, chapter locks, flags, restore points", target: "t-titles", done: !!book.studio?.titleIdeas },
-      ]} /></div>
+      ]} /></div>}
+      {part !== "toolbox" && <>
       <div className="lg:col-span-2"><StepBanner id="t-pre" code="6A" title="Pre-Launch &amp; Pricing" hint="Do these in order before you upload to KDP" /></div>
       <div id="t-orig" className="lg:col-span-2"><Originality book={book} run={run} /></div>
       <div id="t-launch" className="lg:col-span-2"><Launch book={book} commit={commit} onNewBook={onNewBook} fail={fail} /></div>
+      </>}
+      {part !== "prelaunch" && <>
       <div className="lg:col-span-2"><StepBanner id="t-any" code="6B" title="Anytime Toolbox" hint="Use these whenever you need them during tabs 1 to 5" /></div>
       <div id="t-titles"><TitlePanel book={book} update={update} commit={commit} run={run} /></div>
       <div id="t-art"><ArtPack book={book} /></div>
@@ -327,6 +331,7 @@ export default function TabTools({ book, update, commit, save, setBook, fail, on
       <div id="t-editorial" className="lg:col-span-2"><EditorialReview book={book} /></div>
       <div id="t-flags"><Flags book={book} commit={commit} /></div>
       <div id="t-snaps"><Snapshots book={book} commit={commit} /></div>
+      </>}
     </div>
   );
 }
