@@ -3,6 +3,7 @@ import type { Book, Section, Snapshot } from "../types";
 import { TooltipButton } from "./TooltipButton";
 import { checkRevision, checksum, fingerprint, paragraphDiff, verifyAgainst, wordCount, type DiffOp } from "../../../netlify/lib/integrity";
 import { loadSnapshot, meta, withSnapshot } from "../utils/studioMeta";
+import { useCollapse, CollapseHeader } from "./useCollapse";
 import { readRules, scanCanon, type CanonHit } from "../../../netlify/lib/canon";
 
 interface Props { book: Book; commit: (p: Partial<Book>) => Promise<void> }
@@ -12,6 +13,7 @@ const hasText = (s: Section) => wordCount(s.draft ?? "") > 0;
 /** Tab 6: lock approved chapters and check that none has changed or lost text since. */
 export function IntegrityPanel({ book, commit }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useCollapse("integrity", false);
   const rows = book.sections.map((s, i) => ({ s, i })).filter(({ s }) => hasText(s));
   const status = (s: Section) => (s.locked ? (s.lockFp ? verifyAgainst(s.draft, s.lockFp) : null) : undefined);
   const total = rows.reduce((n, { s }) => n + wordCount(s.draft), 0);
@@ -25,7 +27,8 @@ export function IntegrityPanel({ book, commit }: Props) {
 
   return (
     <section className="card space-y-2">
-      <h2 className="text-base font-bold text-forest">Manuscript integrity &amp; chapter locks</h2>
+      <CollapseHeader title="Manuscript integrity &amp; chapter locks" open={panelOpen} onToggle={() => setPanelOpen(!panelOpen)} summary={`${rows.length} drafted · ${total.toLocaleString()} words · ${lockedN} locked${changedN ? ` · ${changedN} changed` : ""}`} />
+      {panelOpen && <div className="space-y-2">
       <p className="hint">Lock a chapter when you approve it. Locked chapters are skipped by every AI job (Draft, Draft all, Apply fixes, Shorten, Split, Generate outline), and Studio remembers its word count, paragraphs, opening, ending and a checksum. If the text ever differs from the approved version, it shows here. You can still edit a locked chapter yourself; then press “Accept current text”.</p>
       <p className="text-sm">{rows.length} drafted · {total.toLocaleString()} words · {lockedN} locked{changedN ? <span className="text-accent"> · {changedN} changed since approval</span> : lockedN ? <span className="text-green"> · all locked chapters verified</span> : null}</p>
       <div className="flex flex-wrap gap-2">
@@ -62,6 +65,7 @@ export function IntegrityPanel({ book, commit }: Props) {
         })}
         {!rows.length && <li className="text-muted">No drafted chapters yet.</li>}
       </ul>
+      </div>}
     </section>
   );
 }
