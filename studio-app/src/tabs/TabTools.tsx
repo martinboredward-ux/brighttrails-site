@@ -29,7 +29,7 @@ interface Props {
 
 const copy = (t: string) => void navigator.clipboard?.writeText(t);
 
-function Flags({ book, commit }: Pick<Props, "book" | "commit">) {
+export function Flags({ book, commit }: Pick<Props, "book" | "commit">) {
   const [note, setNote] = useState("");
   const flags = meta(book).flags ?? [];
   const text = flagsText(book);
@@ -51,7 +51,7 @@ function Flags({ book, commit }: Pick<Props, "book" | "commit">) {
   );
 }
 
-function AskClaude({ book }: { book: Book }) {
+export function AskClaude({ book }: { book: Book }) {
   const [msgs, setMsgs] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -87,7 +87,7 @@ function AskClaude({ book }: { book: Book }) {
   );
 }
 
-function Snapshots({ book, commit }: Pick<Props, "book" | "commit">) {
+export function Snapshots({ book, commit }: Pick<Props, "book" | "commit">) {
   const snaps = (meta(book).snapshots ?? []).slice().reverse();
   const [cmp, setCmp] = useState<string | null>(null);
   const [name, setName] = useState("");

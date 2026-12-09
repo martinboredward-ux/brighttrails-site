@@ -33,10 +33,12 @@ interface Props {
   commit: (p: Partial<Book>) => Promise<void>;
   railOpen: boolean;
   onRail: () => void;
+  dockOpen: boolean;
+  onDock: () => void;
 }
 
 /** One-row top bar: book title, 5-stage stepper, one "Next" button, save pill, and a menu for the rare actions. */
-export default function StageBar({ book, showStages, tab, setTab, dirty, saving, running, fail, onSave, onExport, onDelete, onSignOut, theme, onTheme, commit, railOpen, onRail }: Props) {
+export default function StageBar({ book, showStages, tab, setTab, dirty, saving, running, fail, onSave, onExport, onDelete, onSignOut, theme, onTheme, commit, railOpen, onRail, dockOpen, onDock }: Props) {
   const [menu, setMenu] = useState(false);
   const [checks, setChecks] = useState(false);
   const cur = stageOfTab(tab);
@@ -67,6 +69,7 @@ export default function StageBar({ book, showStages, tab, setTab, dirty, saving,
         <div className="ml-auto flex items-center gap-2">
           {showStages && book && (
             <>
+              {tab === 1 && <TooltipButton className={`hidden rounded-lg border border-line px-2.5 py-1 text-xs font-semibold hover:bg-forest/10 lg:inline-block ${dockOpen ? "bg-forest/10" : ""}`} onClick={onDock} aria-pressed={dockOpen} title="Show or hide the Assist panel (Ask Claude, flagged chapters, restore points, review, checks)">Assist</TooltipButton>}
               <TooltipButton className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold hover:bg-forest/10" onClick={() => setChecks((v) => !v)} aria-expanded={checks} title="Publish readiness checks">Checks {okCount}/4</TooltipButton>
               {r && !r.allOk && nextPill ? (
                 <TooltipButton className="btn !px-3 !py-1.5 text-sm" onClick={() => setTab(STAGE_DEFS[nextStage].tabs[0])} title={nextPill.why}>Next: {nextPill.label} →</TooltipButton>

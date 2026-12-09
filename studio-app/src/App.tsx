@@ -16,6 +16,7 @@ import { TooltipButton } from "./components/TooltipButton";
 import StudioSettings from "./components/StudioSettings";
 import StageBar from "./components/StageBar";
 import StatusBar from "./components/StatusBar";
+import AssistDock from "./components/AssistDock";
 import { estimatePages } from "./utils/checks";
 import { trimLabel } from "./utils/trims";
 import { lineOf } from "./utils/lines";
@@ -107,6 +108,9 @@ export default function App() {
   const [pages, setPages] = useState<number | null>(null);
   const RAIL_KEY = "studio-rail-open";
   const [railOpen, setRailOpen] = useState(() => { try { return localStorage.getItem(RAIL_KEY) !== "0"; } catch { return true; } });
+  const DOCK_KEY = "studio-dock-open";
+  const [dockOpen, setDockOpen] = useState(() => { try { return localStorage.getItem(DOCK_KEY) !== "0"; } catch { return true; } });
+  const toggleDock = () => setDockOpen((v) => { try { localStorage.setItem(DOCK_KEY, v ? "0" : "1"); } catch { /* storage unavailable */ } return !v; });
   const toggleRail = () => setRailOpen((v) => { try { localStorage.setItem(RAIL_KEY, v ? "0" : "1"); } catch { /* storage unavailable */ } return !v; });
   const assets = useRef<ExportAssets>({ pdf: null });
   const bookRef = useRef<Book | null>(null);
@@ -251,7 +255,7 @@ export default function App() {
       <StageBar
         book={view === "book" ? book : null} showStages={view === "book" && !!book} tab={tab} setTab={setTab}
         dirty={dirty} saving={saving} running={running} fail={saveFail} onSave={() => void save()} onExport={() => void exportZip()} onDelete={() => void del()}
-        onSignOut={() => { clearPassword(); setAuthed(false); }} theme={theme} onTheme={toggleTheme} commit={commit} railOpen={railOpen} onRail={toggleRail}
+        onSignOut={() => { clearPassword(); setAuthed(false); }} theme={theme} onTheme={toggleTheme} commit={commit} railOpen={railOpen} onRail={toggleRail} dockOpen={dockOpen} onDock={toggleDock}
       />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       {railOpen && (
@@ -326,6 +330,7 @@ export default function App() {
           </>
         )}
       </main>
+      {view === "book" && book && tab === 1 && dockOpen && <AssistDock book={book} commit={commit} onClose={toggleDock} />}
       </div>
       {view === "book" && book && <StatusBar note={saveNote} fail={!!saveFail} mb={mb} pages={pages} trim={trimLabel(book.trim)} />}
     </div>
