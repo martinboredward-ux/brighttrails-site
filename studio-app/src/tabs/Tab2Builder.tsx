@@ -58,6 +58,9 @@ interface Props {
   onOpenedChapter?: () => void;
   /** Which part of the classic builder to show. When the parent gives it, the parent draws the switch. */
   group?: BuilderGroup;
+  /** Lets the section buttons at the bottom move the parent's switch, and the last one carry on to the Cover stage. */
+  onGroup?: (g: BuilderGroup) => void;
+  onNextStage?: () => void;
 }
 
 export type BuilderGroup = "plan" | "pages" | "checks";
@@ -67,9 +70,16 @@ export const BUILDER_GROUPS: { id: BuilderGroup; label: string; hint: string }[]
   { id: "checks", label: "Checks & export", hint: "Free checks, proofread and polish, export, page counts" },
 ];
 
-export default function Tab2Builder({ book, update, commit, save, setBook, assets, fail, status, openChapter, onOpenedChapter, group: groupProp }: Props) {
+export default function Tab2Builder({ book, update, commit, save, setBook, assets, fail, status, openChapter, onOpenedChapter, group: groupProp, onGroup, onNextStage }: Props) {
   const [groupState, setGroupState] = useState<BuilderGroup>("plan");
   const g = groupProp ?? groupState;
+  const gi = BUILDER_GROUPS.findIndex((x) => x.id === g);
+  const nextGroup = BUILDER_GROUPS[gi + 1];
+  const nextName = nextGroup ? nextGroup.label : "Cover";
+  const goNext = () => {
+    if (nextGroup) { (onGroup ?? setGroupState)(nextGroup.id); document.getElementById("studio-main")?.scrollTo?.({ top: 0 }); window.scrollTo?.({ top: 0 }); }
+    else onNextStage?.();
+  };
   const [wb, setWb] = useState<string | null>(null);
   useEffect(() => { if (openChapter) { setWb(openChapter); onOpenedChapter?.(); } }, [openChapter]); // eslint-disable-line react-hooks/exhaustive-deps
   const [model, setModel] = useState<"haiku" | "sonnet">("haiku");
@@ -255,7 +265,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
           {BUILDER_GROUPS.map((x) => <TooltipButton key={x.id} onClick={() => setGroupState(x.id)} title={x.hint} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${g === x.id ? "bg-forest/15" : "hover:bg-forest/10"}`}>{x.label}</TooltipButton>)}
         </div>
       )}
-      <TabSteps prefix="2" title="Tab 2 order: work down this list, then go to tab 3" steps={[
+      <TabSteps prefix="2" title="Tab 2 order: work down this list, then go to tab 3" last={`When this section is done, go to ${nextName}.`} steps={[
         { label: "Outline & Style Bible", hint: "Pick the model, then Generate outline (needs tab 1 done)", target: "b-outline", code: "2A", group: "plan", done: book.sections.length > 0 },
         { label: "Draft the pages", hint: "Draft all sections, or use the book-type page builders", target: "b-draft", code: "2B", group: "plan", done: book.sections.some((x) => x.draft.trim() || (x.data && Object.keys(x.data).length > 0)) },
         ...(newMode ? [] : [{ label: "Front & back matter pages", hint: "Dedication, about the author, more books, review request", target: "b-matter", code: "2C", group: "plan", done: Object.values(matterOf(book)).some((v) => String(v).trim()) }]),
@@ -577,6 +587,11 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
       )}
       </>}
       {wb !== null && status && <ChapterWorkbench book={book} update={update} commit={commit} save={save} status={status} startId={wb || undefined} onClose={() => setWb(null)} />}
+      {(nextGroup || onNextStage) && (
+        <div className="flex justify-end">
+          <TooltipButton className="btn" onClick={goNext} title={nextGroup ? nextGroup.hint : "Go on to the Cover stage"}>Next: {nextName} →</TooltipButton>
+        </div>
+      )}
     </div>
   );
 }

@@ -337,7 +337,7 @@ export default function App() {
       </aside>
       )}
 
-      <main className={`relative min-w-0 flex-1 ${chaptersView ? "flex flex-col md:overflow-hidden" : "space-y-4 p-3 md:overflow-y-auto md:p-4"}`}>
+      <main id="studio-main" className={`relative min-w-0 flex-1 ${chaptersView ? "flex flex-col md:overflow-hidden" : "space-y-4 p-3 md:overflow-y-auto md:p-4"}`}>
         {saveFail && (
           <div role="alert" className="sticky top-0 z-40 rounded-lg border-2 border-red-500 bg-red-950 p-3 text-base font-bold text-red-100 shadow-lg">{saveFail}</div>
         )}
@@ -365,7 +365,7 @@ export default function App() {
               </div>
             )}
             {chaptersView && book && <div className="min-h-0 flex-1"><ChapterWorkbench embedded book={book} update={update} commit={commit} save={save} status={{ dirty, saving, note: saveNote, fail: saveFail }} startId={openChapter || undefined} onStartHandled={() => setOpenChapter("")} /></div>}
-            {tab === 1 && !chaptersView && <Tab2Builder group={novelLike ? (writeView === "chapters" ? "plan" : writeView) : undefined} openChapter={openChapter} onOpenedChapter={() => setOpenChapter("")} book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} status={{ dirty, saving, note: saveNote, fail: saveFail }} />}
+            {tab === 1 && !chaptersView && <Tab2Builder onGroup={setWriteView} onNextStage={() => setTab(2)} group={novelLike ? (writeView === "chapters" ? "plan" : writeView) : undefined} openChapter={openChapter} onOpenedChapter={() => setOpenChapter("")} book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} status={{ dirty, saving, note: saveNote, fail: saveFail }} />}
             {tab === 2 && <TabCover book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
             {tab === 3 && <Tab3Kdp book={book} update={update} save={save} setBook={setBook} fail={fail} />}
             {tab === 4 && <Tab4APlus book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
