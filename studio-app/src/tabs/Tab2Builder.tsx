@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
-import type { Action, Book, GeneratedImage, ImageAspect, RefKind, WidgetKind } from "../types";
+import { PAGE_APPEARS, SECTION_ROLES, type Action, type Book, type GeneratedImage, type ImageAspect, type PageAppears, type RefKind, type Section, type WidgetKind } from "../types";
+import { appearsOf } from "../utils/fictionExporter";
 import { startJob } from "../api";
 import { PATTERNS, buildActivityPdf, type ImagePage, type Pattern } from "../activityPdf";
 import { fetchImageBlob, copyLibraryToSection } from "../api";
@@ -354,6 +355,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
               <div className="flex flex-wrap items-center gap-2 p-2">
                 <button type="button" className="flex-1 text-left text-sm font-semibold" onClick={() => setOpen(open === s.id ? null : s.id)}>
                   {i + 1}. {s.title} {s.draft ? <span className="text-xs font-normal text-green">· drafted</span> : null}
+                  {s.role && <span className="ml-1 rounded bg-sun/30 px-1.5 text-xs font-normal">{SECTION_ROLES.find((r) => r.id === s.role)?.label} · {PAGE_APPEARS.find((x) => x.id === appearsOf(s.role, s.appears))?.label}</span>}
                 </button>
                 {status && s.draft.trim() && <TooltipButton className="btn-alt !px-2 !py-1" tip="Open this chapter in the Chapter Workbench." onClick={() => setWb(s.id)}>Workbench</TooltipButton>}
                 <TooltipButton className="btn-alt !px-2 !py-1" disabled={running || i === 0} tip="Move this page up one place. Links use page ids, so they keep working." onClick={() => moveSection(s.id, i - 1)}>↑</TooltipButton>
@@ -380,6 +382,24 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
               {open === s.id && (
                 <div className="space-y-2 border-t border-line p-3">
                   <input className="field" value={s.title} readOnly={running} onChange={(e) => setSection(s.id, { title: e.target.value })} />
+                  {(book.mode === "fiction" || book.mode === "nonfiction") && (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="text-xs text-muted">Page role
+                        <select className="field mt-1" disabled={running} value={s.role ?? ""} onChange={(e) => setSection(s.id, { role: (e.target.value || undefined) as Section["role"], ...(e.target.value === "" ? { appears: undefined } : {}) })}>
+                          {SECTION_ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+                        </select>
+                        <span className="mt-0.5 block">{SECTION_ROLES.find((r) => r.id === (s.role ?? ""))?.hint}. A page with a role is never numbered as a chapter.</span>
+                      </label>
+                      {s.role && (
+                        <label className="text-xs text-muted">Appears in
+                          <select className="field mt-1" disabled={running} value={appearsOf(s.role, s.appears)} onChange={(e) => setSection(s.id, { appears: e.target.value as PageAppears })}>
+                            {PAGE_APPEARS.map((a2) => <option key={a2.id} value={a2.id}>{a2.label}</option>)}
+                          </select>
+                          <span className="mt-0.5 block">The complete Kindle edition omits any page that is not set to appear in the whole book.</span>
+                        </label>
+                      )}
+                    </div>
+                  )}
                   {book.mode === "gamebook" && <p className="text-xs text-muted">Page id for links: <code className="rounded bg-forest/10 px-1">{s.id}</code> (or write [GO: {s.title}] in another page to send the reader here).</p>}
                   {(book.mode === "planner" || book.mode === "gamebook") && (
                     <label className="text-xs text-muted">Page type

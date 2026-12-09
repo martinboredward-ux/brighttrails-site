@@ -1,4 +1,4 @@
-import type { Book } from "../types";
+import type { PageAppears, Book } from "../types";
 import { chapters, matterSections, parseFiction, type Chap, type Piece } from "./fictionExporter";
 import { trimDims } from "./trims";
 
@@ -111,7 +111,8 @@ function countWith(book: Book, L: Layout): number {
 }
 
 export interface SectionPages { id: string; title: string; words: number; pages: number; divider: boolean }
-export interface SectionPlan { rows: SectionPages[]; frontPages: number; matterPages: number; trim: string }
+export interface MatterPages { id?: string; title: string; where: "front" | "back" | "partEnd" | "partStart"; appears: PageAppears; pages: number }
+export interface SectionPlan { rows: SectionPages[]; frontPages: number; matterPages: number; matter: MatterPages[]; trim: string }
 
 /** Print Interior pages for each story section (chapters, parts, prologue and epilogue), plus the shared front pages and matter pages. Read-only: used by the split planner. */
 export function novelSectionPages(book: Book, trim?: string): SectionPlan {
@@ -130,13 +131,18 @@ export function novelSectionPages(book: Book, trim?: string): SectionPlan {
     else pages = Math.max(1, Math.ceil((chapterLines(c.pieces, L) + Math.ceil(L.openerPt(c) / L.linePt)) / perPage));
     rows.push({ id: s.id, title: s.title, words, pages, divider: !!c.part });
   }
-  let matterPages = 0;
-  for (const m of matterSections(book)) {
-    if (/^\s*<svg[\s>]/i.test(m.draft)) { matterPages += 1; continue; }
-    const lines = chapterLines(parseFiction(m.draft).map((p): Piece => p), { ...L, indentPt: 0 }) + Math.ceil((m.title ? L.matterHeadPt : 0.3 * L.textHIn * 72) / L.linePt);
-    matterPages += Math.max(1, Math.ceil(lines / perPage));
+  const matter: MatterPages[] = [];
+  for (const m of matterSections(book, "all")) {
+    let pgs: number;
+    if (/^\s*<svg[\s>]/i.test(m.draft)) pgs = 1;
+    else {
+      const lines = chapterLines(parseFiction(m.draft).map((p): Piece => p), { ...L, indentPt: 0 }) + Math.ceil((m.title ? L.matterHeadPt : 0.3 * L.textHIn * 72) / L.linePt);
+      pgs = Math.max(1, Math.ceil(lines / perPage));
+    }
+    matter.push({ id: m.id, title: m.title, where: m.where, appears: m.appears ?? "all", pages: pgs });
   }
-  return { rows, frontPages: L.frontPages, matterPages, trim: t };
+  const matterPages = matterSections(book, "full").length ? matter.filter((m) => m.appears === "all" || m.appears === "full").reduce((n, m) => n + m.pages, 0) : 0;
+  return { rows, frontPages: L.frontPages, matterPages, matter, trim: t };
 }
 
 const wordsOf = (book: Book) => book.sections.reduce((n, s) => n + (s.draft ? (s.draft.match(/\S+/g) ?? []).length : 0), 0);

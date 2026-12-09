@@ -5,7 +5,23 @@ import type { Trim } from "./utils/trims";
 import type { Fingerprint, Proposal } from "../../netlify/lib/integrity";
 export type SectionKind = "coloring" | "template" | "cutout" | "detour" | "picture" | "written";
 export type WidgetKind = "wordbank" | "compass" | "mapgrid" | "steps" | "dots" | "tracing" | "dotmarker";
-export interface Section { id: string; title: string; summary: string; draft: string; /** "coloring": a picture-only page with no text (a blank back is added). */ kind?: SectionKind; /** Template sections (planner, gamebook, tracing): which template and its fields. */ tpl?: string; data?: Record<string, string>; widget?: WidgetKind; rank?: 0 | 1 | 2 | 3; /** Riddle answer for the Bonus Doodle; printed in the Answer Key. */ doodleAnswer?: string; /** Corner prop for this section (a Library prop id), "none" for no prop, blank to use the book prop. */ propId?: string; /** Leave this page out of the Explorer Passport (for a certificate or other finishing page). */ skipPassport?: boolean; /** Fiction: viewpoint name(s) printed under the chapter number, e.g. "Teresa". Blank = read it from a summary that starts "POV Teresa". */ pov?: string; /** Approved chapter: AI jobs never rewrite it. */ locked?: boolean; /** Word count, paragraphs, opening, ending and checksum taken when it was approved. */ lockFp?: Fingerprint }
+export type SectionRole = "front" | "back" | "partEnd" | "partStart";
+export type PageAppears = "all" | "p1" | "p2" | "parts" | "full";
+export const SECTION_ROLES: { id: SectionRole | ""; label: string; hint: string }[] = [
+  { id: "", label: "Story chapter or divider", hint: "Numbered chapters, Prologue, Epilogue, Act and Part dividers" },
+  { id: "front", label: "Front matter", hint: "Map, island guide, dedication: printed before the story" },
+  { id: "back", label: "Back matter", hint: "Glossary, island pages, about the author: printed after the story" },
+  { id: "partEnd", label: "End of a part (Part One)", hint: "The 'continues in Part Two' page, right after the last chapter of Part One" },
+  { id: "partStart", label: "Opening of a part (Part Two)", hint: "The 'Previously' recap, right before the first chapter of Part Two" },
+];
+export const PAGE_APPEARS: { id: PageAppears; label: string }[] = [
+  { id: "all", label: "Every edition (whole book and both parts)" },
+  { id: "p1", label: "Part One only" },
+  { id: "p2", label: "Part Two only" },
+  { id: "parts", label: "Both parts, not the whole book" },
+  { id: "full", label: "Whole book (Kindle) only" },
+];
+export interface Section { id: string; title: string; summary: string; draft: string; /** "coloring": a picture-only page with no text (a blank back is added). */ kind?: SectionKind; /** Template sections (planner, gamebook, tracing): which template and its fields. */ tpl?: string; data?: Record<string, string>; widget?: WidgetKind; rank?: 0 | 1 | 2 | 3; /** Riddle answer for the Bonus Doodle; printed in the Answer Key. */ doodleAnswer?: string; /** Corner prop for this section (a Library prop id), "none" for no prop, blank to use the book prop. */ propId?: string; /** Leave this page out of the Explorer Passport (for a certificate or other finishing page). */ skipPassport?: boolean; /** Fiction: viewpoint name(s) printed under the chapter number, e.g. "Teresa". Blank = read it from a summary that starts "POV Teresa". */ pov?: string; /** Fiction/nonfiction page role: blank = a story chapter or divider. Front and back matter, and the two part pages (end of Part One, opening of Part Two), are never numbered as chapters. */ role?: SectionRole; /** Which editions print this page (see PAGE_APPEARS). Blank = every edition; the part pages default to their own part only. */ appears?: PageAppears; /** Approved chapter: AI jobs never rewrite it. */ locked?: boolean; /** Word count, paragraphs, opening, ending and checksum taken when it was approved. */ lockFp?: Fingerprint }
 export interface APlusModule {
   /** Stable id so a page can hold two modules of the same size. Books made before this have none; use aplusKey(). */
   id?: string;

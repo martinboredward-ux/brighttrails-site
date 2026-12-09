@@ -1,5 +1,5 @@
 import { matterOf } from "./matter";
-import type { Book } from "../types";
+import type { Book, PageAppears, SectionRole } from "../types";
 import { trimDims } from "./trims";
 
 /** A piece of a novel chapter: a paragraph or a scene break. */
@@ -43,13 +43,23 @@ export function parseFiction(text: string): Piece[] {
 
 /** Unnumbered front or back matter: a section titled "Front: Map of Hollin" or "Back: Glossary". */
 const MATTER = /^(front|back)\s*:\s*\S/i;
-export interface Matter { where: "front" | "back"; title: string; draft: string }
-export function matterSections(book: Book): Matter[] {
+export type Edition = "full" | "p1" | "p2" | "all";
+export interface Matter { where: "front" | "back" | "partEnd" | "partStart"; title: string; draft: string; id?: string; appears?: PageAppears }
+/** Which editions print a page. A section's "appears" wins; the two part pages default to their own part only. */
+export function appearsOf(role: SectionRole | undefined, appears: PageAppears | undefined): PageAppears {
+  return appears ?? (role === "partEnd" ? "p1" : role === "partStart" ? "p2" : "all");
+}
+const inEdition = (a: PageAppears, e: Edition) => e === "all" || a === "all" || (e === "full" ? a === "full" : a === "parts" || a === e);
+/** Front and back matter pages for an edition: the whole book (default), Part One or Part Two ("all" = every page, for planning). A section can carry a role, or be titled "Front: ..." or "Back: ...". */
+export function matterSections(book: Book, edition: Edition = "full"): Matter[] {
   const out: Matter[] = [];
   for (const s of book.sections) {
+    if (!s.draft?.trim()) continue;
     const m = /^(front|back)\s*:\s*(.+)$/i.exec(s.title.trim());
-    if (m && s.draft?.trim()) out.push({ where: m[1].toLowerCase() as "front" | "back", title: m[2].trim(), draft: s.draft });
+    if (s.role) out.push({ where: s.role, title: s.title.trim(), draft: s.draft, id: s.id, appears: appearsOf(s.role, s.appears) });
+    else if (m) out.push({ where: m[1].toLowerCase() as "front" | "back", title: m[2].trim(), draft: s.draft, id: s.id, appears: appearsOf(undefined, s.appears) });
   }
+  for (let i = out.length - 1; i >= 0; i--) if (!inEdition(out[i].appears ?? "all", edition) || (edition === "full" && (out[i].where === "partEnd" || out[i].where === "partStart"))) out.splice(i, 1);
   // Boxes filled in under "Front & back matter pages" on tab 2 print too (one line per paragraph).
   const mb = matterOf(book);
   const box = (where: "front" | "back", title: string, text: string, first = false) => {
@@ -106,7 +116,7 @@ export function chapters(book: Book): Chap[] {
   let n = 0;
   const out: Chap[] = [];
   for (const s of book.sections) {
-    if (MATTER.test(s.title.trim())) continue;
+    if (MATTER.test(s.title.trim()) || s.role) continue;
     const has = !!s.draft?.trim();
     const t = s.title.trim();
     if ((!has && /^part\b/i.test(t)) || DIVIDER.test(t)) { out.push({ n: null, title: "", pieces: has ? parseFiction(s.draft) : [], part: t }); continue; }

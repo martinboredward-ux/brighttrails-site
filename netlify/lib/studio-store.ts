@@ -22,6 +22,10 @@ export interface Section {
   kind?: "coloring" | "template" | "cutout" | "detour" | "picture" | "written";
   tpl?: string;
   data?: Record<string, string>;
+  /** Fiction/nonfiction page role (front, back, partEnd, partStart); blank = chapter or divider. */
+  role?: "front" | "back" | "partEnd" | "partStart";
+  /** Which editions print this page: all, p1, p2, parts, full. */
+  appears?: "all" | "p1" | "p2" | "parts" | "full";
   /** Approved chapter: AI jobs never rewrite it. */
   locked?: boolean;
   /** What the chapter looked like when it was approved (word count, paragraphs, ends, checksum). */

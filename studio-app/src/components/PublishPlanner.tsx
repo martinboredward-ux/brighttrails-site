@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { Book } from "../types";
+import { PAGE_APPEARS, type Book } from "../types";
 import { novelSectionPages, KDP_MAX_PAGES } from "../utils/novelLayout";
 import { useCollapse, CollapseHeader } from "./useCollapse";
 import { TooltipButton } from "./TooltipButton";
@@ -9,6 +9,8 @@ const HARDCOVER_MAX = 550; // KDP hardcover at 5.5 x 8.5; other trims differ, so
 const SPINE_WHITE = 0.002252;
 const SPINE_CREAM = 0.0025;
 const even = (n: number) => n + (n % 2);
+type Ed = "full" | "p1" | "p2";
+const inEd = (a: string, e: Ed) => a === "all" || (e === "full" ? a === "full" : a === "parts" || a === e);
 
 interface PartInfo { label: string; from: string; to: string; chapters: number; words: number; pages: number }
 
@@ -17,12 +19,13 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
   const plan = useMemo(() => novelSectionPages(book), [book.sections, book.trim, book.studio]); // eslint-disable-line react-hooks/exhaustive-deps
   const [open, setOpen] = useCollapse("split-planner", true);
   const rows = plan.rows;
+  const matterFor = (e: Ed) => plan.matter.filter((m) => inEd(m.appears, e) && (e !== "full" || (m.where !== "partEnd" && m.where !== "partStart"))).reduce((n, m) => n + m.pages, 0);
   const total = useMemo(() => {
     const words = rows.reduce((n, r) => n + r.words, 0);
-    const pages = even(plan.frontPages + rows.reduce((n, r) => n + r.pages, 0) + plan.matterPages);
+    const pages = even(plan.frontPages + rows.reduce((n, r) => n + r.pages, 0) + matterFor("full"));
     return { words, pages };
   }, [rows, plan]);
-  const half = (total.pages - plan.matterPages - plan.frontPages) / 2;
+  const half = (total.pages - matterFor("full") - plan.frontPages) / 2;
   const nearestHalf = () => {
     let run = 0, best = 0, bestD = Infinity;
     rows.forEach((r, i) => { run += r.pages; const d = Math.abs(run - half); if (i < rows.length - 1 && d < bestD) { bestD = d; best = i; } });
@@ -39,8 +42,8 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
     return {
       label, from: slice[0]?.title ?? "", to: slice[slice.length - 1]?.title ?? "", chapters: slice.length,
       words: slice.reduce((n, r) => n + r.words, 0),
-      // Front pages and the shared matter (map, glossary) are counted in each part, as the plan is to print them in both.
-      pages: even(plan.frontPages + slice.reduce((n, r) => n + r.pages, 0) + plan.matterPages),
+      // Front pages and the matter pages that appear in this part (the map and glossary in both, the part pages in their own part).
+      pages: even(plan.frontPages + slice.reduce((n, r) => n + r.pages, 0) + matterFor(label === "Part One" ? "p1" : "p2")),
     };
   };
   const hardcoverOk = book.trim === "5.5x8.5";
@@ -66,7 +69,7 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
       <CollapseHeader title="Split planner: Part One and Part Two" open={open} onToggle={() => setOpen(!open)} summary={`${total.words.toLocaleString()} words · ~${total.pages} pages whole book`} />
       {open && (
         <div className="space-y-3 text-sm">
-          <p className="hint">Your chosen break is saved with the book (press Save if the top bar says Unsaved). It is a planning note only: it does not change your manuscript, locks or restore points, and it creates nothing. Page counts use the same Print Interior layout as the page counter ({plan.trim.replace("x", " × ")} in), with the front pages and any front or back matter (map, glossary) counted in each part. Treat the result as an estimate until you have printed proofs.</p>
+          <p className="hint">Your chosen break is saved with the book (press Save if the top bar says Unsaved). It is a planning note only: it does not change your manuscript, locks or restore points, and it creates nothing. Page counts use the same Print Interior layout as the page counter ({plan.trim.replace("x", " × ")} in), with the front pages and every front or back page counted in the part or parts it appears in (set on each page in Write, Art & pages). Treat the result as an estimate until you have printed proofs.</p>
           <p>Whole book: <b>{total.words.toLocaleString()}</b> words, about <b>{total.pages}</b> pages. {fit(total.pages)}</p>
           <div className="flex flex-wrap items-center gap-2">
             <label>Break after
@@ -92,6 +95,16 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
           )}
           {breakInsideAct && <p className="rounded bg-sun/30 px-2 py-1 text-xs">This break falls inside an act, not at an act boundary. A cliffhanger or a new Act opener usually makes a better end for Part One.</p>}
           {lopsided && <p className="rounded bg-sun/30 px-2 py-1 text-xs">The two parts differ by more than 15 percent in length.</p>}
+          {plan.matter.length > 0 && (
+            <div className="rounded border border-line p-2 text-xs">
+              <p className="font-semibold text-forest">Front, back and part pages ({plan.matter.length})</p>
+              <ul className="mt-1 space-y-0.5">
+                {plan.matter.map((m, i) => (
+                  <li key={m.id ?? `box${i}`}>{m.title || "(untitled)"} · {m.where === "front" ? "front matter" : m.where === "back" ? "back matter" : m.where === "partEnd" ? "end of Part One" : "opening of Part Two"} · {PAGE_APPEARS.find((a) => a.id === m.appears)?.label ?? m.appears} · {m.pages} page{m.pages === 1 ? "" : "s"}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <details>
             <summary className="cursor-pointer text-xs font-semibold text-forest">Sections with words and pages (click a row's button to put the break after it)</summary>
             <div className="mt-1 max-h-72 overflow-y-auto rounded border border-line">
