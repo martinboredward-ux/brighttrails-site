@@ -439,7 +439,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                 <div>Print Interior (.HTML to PDF): <b>{here.print}</b> pages (about {here.wordsPerPagePrint} words a page){over(here.print) ? <span className="text-red-600"> · over KDP's {KDP_MAX_PAGES}-page limit</span> : null}</div>
                 <div>Word (.DOCX): <b>{here.word}</b> pages (about {here.wordsPerPageWord} words a page){over(here.word) ? <span className="text-red-600"> · over KDP's {KDP_MAX_PAGES}-page limit</span> : null}</div>
                 {alt.map(({ t, n }) => <div key={t} className="text-muted">At {t.replace("x", " × ")} in: Print Interior {n.print}, Word {n.word}</div>)}
-                <div className="hint">The two exports are set differently, so they give different page counts. Use the count of the file you upload to KDP, and make the cover after that file is final. This is a close count (within a few percent); the real PDF's own page count is the final word, and it sets the spine.</div>
+                <div className="hint">The two exports are set differently, so they give different page counts. Use the count of the file you upload to KDP, and make the cover after that file is final. The Print Interior count has been checked against a real 872-page PDF (Studio counted 868). The Word count is a model that has not been checked against a real Word PDF, so treat it as rough. The real PDF's own page count is the final word, and it sets the spine.</div>
               </div>
             );
           })()}
