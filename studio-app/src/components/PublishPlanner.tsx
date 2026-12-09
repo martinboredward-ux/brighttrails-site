@@ -1,4 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { download } from "../exportZip";
+import { buildDocx, buildPrintInterior } from "../utils/nonfictionExporter";
+import { partInfo, type PartKey } from "../utils/fictionExporter";
 import { PAGE_APPEARS, type Book } from "../types";
 import { novelSectionPages, KDP_MAX_PAGES } from "../utils/novelLayout";
 import { useCollapse, CollapseHeader } from "./useCollapse";
@@ -18,6 +21,7 @@ interface PartInfo { label: string; from: string; to: string; chapters: number; 
 export default function PublishPlanner({ book, update }: { book: Book; update: (p: Partial<Book>) => void }) {
   const plan = useMemo(() => novelSectionPages(book), [book.sections, book.trim, book.studio]); // eslint-disable-line react-hooks/exhaustive-deps
   const [open, setOpen] = useCollapse("split-planner", true);
+  const [err, setErr] = useState("");
   const rows = plan.rows;
   const matterFor = (e: Ed) => plan.matter.filter((m) => inEd(m.appears, e) && (e !== "full" || (m.where !== "partEnd" && m.where !== "partStart"))).reduce((n, m) => n + m.pages, 0);
   const total = useMemo(() => {
@@ -89,10 +93,12 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
                   <p>{p.words.toLocaleString()} words · about <b>{p.pages}</b> pages</p>
                   <p className="text-xs">{fit(p.pages)}</p>
                   <p className="text-xs text-muted">Spine at this length: about {spine(p.pages)} (final numbers come from Cover Studio).</p>
+                  <PartTools book={{ ...book, studio: { ...(book.studio ?? {}), splitAfter: rows[k]?.id } }} update={update} part={p.label === "Part One" ? "p1" : "p2"} onError={setErr} />
                 </div>
               ))}
             </div>
           )}
+          {err && <p className="rounded bg-accent/15 px-2 py-1 text-xs text-accent" role="alert">{err}</p>}
           {breakInsideAct && <p className="rounded bg-sun/30 px-2 py-1 text-xs">This break falls inside an act, not at an act boundary. A cliffhanger or a new Act opener usually makes a better end for Part One.</p>}
           {lopsided && <p className="rounded bg-sun/30 px-2 py-1 text-xs">The two parts differ by more than 15 percent in length.</p>}
           {plan.matter.length > 0 && (
@@ -127,5 +133,27 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
         </div>
       )}
     </section>
+  );
+}
+
+/** Subtitle and downloads for one part. Downloads are built from the master without changing it. Fiction only for now. */
+function PartTools({ book, update, part, onError }: { book: Book; update: (p: Partial<Book>) => void; part: PartKey; onError: (m: string) => void }) {
+  const info = partInfo(book, part);
+  const parts = ((book.studio as { parts?: Record<string, { subtitle?: string }> } | undefined)?.parts ?? {});
+  const slug = `${book.slug}-${part === "p1" ? "part-one" : "part-two"}`;
+  const run = async (fn: () => void | Promise<void>) => { onError(""); try { await fn(); } catch (e) { onError(e instanceof Error ? e.message : "The export failed."); } };
+  return (
+    <div className="mt-2 space-y-1 border-t border-line pt-2 text-xs">
+      <label className="block text-muted">Subtitle of {info.volume} (saved with the book)
+        <input className="field mt-1" value={info.subtitle} placeholder={part === "p1" ? "Discovery and Revelation" : "Convergence and Leviathan"}
+          onChange={(e) => update({ studio: { ...(book.studio ?? {}), parts: { ...parts, [part]: { ...(parts[part] ?? {}), subtitle: e.target.value } } } })} />
+      </label>
+      {book.mode === "fiction" ? (
+        <div className="flex flex-wrap gap-2">
+          <TooltipButton className="btn-alt !px-2 !py-1" tip="Builds this part's print interior from the master manuscript: its chapters (numbering continues across the parts), its own title page, front matter, part pages and back matter. Page numbers start at 1. The master and your locks are not changed." onClick={() => void run(() => download(`${slug}-print-interior.html`, new Blob([buildPrintInterior(book, part)], { type: "text/html" })))}>Print Interior (.HTML)</TooltipButton>
+          <TooltipButton className="btn-alt !px-2 !py-1" tip="The same part as a Word file." onClick={() => void run(async () => download(`${slug}.docx`, await buildDocx(book, part)))}>Word (.docx)</TooltipButton>
+        </div>
+      ) : <p className="text-muted">Part exports work for fiction books for now.</p>}
+    </div>
   );
 }

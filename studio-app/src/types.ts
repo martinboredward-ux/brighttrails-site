@@ -124,6 +124,8 @@ export interface BookStudio {
   seriesNo?: string;
   /** Publish split plan: the id of the last section of Part One. A planning note only; it never changes the manuscript. */
   splitAfter?: string;
+  /** Publish split: the subtitle of each part (the title stays the book's). */
+  parts?: { p1?: { subtitle?: string }; p2?: { subtitle?: string } };
   /** Gamebook: draw the progress map at the top of every page (default on; false turns it off). */
   progressMap?: boolean;
   /** Gamebook: show every page picture in the same 3:2 frame (square pictures are cropped to match). Default on; false keeps each picture at its own shape. */

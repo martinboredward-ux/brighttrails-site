@@ -72,7 +72,7 @@ export default function StageBar({ book, showStages, tab, setTab, dirty, saving,
               {tab === 1 && <TooltipButton className={`hidden rounded-lg border border-line px-2.5 py-1 text-xs font-semibold hover:bg-forest/10 lg:inline-block ${dockOpen ? "bg-forest/10" : ""}`} onClick={onDock} aria-pressed={dockOpen} title="Show or hide the Assist panel (Ask Claude, flagged chapters, restore points, review, checks)">Assist</TooltipButton>}
               <TooltipButton className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold hover:bg-forest/10" onClick={() => setChecks((v) => !v)} aria-expanded={checks} title="Publish readiness checks">Checks {okCount}/4</TooltipButton>
               {r && !r.allOk && nextPill ? (
-                <TooltipButton className="btn !px-3 !py-1.5 text-sm" onClick={() => setTab(STAGE_DEFS[nextStage].tabs[0])} title={nextPill.why}>Next: {nextPill.label} →</TooltipButton>
+                <TooltipButton className="btn !px-3 !py-1.5 text-sm" onClick={() => setTab(STAGE_DEFS[nextStage].tabs[0])} title={`${nextPill.why} (the next publish check that is not done, wherever you are in the book)`}>To do: {nextPill.label} · {STAGE_DEFS[nextStage].label} →</TooltipButton>
               ) : (
                 <TooltipButton className="btn !px-3 !py-1.5 text-sm" onClick={() => setTab(5)}>{book.approvedAt ? "Launch ✓" : "Next: Launch →"}</TooltipButton>
               )}

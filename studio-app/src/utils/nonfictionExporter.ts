@@ -84,8 +84,8 @@ const copyright = (book: Book) => {
 
 /* ------------------------------ Print interior (HTML) ------------------------------ */
 
-export function buildPrintInterior(book: Book): string {
-  if (book.mode === "fiction") return buildFictionInterior(book);
+export function buildPrintInterior(book: Book, part?: "p1" | "p2"): string {
+  if (book.mode === "fiction") return buildFictionInterior(book, part);
   const { w, h } = trimDims(book.trim);
   const { chapters, workbook } = parts(book);
   const a = author(book);
@@ -197,8 +197,8 @@ ${matterHtml("back")}
 
 /* ------------------------------------ Word (.docx) ----------------------------------- */
 
-export async function buildDocx(book: Book): Promise<Blob> {
-  if (book.mode === "fiction") return buildFictionDocx(book);
+export async function buildDocx(book: Book, part?: "p1" | "p2"): Promise<Blob> {
+  if (book.mode === "fiction") return buildFictionDocx(book, part);
   const D = await import("docx");
   const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak, BorderStyle, Table, TableRow, TableCell, WidthType } = D;
   const { chapters, workbook } = parts(book);

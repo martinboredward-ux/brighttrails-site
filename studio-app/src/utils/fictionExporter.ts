@@ -112,8 +112,8 @@ export function povLabel(s: { pov?: string; summary?: string }): string {
 }
 
 /** Chapters in order. "Part ..." / "Act ..." / "Book ..." print as divider pages (any text in their draft prints under the heading); "Prologue" / "Epilogue" print unnumbered; any other section without a draft is left out. */
-export function chapters(book: Book): Chap[] {
-  let n = 0;
+export function chapters(book: Book, offset = 0): Chap[] {
+  let n = offset;
   const out: Chap[] = [];
   for (const s of book.sections) {
     if (MATTER.test(s.title.trim()) || s.role) continue;
@@ -133,6 +133,29 @@ export function chapters(book: Book): Chap[] {
   return out;
 }
 
+export type PartKey = "p1" | "p2";
+export interface PartInfo { title: string; subtitle: string; volume: string }
+/** The saved split: the last section of Part One. Part names and subtitles are saved with the book (book.studio.parts). */
+export function splitIndex(book: Book): number {
+  const id = (book.studio as { splitAfter?: string } | undefined)?.splitAfter;
+  return id ? book.sections.findIndex((s) => s.id === id) : -1;
+}
+export function partInfo(book: Book, part: PartKey): PartInfo {
+  const saved = ((book.studio as { parts?: Partial<Record<PartKey, { subtitle?: string }>> } | undefined)?.parts ?? {})[part] ?? {};
+  return { title: book.title, volume: part === "p1" ? "Part One" : "Part Two", subtitle: (saved.subtitle ?? "").trim() };
+}
+/** One part of the book, built from the master without changing it: the story sections up to or after the saved break, every front, back and part page (each edition keeps the ones that appear in it), and the number of numbered chapters that come before, so Part Two keeps counting from Part One. Returns null when no break is saved. */
+export function partView(book: Book, part: PartKey): { book: Book; offset: number } | null {
+  const k = splitIndex(book);
+  if (k < 0 || k >= book.sections.length - 1) return null;
+  const isStory = (s: Book["sections"][number]) => chapters({ ...book, sections: [s] }).length > 0;
+  const keep = book.sections.filter((s, i) => !isStory(s) || (part === "p1" ? i <= k : i > k));
+  const before = part === "p2" ? chapters({ ...book, sections: book.sections.filter((s, i) => i <= k && isStory(s)) }).filter((c) => c.n !== null).length : 0;
+  const info = partInfo(book, part);
+  const subtitle = [info.volume + (info.subtitle ? `: ${info.subtitle}` : ""), book.subtitle].filter(Boolean).join("\n");
+  return { book: { ...book, sections: keep, subtitle }, offset: before };
+}
+
 const copyright = (book: Book) => {
   const a = author(book) || "The Author";
   return [
@@ -143,9 +166,13 @@ const copyright = (book: Book) => {
   ];
 };
 
-export function buildFictionInterior(book: Book): string {
+export function buildFictionInterior(master: Book, part?: PartKey): string {
+  const view = part ? partView(master, part) : null;
+  if (part && !view) throw new Error("Choose where to split the book first (Launch, Publish).");
+  const book = view ? view.book : master;
+  const edition = part ?? "full";
   const { w, h } = trimDims(book.trim);
-  const chs = chapters(book);
+  const chs = chapters(book, view?.offset ?? 0);
   const a = author(book);
   const body = (pieces: Piece[]) => {
     let html = "", fresh = true;
@@ -216,25 +243,31 @@ p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px
     const lead = c.label ? (c.title ? `<span class="num">${esc(c.label)}</span><h2>${esc(c.title)}</h2>` : `<h2>${esc(c.label)}</h2>`) : `<span class="num">Chapter ${c.n}</span>${c.title ? `<h2>${esc(c.title)}</h2>` : ""}`;
     return `<section class="chap" id="ch${c.n ?? "x" + i}"><div class="head">${lead}${c.pov ? `<span class="pov">${esc(c.pov)}</span>` : ""}<span class="orn"></span></div>${body(c.pieces)}</section>`;
   }).join("\n");
-  const matterHtml = (where: "front" | "back") => matterSections(book).filter((m) => m.where === where)
+  const matterHtml = (where: Matter["where"]) => matterSections(book, edition).filter((m) => m.where === where)
     .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" : ""}${m.title ? "" : " ded"}">${m.title ? `<h2>${esc(m.title)}</h2>` : ""}${matterBody(m)}</section>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>
 <div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, set the paper size to ${w} × ${h} in (Custom), Margins "Default" (the book sets its own), and turn Background graphics on. This note does not print. Page numbers and running headers need a recent Chrome or Edge.${chs.length ? "" : " No chapter is drafted yet."}</div>
-<section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? `<p class="sub">${esc(book.subtitle)}</p>` : ""}${seriesLineText(book) ? `<p class="series">${esc(seriesLineText(book))}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
+<section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? book.subtitle.split("\n").map((l, i) => `<p class="sub"${i ? ' style="margin-top:-0.45in"' : ""}>${esc(l)}</p>`).join("") : ""}${seriesLineText(book) ? `<p class="series">${esc(seriesLineText(book))}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
 <section class="front copy">${copyright(book).map((l) => `<p>${esc(l)}</p>`).join("")}</section>
 ${matterHtml("front")}
+${matterHtml("partStart")}
 ${sections}
+${matterHtml("partEnd")}
 ${matterHtml("back")}
 </body></html>`;
 }
 
-export async function buildFictionDocx(book: Book): Promise<Blob> {
+export async function buildFictionDocx(master: Book, part?: PartKey): Promise<Blob> {
+  const view = part ? partView(master, part) : null;
+  if (part && !view) throw new Error("Choose where to split the book first (Launch, Publish).");
+  const book = view ? view.book : master;
+  const edition = part ?? "full";
   const D = await import("docx");
   const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak } = D;
   const FONT = "Georgia";
   const a = author(book);
   const actTopDocx = (() => { const v = ((book.studio ?? {}) as { exportOpts?: { actTop?: number } }).exportOpts?.actTop; return typeof v === "number" && v >= 0 && v <= 4 ? v : 1.5; })();
-  const chs = chapters(book);
+  const chs = chapters(book, view?.offset ?? 0);
   const runs = (text: string) => {
     const out: InstanceType<typeof TextRun>[] = [];
     const re = /\*\*(.+?)\*\*|\*(?!\s)(.+?)\*/g;
@@ -254,7 +287,7 @@ export async function buildFictionDocx(book: Book): Promise<Blob> {
   const front = [
     center("", 24, { before: 2600 }),
     new Paragraph({ heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: book.title, font: FONT, size: 60, bold: true })] }),
-    ...(book.subtitle ? [center(book.subtitle, 26, { italics: true })] : []),
+    ...(book.subtitle ? book.subtitle.split("\n").map((l) => center(l, 26, { italics: true })) : []),
     ...(seriesLineText(book) ? [center(seriesLineText(book), 22, { italics: true, before: 200 })] : []),
     ...(a ? [center(a.toUpperCase(), 24, { before: 800 })] : []),
     center("Bright Trails Publishing", 20, { before: 2400 }),
@@ -262,7 +295,7 @@ export async function buildFictionDocx(book: Book): Promise<Blob> {
     center("", 20, { before: 4000 }),
     ...copyright(book).map((l) => new Paragraph({ spacing: { after: 100 }, children: [new TextRun({ text: l, font: FONT, size: 18 })] })),
   ];
-  const matterDocx = (where: "front" | "back") => matterSections(book).filter((m) => m.where === where && !isSvg(m.draft)).flatMap((m) => [
+  const matterDocx = (where: Matter["where"]) => matterSections(book, edition).filter((m) => m.where === where && !isSvg(m.draft)).flatMap((m) => [
     brk(), m.title ? center(m.title.toUpperCase(), 32, { before: 800, after: 300 }) : center("", 20, { before: 3000 }),
     ...parseFiction(m.draft).flatMap((p) => p.t !== "p" ? [] : [m.title ? new Paragraph({ spacing: { after: 120 }, children: runs(p.text) }) : center(p.text, 24, { italics: true, after: 120 })]),
   ]);
@@ -292,7 +325,7 @@ export async function buildFictionDocx(book: Book): Promise<Blob> {
     styles: { default: { document: { run: { font: FONT, size: 23 } } } },
     sections: [{
       properties: { page: { size: { width: twip(w), height: twip(h) }, margin: { top: twip(0.8), bottom: twip(0.85), left: twip(0.85), right: twip(0.7), gutter: twip(0.15) } } },
-      children: [...front, ...matterDocx("front"), ...body, ...matterDocx("back")],
+      children: [...front, ...matterDocx("front"), ...matterDocx("partStart"), ...body, ...matterDocx("partEnd"), ...matterDocx("back")],
     }],
   });
   return Packer.toBlob(doc);
