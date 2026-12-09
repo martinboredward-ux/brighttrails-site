@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { download } from "../exportZip";
 import { buildDocx, buildPrintInterior } from "../utils/nonfictionExporter";
+import { glossarySpoilers } from "../utils/glossaryCheck";
 import { partInfo, type PartKey } from "../utils/fictionExporter";
 import { PAGE_APPEARS, type Book } from "../types";
 import { novelSectionPages, KDP_MAX_PAGES } from "../utils/novelLayout";
@@ -38,6 +39,7 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
   const savedId = (book.studio as { splitAfter?: string } | undefined)?.splitAfter;
   const savedAt = rows.findIndex((r) => r.id === savedId);
   const k = savedAt >= 0 && savedAt < rows.length - 1 ? savedAt : nearestHalf();
+  const spoilers = useMemo(() => glossarySpoilers({ ...book, studio: { ...(book.studio ?? {}), splitAfter: rows[k]?.id } }), [book.sections, rows, k]); // eslint-disable-line react-hooks/exhaustive-deps
   // The chosen break is saved in the book (as a section id, so it survives reordering) and keeps until you change it.
   const setBreakAt = (i: number) => update({ studio: { ...(book.studio ?? {}), splitAfter: rows[i]?.id } });
 
@@ -99,6 +101,13 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
             </div>
           )}
           {err && <p className="rounded bg-accent/15 px-2 py-1 text-xs text-accent" role="alert">{err}</p>}
+          {spoilers.length > 0 && (
+            <div className="rounded bg-sun/30 px-2 py-1 text-xs" role="status">
+              <p className="font-semibold">Possible spoilers in Part One's reference pages ({spoilers.length})</p>
+              <p>These glossary words first appear in the story after the break, so a reader of Part One alone would meet them early. Move them to Part Two's pages or drop them from Part One.</p>
+              <ul className="mt-1 list-disc pl-4">{spoilers.slice(0, 12).map((h, i) => <li key={i}>{h.term} (in {h.page}) first appears in {h.firstIn}</li>)}{spoilers.length > 12 && <li>and {spoilers.length - 12} more</li>}</ul>
+            </div>
+          )}
           {breakInsideAct && <p className="rounded bg-sun/30 px-2 py-1 text-xs">This break falls inside an act, not at an act boundary. A cliffhanger or a new Act opener usually makes a better end for Part One.</p>}
           {lopsided && <p className="rounded bg-sun/30 px-2 py-1 text-xs">The two parts differ by more than 15 percent in length.</p>}
           {plan.matter.length > 0 && (
