@@ -5,7 +5,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // fields take several lines (Shift+Enter adds a line, or paste a whole passage).
 // Matches are highlighted by a layer behind the text (yellow for every match, orange for the current one), so the
 // highlight shows whether or not the box has focus, and the box scrolls so the current match sits near the top.
-export default function DraftEditor({ value, onChange, readOnly, placeholder, className }: {
+export default function DraftEditor({ value, onChange, readOnly, placeholder, className, fill }: {
+  /** Fill the height of the parent (the Chapter Workbench) instead of a fixed box. */
+  fill?: boolean;
   value: string;
   onChange: (v: string) => void;
   readOnly?: boolean;
@@ -97,7 +99,7 @@ export default function DraftEditor({ value, onChange, readOnly, placeholder, cl
   };
 
   return (
-    <div className="space-y-1">
+    <div className={fill ? "flex h-full min-h-0 flex-col gap-1" : "space-y-1"}>
       <div className="flex items-center justify-between">
         <button type="button" className="text-xs font-bold text-forest underline" onClick={() => (open ? setOpen(false) : openBar())}>{open ? "Close find" : "Find in this section"}</button>
       </div>
@@ -130,7 +132,7 @@ export default function DraftEditor({ value, onChange, readOnly, placeholder, cl
           {note && <p className="hint">{note}</p>}
         </div>
       )}
-      <div className="relative">
+      <div className={fill ? "relative min-h-0 flex-1" : "relative"}>
         {active && (
           <div ref={backRef} aria-hidden className={`${className ?? ""} pointer-events-none absolute inset-0 overflow-y-auto whitespace-pre-wrap break-words`} style={{ color: "transparent", scrollbarGutter: "stable" }}>{layer}</div>
         )}

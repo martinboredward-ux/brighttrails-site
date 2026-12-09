@@ -10,6 +10,7 @@ import { CLEAN_RULES, formatFor, isTaggedMode } from "../draftFormat";
 import { WIDGETS, RANKS, suggestWidget } from "../utils/activitySvgWidgets";
 import { buildDocx, buildPrintInterior } from "../utils/nonfictionExporter";
 import DraftEditor from "../components/DraftEditor";
+import ChapterWorkbench, { type SaveStatus } from "../components/ChapterWorkbench";
 import ImageEngine from "../components/ImageEngine";
 import ImageGallery from "../components/ImageGallery";
 import UnusedPictures from "../components/UnusedPictures";
@@ -51,9 +52,11 @@ interface Props {
   setBook: Dispatch<SetStateAction<Book | null>>;
   assets: RefObject<ExportAssets>;
   fail: (e: unknown) => void;
+  status?: SaveStatus;
 }
 
-export default function Tab2Builder({ book, update, commit, save, setBook, assets, fail }: Props) {
+export default function Tab2Builder({ book, update, commit, save, setBook, assets, fail, status }: Props) {
+  const [wb, setWb] = useState<string | null>(null);
   const [model, setModel] = useState<"haiku" | "sonnet">("haiku");
   const [pattern, setPattern] = useState<Pattern>("dotted");
   const [pages, setPages] = useState(26);
@@ -296,6 +299,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-forest">Sections ({book.sections.length})</h2>
           <div className="flex flex-wrap items-center gap-2">
+            {book.sections.length > 0 && status && <TooltipButton className="btn" tip="One screen for editing chapters: the chapter list, a full-height draft with Find and Replace, Edit, Save and lock, and restore points." onClick={() => setWb("")}>Open Chapter Workbench</TooltipButton>}
             {book.mode !== "tracing" && book.mode !== "planner" && book.sections.length > 0 && (
               <>
                 <select className="field !w-auto !py-1" value={moreN} onChange={(e) => setMoreN(Number(e.target.value))} aria-label="How many pages to add">
@@ -315,6 +319,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                 <button type="button" className="flex-1 text-left text-sm font-semibold" onClick={() => setOpen(open === s.id ? null : s.id)}>
                   {i + 1}. {s.title} {s.draft ? <span className="text-xs font-normal text-green">· drafted</span> : null}
                 </button>
+                {status && s.draft.trim() && <TooltipButton className="btn-alt !px-2 !py-1" tip="Open this chapter in the Chapter Workbench." onClick={() => setWb(s.id)}>Workbench</TooltipButton>}
                 <TooltipButton className="btn-alt !px-2 !py-1" disabled={running || i === 0} tip="Move this page up one place. Links use page ids, so they keep working." onClick={() => moveSection(s.id, i - 1)}>↑</TooltipButton>
                 <TooltipButton className="btn-alt !px-2 !py-1" disabled={running || i === book.sections.length - 1} tip="Move this page down one place." onClick={() => moveSection(s.id, i + 1)}>↓</TooltipButton>
                 <TooltipButton className="btn-alt !px-2 !py-1" disabled={running} tip="Move this page to a page number you type (e.g. 10). Page numbers and the map update; links use ids so they keep working." onClick={() => { const v = window.prompt(`Move “${s.title}” to which page number (1-${book.sections.length})?`, String(i + 1)); const n = Math.round(Number(v)); if (v && n >= 1 && n <= book.sections.length) moveSection(s.id, n - 1); }}>Move to…</TooltipButton>
@@ -545,6 +550,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
           <p className="text-xs text-muted">KDP needs at least 24 pages, an even page count works best, and the interior must be 8.5 × 11 in without bleed. Add your own cover and run KDP’s previewer before ordering a proof.</p>
         </section>
       )}
+      {wb !== null && status && <ChapterWorkbench book={book} update={update} commit={commit} save={save} status={status} startId={wb || undefined} onClose={() => setWb(null)} />}
     </div>
   );
 }
