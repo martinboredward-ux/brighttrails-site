@@ -48,7 +48,7 @@ export default function WidgetLibrary({ book }: { book: Book }) {
         </div>
         <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {WIDGETS.filter((w) => w.id !== "wordbank").map((w) => (
-            <li key={w.id} className="space-y-1 rounded-lg border border-line bg-white p-2">
+            <li key={w.id} className="space-y-1 rounded-lg border border-line bg-surface p-2">
               <div className="max-h-44 overflow-hidden" dangerouslySetInnerHTML={{ __html: widgetSvg(w.id, seed) }} />
               <p className="text-xs font-semibold text-forest">{w.label}</p>
               <p className="text-[11px] text-muted">Used on {used(w.id)} page{used(w.id) === 1 ? "" : "s"} in this book</p>

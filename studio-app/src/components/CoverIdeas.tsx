@@ -134,7 +134,7 @@ export default function CoverIdeas({ book, s, aspect, set, commit, fail }: Props
               {ideas.concepts.map((c, i) => {
                 const p = coverPrompt(c.scene, aspect, undefined, look);
                 return (
-                  <div key={i} className="space-y-2 rounded-lg border border-line bg-white p-3">
+                  <div key={i} className="space-y-2 rounded-lg border border-line bg-surface p-3">
                     <p className="font-bold text-forest">{i + 1}. {c.name}</p>
                     <p className="text-sm">{c.why}</p>
                     <p className="text-sm text-muted">{c.scene}</p>

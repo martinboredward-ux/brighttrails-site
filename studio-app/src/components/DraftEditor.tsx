@@ -104,7 +104,7 @@ export default function DraftEditor({ value, onChange, readOnly, placeholder, cl
         <button type="button" className="text-xs font-bold text-forest underline" onClick={() => (open ? setOpen(false) : openBar())}>{open ? "Close find" : "Find in this section"}</button>
       </div>
       {open && (
-        <div className="rounded-lg border border-line bg-white p-2 space-y-2">
+        <div className="rounded-lg border border-line bg-surface p-2 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <textarea
               ref={findRef}
