@@ -56,9 +56,20 @@ interface Props {
   /** Set by the command palette: open the Chapter Workbench on this section, then call onOpenedChapter. */
   openChapter?: string;
   onOpenedChapter?: () => void;
+  /** Which part of the classic builder to show. When the parent gives it, the parent draws the switch. */
+  group?: BuilderGroup;
 }
 
-export default function Tab2Builder({ book, update, commit, save, setBook, assets, fail, status, openChapter, onOpenedChapter }: Props) {
+export type BuilderGroup = "plan" | "pages" | "checks";
+export const BUILDER_GROUPS: { id: BuilderGroup; label: string; hint: string }[] = [
+  { id: "plan", label: "Plan", hint: "Outline and Style Bible, draft pages, front and back matter" },
+  { id: "pages", label: "Art & pages", hint: "Missing art, page pictures, sections, book images" },
+  { id: "checks", label: "Checks & export", hint: "Free checks, proofread and polish, export, page counts" },
+];
+
+export default function Tab2Builder({ book, update, commit, save, setBook, assets, fail, status, openChapter, onOpenedChapter, group: groupProp }: Props) {
+  const [groupState, setGroupState] = useState<BuilderGroup>("plan");
+  const g = groupProp ?? groupState;
   const [wb, setWb] = useState<string | null>(null);
   useEffect(() => { if (openChapter) { setWb(openChapter); onOpenedChapter?.(); } }, [openChapter]); // eslint-disable-line react-hooks/exhaustive-deps
   const [model, setModel] = useState<"haiku" | "sonnet">("haiku");
@@ -239,17 +250,23 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
 
   return (
     <div className="space-y-4">
+      {groupProp === undefined && (
+        <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Book Builder sections">
+          {BUILDER_GROUPS.map((x) => <TooltipButton key={x.id} onClick={() => setGroupState(x.id)} title={x.hint} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${g === x.id ? "bg-forest/15" : "hover:bg-forest/10"}`}>{x.label}</TooltipButton>)}
+        </div>
+      )}
       <TabSteps prefix="2" title="Tab 2 order: work down this list, then go to tab 3" steps={[
-        { label: "Outline & Style Bible", hint: "Pick the model, then Generate outline (needs tab 1 done)", target: "b-outline", done: book.sections.length > 0 },
-        { label: "Draft the pages", hint: "Draft all sections, or use the book-type page builders", target: "b-draft", done: book.sections.some((x) => x.draft.trim() || (x.data && Object.keys(x.data).length > 0)) },
-        ...(newMode ? [] : [{ label: "Front & back matter pages", hint: "Dedication, about the author, more books, review request", target: "b-matter", done: Object.values(matterOf(book)).some((v) => String(v).trim()) }]),
-        { label: "Art needed & Library check", hint: "Missing asset detector and the Art checklist", target: "b-assets", done: book.images.length > 0 },
-        { label: "Page pictures", hint: "Pictures for each page, or Upload many pictures", target: "b-pictures", done: book.sections.length > 0 && book.sections.every((x) => book.images.some((i) => i.sectionId === x.id)) },
-        { label: "Free checks & preview", hint: "Fix every red item (no AI)", target: "b-checks" },
-        { label: "Proofread & polish", hint: "Run Review #2, tick fixes, apply", target: "b-polish", done: !!book.review.trim() },
-        { label: "Export the printable book", hint: "Then print to PDF for KDP", target: "b-export" },
-      ]} />
+        { label: "Outline & Style Bible", hint: "Pick the model, then Generate outline (needs tab 1 done)", target: "b-outline", code: "2A", group: "plan", done: book.sections.length > 0 },
+        { label: "Draft the pages", hint: "Draft all sections, or use the book-type page builders", target: "b-draft", code: "2B", group: "plan", done: book.sections.some((x) => x.draft.trim() || (x.data && Object.keys(x.data).length > 0)) },
+        ...(newMode ? [] : [{ label: "Front & back matter pages", hint: "Dedication, about the author, more books, review request", target: "b-matter", code: "2C", group: "plan", done: Object.values(matterOf(book)).some((v) => String(v).trim()) }]),
+        { label: "Art needed & Library check", hint: "Missing asset detector and the Art checklist", target: "b-assets", code: "2D", group: "pages", done: book.images.length > 0 },
+        { label: "Page pictures", hint: "Pictures for each page, or Upload many pictures", target: "b-pictures", code: "2E", group: "pages", done: book.sections.length > 0 && book.sections.every((x) => book.images.some((i) => i.sectionId === x.id)) },
+        { label: "Free checks & preview", hint: "Fix every red item (no AI)", target: "b-checks", code: "2F", group: "checks" },
+        { label: "Proofread & polish", hint: "Run Review #2, tick fixes, apply", target: "b-polish", code: "2G", group: "checks", done: !!book.review.trim() },
+        { label: "Export the printable book", hint: "Then print to PDF for KDP", target: "b-export", code: "2H", group: "checks" },
+      ].filter((x) => (x as { group?: string }).group === g)} />
 
+      {g === "plan" && <>
       <StepBanner code="2A" title="Outline &amp; Style Bible" hint="Generate the outline, or copy the prompt for free" id="b-outline" />
       <section className="card space-y-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -286,6 +303,8 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
       {!newMode && <StepBanner code="2C" title="Front &amp; Back Matter Pages" hint="Belongs-to page, dedication, about the author, more books, review request" id="b-matter" />}
       {!newMode && <MatterEditor book={book} update={update} commit={commit} />}
 
+      </>}
+      {g === "pages" && <>
       <StepBanner code="2D" title="Art Needed &amp; Library Check" hint="Missing asset detector and Art checklist" id="b-assets" />
       <div><AssetDetector book={book} commit={commit} fail={fail} pins={pins} onPin={pin} /></div>
 
@@ -412,6 +431,8 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
         <UnusedPictures book={book} onRemoved={removeImage} fail={fail} />
       </section>
 
+      </>}
+      {g === "checks" && <>
       <StepBanner code="2F" title="Free Checks &amp; Preview" hint="No AI. Fix every red item" id="b-checks" />
       <div><BookChecks book={book} /></div>
 
@@ -554,6 +575,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
           <p className="text-xs text-muted">KDP needs at least 24 pages, an even page count works best, and the interior must be 8.5 × 11 in without bleed. Add your own cover and run KDP’s previewer before ordering a proof.</p>
         </section>
       )}
+      </>}
       {wb !== null && status && <ChapterWorkbench book={book} update={update} commit={commit} save={save} status={status} startId={wb || undefined} onClose={() => setWb(null)} />}
     </div>
   );

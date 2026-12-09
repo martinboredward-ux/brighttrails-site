@@ -1,5 +1,6 @@
 import TabSteps from "../components/TabSteps";
 import StepBanner from "../components/StepBanner";
+import GroupBar from "../components/GroupBar";
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { Book, KdpPackage } from "../types";
 import { generateKdp, generateRescueAudit } from "../api";
@@ -41,6 +42,7 @@ function previewHtml(html: string): string {
 }
 
 export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
+  const [g, setG] = useState<"pkg" | "words" | "check">("pkg");
   const [busy, setBusy] = useState(false);
   const [rescueBusy, setRescueBusy] = useState(false);
   const [rescueMsg, setRescueMsg] = useState("");
@@ -121,15 +123,17 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
   return (
     <div className="space-y-4">
       <p className="rounded-lg border border-line bg-white p-2 text-sm"><b>KDP series fields:</b> Series title = {book.seriesName?.trim() || "(not set; tab 1)"}{(book.studio as { seriesNo?: string } | undefined)?.seriesNo ? `, book ${(book.studio as { seriesNo?: string }).seriesNo}` : ""}. Collection = {lineOf(book)?.name ?? "(not set; tab 1)"}. The collection is a brand label on the cover and pages; only the series title goes in KDP's Series box.</p>
+      <GroupBar label="Listing sections" value={g} onChange={setG} groups={[{ id: "pkg", label: "Package & title", hint: "Generate the KDP package, choose title and subtitle" }, { id: "words", label: "Keywords & description", hint: "Seven keyword boxes and the HTML description" }, { id: "check", label: "Categories & check", hint: "Categories, AI disclosure, listing vs book check" }]} />
       <TabSteps prefix="4" title="Tab 4 order: work down this list, then go to tab 5" steps={[
-        { label: "Generate the KDP package", hint: "The button below (reads tabs 1 and 2)", target: "k-generate", done: !!book.kdp },
-        { label: "Choose the title and subtitle", hint: "Copy it into tab 1 and tab 3 if you change it", target: "k-titles" },
-        { label: "Fill the seven keyword boxes", target: "k-keywords", done: (kdp.keywords?.filter((x) => x.trim()).length ?? 0) >= 7 },
-        { label: "Check the description", hint: "Allowed HTML only; copy it into KDP", target: "k-desc", done: !!kdp.htmlDescription.trim() },
-        { label: "Pick the categories", target: "k-cats", done: (kdp.categories ?? []).some((c) => c.trim()) },
-        { label: "Listing vs book check", hint: "Every red item fixed", target: "k-match", done: !!book.kdp && listingCheck(book).every((f) => f.level !== "fix") },
-      ]} />
+        { label: "Generate the KDP package", hint: "The button below (reads tabs 1 and 2)", target: "k-generate", code: "4A", group: "pkg", done: !!book.kdp },
+        { label: "Choose the title and subtitle", hint: "Copy it into tab 1 and tab 3 if you change it", target: "k-titles", code: "4B", group: "pkg" },
+        { label: "Fill the seven keyword boxes", target: "k-keywords", code: "4C", group: "words", done: (kdp.keywords?.filter((x) => x.trim()).length ?? 0) >= 7 },
+        { label: "Check the description", hint: "Allowed HTML only; copy it into KDP", target: "k-desc", code: "4D", group: "words", done: !!kdp.htmlDescription.trim() },
+        { label: "Pick the categories", target: "k-cats", code: "4E", group: "check", done: (kdp.categories ?? []).some((c) => c.trim()) },
+        { label: "Listing vs book check", hint: "Every red item fixed", target: "k-match", code: "4F", group: "check", done: !!book.kdp && listingCheck(book).every((f) => f.level !== "fix") },
+      ].filter((x) => (x as { group?: string }).group === g)} />
 
+      {g === "pkg" && <>
       <StepBanner code="4A" title="Generate KDP Package" hint="Reads tabs 1 and 2" id="k-generate" />
       <section className="card flex flex-wrap items-center gap-2">
         <TooltipButton className="btn" onClick={generate} disabled={busy}>{busy ? "Generating…" : "Generate KDP package (Gemini Flash)"}</TooltipButton>
@@ -174,6 +178,8 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
         </ul>
       </section>
 
+      </>}
+      {g === "words" && <>
       <StepBanner code="4C" title="Seven Keyword Boxes" hint="7 boxes, 50 characters each" id="k-keywords" />
       <section className="card space-y-3">
         <h2 className="text-base font-bold text-forest">Seven keyword boxes</h2>
@@ -206,6 +212,8 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
         <details className="text-sm"><summary className="cursor-pointer text-muted">Preview</summary><div className="prose mt-2 rounded-lg bg-surface border border-line p-3 [&_h4]:font-bold [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: previewHtml(kdp.htmlDescription) }} /></details>
       </section>
 
+      </>}
+      {g === "check" && <>
       <StepBanner code="4E" title="Pick Categories, Low-Content &amp; AI Disclosure" hint="Category 1 to 3, low-content reminder" id="k-cats" />
       <section className="card space-y-2">
         <h2 className="text-base font-bold text-forest">Categories, low-content &amp; AI disclosure</h2>
@@ -272,6 +280,7 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
         </div>
       </details>
 
+      </>}
     </div>
   );
 }

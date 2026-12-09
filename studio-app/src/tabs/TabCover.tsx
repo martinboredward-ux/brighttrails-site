@@ -1,3 +1,4 @@
+import GroupBar from "../components/GroupBar";
 import TabSteps from "../components/TabSteps";
 import StepBanner from "../components/StepBanner";
 import { useEffect, useRef, useState } from "react";
@@ -58,6 +59,7 @@ function htmlToPlain(html: string): string {
 }
 
 export default function TabCover({ book, update, commit, setBook, fail }: Props) {
+  const [g, setG] = useState<"art" | "front" | "check">("art");
   const s = coverDefaults(book);
   useExactPages(book, { copyrightPage: true, backingPages: false, evenPages: true });
   const set = (p: Partial<CoverSettings>) => update({ cover: { ...book.cover, ...s, ...p } });
@@ -196,14 +198,16 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <div className="lg:col-span-2"><GroupBar label="Cover sections" value={g} onChange={setG} groups={[{ id: "art", label: "Details & art", hint: "Title, trim, page count, front cover art" }, { id: "front", label: "Framing & back", hint: "Framing, live previews, back blurb and wrap" }, { id: "check", label: "Check & files", hint: "Quality check, approval and downloads" }]} /></div>
       <div className="lg:col-span-2"><TabSteps prefix="3" title="Tab 3 order: work down this list, then go to tab 4" steps={[
-        { label: "Cover details and trim", hint: "Title, subtitle, author, trim, page count", target: "c-details", done: !!(s.title?.trim() && s.subtitle?.trim() && s.pageCount) },
-        { label: "Get the front cover art", hint: "Suggest 3 covers, pick one, make or upload the picture", target: "c-art", done: !!s.frontArtId },
-        { label: "Framing, text contrast and live preview", hint: "Fill or Fit, shift, text color", target: "c-frame" },
-        { label: "Back cover blurb and wrap", hint: "Write the blurb, check the wrap preview", target: "c-back", done: !!s.backBlurb?.trim() },
-        { label: "Run the cover quality check and approve", hint: "Lights the Cover Checked & Approved pill", target: "c-check", done: !!approved },
-        { label: "Download the final cover files", target: "c-export" },
-      ]} /></div>
+        { label: "Cover details and trim", hint: "Title, subtitle, author, trim, page count", target: "c-details", code: "3A", group: "art", done: !!(s.title?.trim() && s.subtitle?.trim() && s.pageCount) },
+        { label: "Get the front cover art", hint: "Suggest 3 covers, pick one, make or upload the picture", target: "c-art", code: "3B", group: "art", done: !!s.frontArtId },
+        { label: "Framing, text contrast and live preview", hint: "Fill or Fit, shift, text color", target: "c-frame", code: "3C", group: "front" },
+        { label: "Back cover blurb and wrap", hint: "Write the blurb, check the wrap preview", target: "c-back", code: "3D", group: "front", done: !!s.backBlurb?.trim() },
+        { label: "Run the cover quality check and approve", hint: "Lights the Cover Checked & Approved pill", target: "c-check", code: "3E", group: "check", done: !!approved },
+        { label: "Download the final cover files", target: "c-export", code: "3F", group: "check" },
+      ].filter((x) => (x as { group?: string }).group === g)} /></div>
+      {g === "art" && <>
       <div className="lg:col-span-2"><StepBanner id="c-details" code="3A" title="Cover Details &amp; Trim" hint="Title, author, trim, paper, page count" /></div>
       <section className="card space-y-3 lg:col-span-2">
         <h2 className="text-base font-bold text-forest">Cover details &amp; trim</h2>
@@ -247,6 +251,8 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
         {msg && <p className="text-sm font-semibold text-forest">{msg}</p>}
       </section>
 
+      </>}
+      {g === "front" && <>
       <div className="lg:col-span-2"><StepBanner id="c-frame" code="3C" title="Framing, Text Contrast &amp; Live Front Preview" hint="Change a setting and watch the previews" /></div>
       <section className="card space-y-3 lg:col-span-2">
         <h2 className="text-base font-bold text-forest">Framing &amp; contrast</h2>
@@ -334,6 +340,8 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
         </div>
       </section>
 
+      </>}
+      {g === "check" && <>
       <div className="lg:col-span-2"><StepBanner id="c-check" code="3E" title="Run Cover Quality Check &amp; Approve" hint="Approve before you download" /></div>
       <section className="card space-y-3 lg:col-span-2">
         <h2 className="text-base font-bold text-forest">Cover quality check</h2>
@@ -364,6 +372,7 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
           <TooltipButton className="btn-alt" onClick={wrapPdf}>Download wrap PDF</TooltipButton>
         </div>
       </section>
+      </>}
     </div>
   );
 }

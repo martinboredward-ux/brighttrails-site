@@ -4,7 +4,7 @@ import { AuthError, clearPassword, getBook, getPassword, listBooks, removeBook, 
 import { exportBundle, download, type ExportAssets } from "./exportZip";
 import Tab1Research from "./tabs/Tab1Research";
 import TabCover from "./tabs/TabCover";
-import Tab2Builder from "./tabs/Tab2Builder";
+import Tab2Builder, { BUILDER_GROUPS, type BuilderGroup } from "./tabs/Tab2Builder";
 import Tab3Kdp from "./tabs/Tab3Kdp";
 import Tab4APlus from "./tabs/Tab4APlus";
 import TabTools from "./tabs/TabTools";
@@ -117,7 +117,7 @@ export default function App() {
   const [palette, setPalette] = useState(false);
   const [openChapter, setOpenChapter] = useState("");
   /** Write stage for novels and nonfiction: the chapter editor in the page, or the classic Book Builder (outline, drafting, matter, pictures, export). */
-  const [writeView, setWriteView] = useState<"chapters" | "tools">("chapters");
+  const [writeView, setWriteView] = useState<"chapters" | BuilderGroup>("chapters");
   const [launchView, setLaunchView] = useState<"prelaunch" | "toolbox">("prelaunch");
   const toggleRail = () => setRailOpen((v) => { try { localStorage.setItem(RAIL_KEY, v ? "0" : "1"); } catch { /* storage unavailable */ } return !v; });
   const assets = useRef<ExportAssets>({ pdf: null });
@@ -360,12 +360,12 @@ export default function App() {
             {tab === 1 && novelLike && (
               <div className={`flex gap-1 border-b border-line bg-surface px-3 py-1 ${chaptersView ? "" : "-mx-3 -mt-3 mb-3 md:-mx-4 md:-mt-4"}`} role="tablist" aria-label="Write views">
                 <TooltipButton onClick={() => setWriteView("chapters")} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${writeView === "chapters" ? "bg-forest/15" : "hover:bg-forest/10"}`}>Chapters</TooltipButton>
-                <TooltipButton onClick={() => setWriteView("tools")} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${writeView === "tools" ? "bg-forest/15" : "hover:bg-forest/10"}`}>Plan &amp; tools</TooltipButton>
-                <span className="ml-2 hidden self-center truncate text-xs text-muted xl:inline">{writeView === "chapters" ? "Outline, drafting, $0 prompts, matter, pictures, export: Plan & tools" : "Back to the chapter editor with Chapters"}</span>
+                {BUILDER_GROUPS.map((x) => <TooltipButton key={x.id} onClick={() => setWriteView(x.id)} title={x.hint} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${writeView === x.id ? "bg-forest/15" : "hover:bg-forest/10"}`}>{x.label}</TooltipButton>)}
+                <span className="ml-2 hidden self-center truncate text-xs text-muted xl:inline">{writeView === "chapters" ? "Edit chapters here. Plan, Art & pages and Checks & export hold the book tools" : BUILDER_GROUPS.find((x) => x.id === writeView)?.hint}</span>
               </div>
             )}
             {chaptersView && book && <div className="min-h-0 flex-1"><ChapterWorkbench embedded book={book} update={update} commit={commit} save={save} status={{ dirty, saving, note: saveNote, fail: saveFail }} startId={openChapter || undefined} onStartHandled={() => setOpenChapter("")} /></div>}
-            {tab === 1 && !chaptersView && <Tab2Builder openChapter={openChapter} onOpenedChapter={() => setOpenChapter("")} book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} status={{ dirty, saving, note: saveNote, fail: saveFail }} />}
+            {tab === 1 && !chaptersView && <Tab2Builder group={novelLike ? (writeView === "chapters" ? "plan" : writeView) : undefined} openChapter={openChapter} onOpenedChapter={() => setOpenChapter("")} book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} status={{ dirty, saving, note: saveNote, fail: saveFail }} />}
             {tab === 2 && <TabCover book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
             {tab === 3 && <Tab3Kdp book={book} update={update} save={save} setBook={setBook} fail={fail} />}
             {tab === 4 && <Tab4APlus book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
