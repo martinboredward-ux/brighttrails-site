@@ -4,7 +4,6 @@ import { AuthError, clearPassword, getBook, getPassword, listBooks, removeBook, 
 import { exportBundle, download, type ExportAssets } from "./exportZip";
 import Tab1Research from "./tabs/Tab1Research";
 import TabCover from "./tabs/TabCover";
-import ReadinessCard from "./components/ReadinessCard";
 import Tab2Builder from "./tabs/Tab2Builder";
 import Tab3Kdp from "./tabs/Tab3Kdp";
 import Tab4APlus from "./tabs/Tab4APlus";
@@ -15,11 +14,13 @@ import Dashboard from "./components/Dashboard";
 import { ThemeToggle, useTheme } from "./theme";
 import { TooltipButton } from "./components/TooltipButton";
 import StudioSettings from "./components/StudioSettings";
-import ScrollNav from "./components/ScrollNav";
+import StageBar from "./components/StageBar";
+import StatusBar from "./components/StatusBar";
+import { estimatePages } from "./utils/checks";
+import { trimLabel } from "./utils/trims";
 import { lineOf } from "./utils/lines";
-import { BOOK_LIMIT_MB, BOOK_RED_MB, BOOK_WARN_MB, bookMegabytes, lightenSnapshots } from "./utils/studioMeta";
+import { bookMegabytes, lightenSnapshots } from "./utils/studioMeta";
 
-const TABS = ["1 · Research & Style Bible", "2 · Book Builder", "3 · Cover Studio", "4 · KDP Package", "5 · A+ Content", "6 · Studio Tools"] as const;
 
 function Login({ onDone }: { onDone: () => void }) {
   const [theme, toggleTheme] = useTheme();
@@ -103,6 +104,10 @@ export default function App() {
   const baseRef = useRef<Book | null>(null);
   // Book size is measured when a book opens and after each save, not on every keystroke.
   const [mb, setMb] = useState(0);
+  const [pages, setPages] = useState<number | null>(null);
+  const RAIL_KEY = "studio-rail-open";
+  const [railOpen, setRailOpen] = useState(() => { try { return localStorage.getItem(RAIL_KEY) !== "0"; } catch { return true; } });
+  const toggleRail = () => setRailOpen((v) => { try { localStorage.setItem(RAIL_KEY, v ? "0" : "1"); } catch { /* storage unavailable */ } return !v; });
   const assets = useRef<ExportAssets>({ pdf: null });
   const bookRef = useRef<Book | null>(null);
   bookRef.current = book;
@@ -190,6 +195,8 @@ export default function App() {
   // Whenever a different book is opened, what is on screen is what the server has.
   useEffect(() => { baseRef.current = bookRef.current; setSaveFail(""); setSaveNote(""); }, [book?.id]);
   useEffect(() => { if (bookRef.current) setMb(bookMegabytes(bookRef.current)); }, [book?.id, saveNote]);
+  // Page count for the status bar: recomputed when a book opens or a save finishes, not on every keystroke.
+  useEffect(() => { try { setPages(bookRef.current ? estimatePages(bookRef.current) : null); } catch { setPages(null); } }, [book?.id, saveNote, tab]);
 
   // Poll while a background job is running, then pull in the finished work.
   const running = book?.jobStatus === "running";
@@ -240,13 +247,16 @@ export default function App() {
   if (!authed) return <Login onDone={() => setAuthed(true)} />;
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-7xl flex-col gap-4 p-4 md:flex-row">
-      <aside className="md:w-64 md:shrink-0">
-        <div className="card space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="text-lg font-extrabold text-forest">KDP Book Studio</h1>
-            <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          </div>
+    <div className="relative flex min-h-screen flex-col md:h-screen md:overflow-hidden">
+      <StageBar
+        book={view === "book" ? book : null} showStages={view === "book" && !!book} tab={tab} setTab={setTab}
+        dirty={dirty} saving={saving} running={running} fail={saveFail} onSave={() => void save()} onExport={() => void exportZip()} onDelete={() => void del()}
+        onSignOut={() => { clearPassword(); setAuthed(false); }} theme={theme} onTheme={toggleTheme} commit={commit} railOpen={railOpen} onRail={toggleRail}
+      />
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      {railOpen && (
+      <aside className="p-3 md:w-64 md:shrink-0 md:overflow-y-auto md:border-r md:border-line">
+        <div className="space-y-3">
           <div className="flex items-center justify-between text-xs text-muted">
             <span>{books.length} books</span>
             <span className="space-x-2"><TooltipButton className="underline" onClick={() => setAllGroups(true)}>Open all</TooltipButton><TooltipButton className="underline" onClick={() => setAllGroups(false)}>Close all</TooltipButton></span>
@@ -267,7 +277,7 @@ export default function App() {
                     <ul className="space-y-1 p-1">
                       {list.map((b) => (
                         <li key={b.id}>
-                          <TooltipButton onClick={() => pick(b.id)} className={`w-full rounded-lg px-3 py-2 text-left text-sm ${book?.id === b.id ? "bg-brand text-onbrand" : "hover:bg-forest/10"}`}>
+                          <TooltipButton onClick={() => { setView("book"); void pick(b.id); }} className={`w-full rounded-lg px-3 py-2 text-left text-sm ${book?.id === b.id ? "bg-brand text-onbrand" : "hover:bg-forest/10"}`}>
                             {b.title}
                             <span className="block text-xs opacity-70">{lineOf(b) ? `${lineOf(b)!.name.replace(" Collection", "")} · ` : ""}{stageLabel(b.stage)}</span>
                             {b.approvedAt && <span className="mt-1 inline-block rounded bg-green px-1.5 py-0.5 text-[10px] font-extrabold text-white">APPROVED FOR KDP</span>}
@@ -283,14 +293,13 @@ export default function App() {
           <TooltipButton className="btn-alt w-full" onClick={add}>+ New book</TooltipButton>
           <TooltipButton className="btn-alt w-full" onClick={() => setView(view === "portfolio" ? "book" : "portfolio")}>{view === "portfolio" ? "Back to my book" : "Portfolio overview"}</TooltipButton>
           <StudioSettings />
-          <TooltipButton className="text-xs text-muted underline" onClick={() => { clearPassword(); setAuthed(false); }}>Sign out</TooltipButton>
         </div>
       </aside>
+      )}
 
-      <ScrollNav />
-      <main className="min-w-0 flex-1 space-y-4">
+      <main className="relative min-w-0 flex-1 space-y-4 p-3 md:overflow-y-auto md:p-4">
         {saveFail && (
-          <div role="alert" className="sticky top-2 z-40 rounded-lg border-2 border-red-500 bg-red-950 p-3 text-base font-bold text-red-100 shadow-lg">{saveFail}</div>
+          <div role="alert" className="sticky top-0 z-40 rounded-lg border-2 border-red-500 bg-red-950 p-3 text-base font-bold text-red-100 shadow-lg">{saveFail}</div>
         )}
         {error && (
           <div className="card flex items-start justify-between gap-3 border-accent/40 text-sm text-accent">
@@ -306,27 +315,6 @@ export default function App() {
           <div className="card text-sm">No books yet. Create one with “New book”.</div>
         ) : (
           <>
-            <div className="card flex flex-wrap items-center gap-2">
-              <nav className="flex flex-wrap gap-1">
-                {TABS.map((t, i) => (
-                  <TooltipButton key={t} onClick={() => setTab(i)} className={`rounded-lg px-3 py-2 text-sm font-semibold ${tab === i ? "bg-sun text-onsun" : "hover:bg-forest/10"}`}>{t}</TooltipButton>
-                ))}
-              </nav>
-              <div className="ml-auto flex items-center gap-2">
-                <label className="flex items-center gap-1 text-xs text-muted">Stage
-                  <select className="field !w-auto !py-1" value={book.stage || "idea"} onChange={(e) => void commit({ stage: e.target.value })} aria-label="Book stage">
-                    {STAGES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-                  </select>
-                </label>
-                {(() => { return <span className={`text-xs ${mb >= BOOK_RED_MB ? "font-semibold text-red-700" : mb >= BOOK_WARN_MB ? "text-accent" : "text-muted"}`} title={`Size of this book as Studio saves it. The server refuses a save of about ${BOOK_LIMIT_MB} MB. Studio warns at ${BOOK_WARN_MB} MB and refuses to grow the book past 5.2 MB. Restore points are stored apart and do not count.`}>Book {mb.toFixed(1)} MB of {BOOK_LIMIT_MB}{mb >= BOOK_RED_MB ? " · almost full" : mb >= BOOK_WARN_MB ? " · getting large" : ""}</span>; })()}
-                {dirty && <span className="text-xs text-accent">Unsaved changes</span>}
-                {saveNote && !dirty && !saveFail && <span className="text-xs text-muted">{saveNote}</span>}
-                <TooltipButton className="btn-alt" onClick={save} disabled={!dirty || saving || running}>{saving ? "Saving…" : "Save"}</TooltipButton>
-                <TooltipButton className="btn" onClick={exportZip}>Export .ZIP Bundle</TooltipButton>
-                <TooltipButton className="btn-alt" onClick={del}>Delete</TooltipButton>
-              </div>
-              <div className="basis-full"><ReadinessCard book={book} commit={commit} compact /></div>
-            </div>
             <ManualTicks.Provider value={{ ticks: book.studio?.manualTicks ?? {}, set: (key, on) => update({ studio: { ...(book.studio ?? {}), manualTicks: { ...(book.studio?.manualTicks ?? {}), [key]: on } } }) }}>
             {tab === 0 && <Tab1Research book={book} books={books} update={update} commit={commit} save={save} setBook={setBook} fail={fail} locked={running} />}
             {tab === 1 && <Tab2Builder book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} status={{ dirty, saving, note: saveNote, fail: saveFail }} />}
@@ -338,6 +326,8 @@ export default function App() {
           </>
         )}
       </main>
+      </div>
+      {view === "book" && book && <StatusBar note={saveNote} fail={!!saveFail} mb={mb} pages={pages} trim={trimLabel(book.trim)} />}
     </div>
   );
 }
