@@ -3,7 +3,7 @@ import type { Book } from "../types";
 import { trimDims } from "./trims";
 
 /** A piece of a novel chapter: a paragraph or a scene break. */
-type Piece = { t: "p"; text: string } | { t: "break" };
+export type Piece = { t: "p"; text: string } | { t: "break" };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const NUM_WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
@@ -77,7 +77,7 @@ const matterBody = (m: Matter) => isSvg(m.draft)
       return g ? `<p class="gl"><b>${esc(g[1])}</b> ${inlineHtml(g[2])}</p>` : `<p>${inlineHtml(p.text)}</p>`;
     }).join("");
 
-interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string; pov?: string; label?: string }
+export interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string; pov?: string; label?: string }
 
 /** Divider pages: "Part One", "Act I", "Book 2" (a strict form, so a chapter called "Act of Mercy" is not caught). Shown on a page of their own, unnumbered. */
 /** "Act II — Revelation" prints as a small "ACT II" above the title "Revelation". Other divider names print as typed. */
@@ -102,7 +102,7 @@ export function povLabel(s: { pov?: string; summary?: string }): string {
 }
 
 /** Chapters in order. "Part ..." / "Act ..." / "Book ..." print as divider pages (any text in their draft prints under the heading); "Prologue" / "Epilogue" print unnumbered; any other section without a draft is left out. */
-function chapters(book: Book): Chap[] {
+export function chapters(book: Book): Chap[] {
   let n = 0;
   const out: Chap[] = [];
   for (const s of book.sections) {

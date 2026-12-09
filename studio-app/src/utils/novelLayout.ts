@@ -1,0 +1,133 @@
+import type { Book } from "../types";
+import { chapters, matterSections, parseFiction, type Chap, type Piece } from "./fictionExporter";
+import { trimDims } from "./trims";
+
+/**
+ * Counts the printed pages of a novel the way the two real exports lay it out, instead of guessing from words.
+ * It wraps every paragraph line by line with the real font (Georgia, measured in the browser) inside the real margins,
+ * then stacks the lines onto pages. Chapters, acts and matter pages each start a new page, as in the exports.
+ * It is a close count, not a typesetter: expect it within a few percent. Hyphenation and Word's own line breaking are not modeled.
+ */
+export interface NovelPages { print: number; word: number; wordsPerPagePrint: number; wordsPerPageWord: number; words: number }
+
+interface Layout {
+  wIn: number; hIn: number; textWIn: number; textHIn: number; fontPt: number; linePt: number; indentPt: number;
+  sceneBreakPt: number; openerPt: (c: Chap) => number; matterHeadPt: number; frontPages: number;
+}
+
+const FONT = "Georgia, 'Times New Roman', serif";
+const widthCache = new Map<string, number>();
+let ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null | undefined;
+function getCtx() {
+  if (ctx !== undefined) return ctx;
+  try {
+    if (typeof OffscreenCanvas !== "undefined") ctx = new OffscreenCanvas(10, 10).getContext("2d");
+    else if (typeof document !== "undefined") ctx = document.createElement("canvas").getContext("2d");
+    else ctx = null;
+  } catch { ctx = null; }
+  return ctx;
+}
+/** Width in points of one word at a font size. Falls back to an average Georgia width when no canvas exists (tests). */
+function wordWidth(word: string, size: number): number {
+  const key = size + "|" + word;
+  const hit = widthCache.get(key);
+  if (hit !== undefined) return hit;
+  const c = getCtx();
+  let w: number;
+  if (c) { c.font = `${size}px ${FONT}`; w = c.measureText(word).width; } else w = word.length * size * 0.5;
+  if (widthCache.size > 200000) widthCache.clear();
+  widthCache.set(key, w);
+  return w;
+}
+
+/** How many lines a paragraph takes. Greedy wrapping, first line indented. */
+function lineCount(text: string, widthPt: number, indentPt: number, size: number): number {
+  const words = text.replace(/\*+/g, "").split(/\s+/).filter(Boolean);
+  if (!words.length) return 1;
+  const space = wordWidth(" ", size);
+  let lines = 1, x = indentPt, start = true;
+  for (const w of words) {
+    const ww = wordWidth(w, size);
+    if (!start && x + ww > widthPt) { lines++; x = 0; }
+    x += ww + space;
+    start = false;
+  }
+  return lines;
+}
+
+function printLayout(w: number, h: number): Layout {
+  const small = w < 6.5;
+  const fontPt = small ? 10.5 : 11.5;
+  const linePt = fontPt * 1.42;
+  return {
+    wIn: w, hIn: h, textWIn: w - 0.85 - 0.6, textHIn: h - 0.75 - 0.85, fontPt, linePt, indentPt: 0.28 * 72,
+    sceneBreakPt: 0.36 * 72 + linePt,
+    // The chapter head's 1.1 in top margin is cut off at the top of a page by the browser; count half of it.
+    openerPt: (c) => 0.55 * 72 + (c.label && !c.title ? 0 : 10 * 1.42 + 0.12 * 72) + 19 * 1.2 + 0.16 * 72 + 1 + 0.5 * 72 + (c.pov ? 9 * 1.42 + 0.1 * 72 : 0),
+    matterHeadPt: 0.5 * 72 + 17 * 1.42 + 0.3 * 72,
+    frontPages: 2,
+  };
+}
+
+function wordLayout(w: number, h: number): Layout {
+  const fontPt = 11.5;
+  const single = fontPt * 1.136; // Georgia's natural line height
+  return {
+    wIn: w, hIn: h, textWIn: w - 0.85 - 0.7 - 0.15, textHIn: h - 0.8 - 0.85, fontPt,
+    linePt: (330 / 240) * single, indentPt: 20,
+    sceneBreakPt: 20 + 12 * 1.136,
+    // page-break paragraph leaves an empty line, then 1600 twips before the number line, the heading, and 480 twips after
+    openerPt: (c) => single + 80 + (c.label && !c.title ? 0 : 10 * 1.136 + 4) + 19 * 1.136 + (c.pov ? 5 + 10 * 1.136 + 24 : 24),
+    matterHeadPt: single + 40 + 16 * 1.136 + 15,
+    frontPages: 2,
+  };
+}
+
+function chapterLines(pieces: Piece[], L: Layout): number {
+  const widthPt = L.textWIn * 72;
+  let lines = 0, fresh = true;
+  for (const p of pieces) {
+    if (p.t === "break") { lines += L.sceneBreakPt / L.linePt; fresh = true; continue; }
+    lines += lineCount(p.text, widthPt, fresh ? 0 : L.indentPt, L.fontPt);
+    fresh = false;
+  }
+  return lines;
+}
+
+function countWith(book: Book, L: Layout): number {
+  const perPage = Math.max(1, Math.floor((L.textHIn * 72) / L.linePt));
+  let pages = L.frontPages;
+  for (const c of chapters(book)) {
+    if (c.part) { pages += 1 + (c.pieces.length ? Math.ceil(chapterLines(c.pieces, L) / perPage) : 0); continue; }
+    const total = chapterLines(c.pieces, L) + Math.ceil(L.openerPt(c) / L.linePt);
+    pages += Math.max(1, Math.ceil(total / perPage));
+  }
+  for (const m of matterSections(book)) {
+    if (/^\s*<svg[\s>]/i.test(m.draft)) { pages += 1; continue; }
+    const lines = chapterLines(parseFiction(m.draft).map((p): Piece => p), { ...L, indentPt: 0 }) + Math.ceil((m.title ? L.matterHeadPt : 0.3 * L.textHIn * 72) / L.linePt);
+    pages += Math.max(1, Math.ceil(lines / perPage));
+  }
+  return pages + (pages % 2);
+}
+
+const wordsOf = (book: Book) => book.sections.reduce((n, s) => n + (s.draft ? (s.draft.match(/\S+/g) ?? []).length : 0), 0);
+
+const memo = new WeakMap<object, Map<string, NovelPages>>();
+
+/** Page counts for a novel in both exports at a trim size (the book's own trim unless one is given). */
+export function novelPages(book: Book, trim?: string): NovelPages {
+  const key = (trim ?? book.trim) + "|" + book.sections.length + "|" + book.title + "|" + book.sections.reduce((n, s) => n + (s.draft?.length ?? 0), 0);
+  let per = memo.get(book.sections);
+  if (!per) { per = new Map(); memo.set(book.sections, per); }
+  const hit = per.get(key);
+  if (hit) return hit;
+  const { w, h } = trimDims(trim ?? book.trim);
+  const print = countWith(book, printLayout(w, h));
+  const word = countWith(book, wordLayout(w, h));
+  const words = wordsOf(book);
+  const out = { print, word, words, wordsPerPagePrint: print ? Math.round(words / print) : 0, wordsPerPageWord: word ? Math.round(words / word) : 0 };
+  per.set(key, out);
+  return out;
+}
+
+export const KDP_MAX_PAGES = 828;

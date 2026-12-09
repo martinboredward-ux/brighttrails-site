@@ -22,6 +22,7 @@ import WidgetLibrary from "../components/WidgetLibrary";
 import BulkUpload from "../components/BulkUpload";
 import TabSteps from "../components/TabSteps";
 import { estimatePages } from "../utils/checks";
+import { novelPages, KDP_MAX_PAGES } from "../utils/novelLayout";
 import { useExactPages } from "../utils/pageCount";
 import { trimDims } from "../utils/trims";
 import StepBanner from "../components/StepBanner";
@@ -423,6 +424,20 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
         <section className="card space-y-3">
           <h2 className="text-base font-bold text-forest">Manuscript exports <span className="text-xs font-normal text-green">· runs in your browser, $0</span></h2>
           <p className="hint">{book.mode === "fiction" ? "Both exports are set like a novel (chapter openings, scene breaks, running heads, page numbers) from your drafted chapters, with a title page and copyright page. Sections with no draft are left out; a section titled \"Part One\" with no draft prints as a part page." : "Both exports use your chapters and the Companion Workbook, with a title page, copyright page and contents."} The print interior uses the trim size from tab 1 ({book.trim.replace("x", " × ")} in).</p>
+          {book.mode === "fiction" && (() => {
+            const here = novelPages(book);
+            const alt = (["5.5x8.5", "6x9"] as const).filter((t) => t !== book.trim).map((t) => ({ t, n: novelPages(book, t) }));
+            const over = (n: number) => n > KDP_MAX_PAGES;
+            return (
+              <div className="rounded-lg border border-green/30 p-3 text-sm space-y-1">
+                <div className="font-bold">Printed pages, counted from the real layout ({here.words.toLocaleString()} words, {book.trim.replace("x", " × ")} in)</div>
+                <div>Print Interior (.HTML to PDF): <b>{here.print}</b> pages (about {here.wordsPerPagePrint} words a page){over(here.print) ? <span className="text-red-600"> · over KDP's {KDP_MAX_PAGES}-page limit</span> : null}</div>
+                <div>Word (.DOCX): <b>{here.word}</b> pages (about {here.wordsPerPageWord} words a page){over(here.word) ? <span className="text-red-600"> · over KDP's {KDP_MAX_PAGES}-page limit</span> : null}</div>
+                {alt.map(({ t, n }) => <div key={t} className="text-muted">At {t.replace("x", " × ")} in: Print Interior {n.print}, Word {n.word}</div>)}
+                <div className="hint">The two exports are set differently, so they give different page counts. Use the count of the file you upload to KDP, and make the cover after that file is final. This is a close count (within a few percent); the real PDF's own page count is the final word, and it sets the spine.</div>
+              </div>
+            );
+          })()}
           <div className="flex flex-wrap gap-2">
             <TooltipButton className="btn" disabled={!book.sections.length || htmlBusy} onClick={async () => { try { setHtmlBusy(true); download(`${book.slug}.docx`, await buildDocx(book)); } catch (e) { fail(e); } finally { setHtmlBusy(false); } }}>Export Word (.DOCX)</TooltipButton>
             <TooltipButton className="btn" disabled={!book.sections.length} onClick={() => { try { download(`${book.slug}-print-interior.html`, new Blob([buildPrintInterior(book)], { type: "text/html" })); } catch (e) { fail(e); } }}>Export Print Interior (.HTML)</TooltipButton>

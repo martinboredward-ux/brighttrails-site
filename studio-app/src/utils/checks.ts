@@ -1,3 +1,4 @@
+import { novelPages } from "./novelLayout";
 import type { Book, GeneratedImage, Section } from "../types";
 import { trimDims } from "./trims";
 import { countCues } from "../imagePrompts";
@@ -74,6 +75,8 @@ export const rememberExactPages = (bookId: string, n: number | undefined) => { i
 export function estimatePages(book: Book, o: PageOpts = {}): number {
   const known = exactCounts.get(book.id);
   if (known && o.copyrightPage !== false && !o.backingPages && o.evenPages !== false) return known;
+  // A novel is counted from the real print layout (see novelLayout.ts), not from a words-per-page guess.
+  if (book.mode === "fiction") { const n = novelPages(book).print; return o.evenPages === false && n % 2 ? n - 1 : n; }
   const back = o.backingPages ? 2 : 1;
   const m = matterOf(book);
   const matterN = [m.belongs, m.dedication, m.howTo, m.drawIt, m.favorite, m.about, m.alsoBy, m.review].filter((x) => x.trim()).length;
@@ -91,15 +94,7 @@ export function estimatePages(book: Book, o: PageOpts = {}): number {
   } else {
     n = 1 + copy + matterN;
     const tpl = book.mode === "planner" || book.mode === "tracing" || book.mode === "gamebook";
-    // A novel is counted from its words: about 7 words per square inch of trim, and each chapter opens on a right-hand page with a lowered start.
-    const { w: tw, h: th } = trimDims(book.trim);
-    const wpp = Math.round(tw * th * 7);
     for (const s of book.sections) {
-      if (book.mode === "fiction") {
-        const words = (s.draft.match(/\S+/g) ?? []).length;
-        if (words) n += Math.ceil((words + wpp * 0.35) / wpp) + 0.5;
-        continue;
-      }
       if (tpl) {
         if (s.kind === "cutout") n += 2;
         else if (s.tpl === "letter" || s.tpl === "number") n += 2;
