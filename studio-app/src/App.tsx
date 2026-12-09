@@ -16,6 +16,7 @@ import { TooltipButton } from "./components/TooltipButton";
 import StudioSettings from "./components/StudioSettings";
 import StageBar from "./components/StageBar";
 import StatusBar from "./components/StatusBar";
+import ChapterWorkbench from "./components/ChapterWorkbench";
 import AssistDock from "./components/AssistDock";
 import CommandPalette, { type Cmd } from "./components/CommandPalette";
 import { STAGE_DEFS } from "./components/StageBar";
@@ -115,6 +116,8 @@ export default function App() {
   const toggleDock = () => setDockOpen((v) => { try { localStorage.setItem(DOCK_KEY, v ? "0" : "1"); } catch { /* storage unavailable */ } return !v; });
   const [palette, setPalette] = useState(false);
   const [openChapter, setOpenChapter] = useState("");
+  /** Write stage for novels and nonfiction: the chapter editor in the page, or the classic Book Builder (outline, drafting, matter, pictures, export). */
+  const [writeView, setWriteView] = useState<"chapters" | "tools">("chapters");
   const toggleRail = () => setRailOpen((v) => { try { localStorage.setItem(RAIL_KEY, v ? "0" : "1"); } catch { /* storage unavailable */ } return !v; });
   const assets = useRef<ExportAssets>({ pdf: null });
   const bookRef = useRef<Book | null>(null);
@@ -268,7 +271,7 @@ export default function App() {
       out.push({ id: "export", label: "Export .ZIP bundle", run: () => void exportZip() });
       out.push({ id: "assist", label: dockOpen ? "Hide the Assist panel" : "Show the Assist panel", run: () => { if (!dockOpen) setTab(1); toggleDock(); } });
       out.push({ id: "rail", label: railOpen ? "Hide the book list" : "Show the book list", run: toggleRail });
-      book.sections.forEach((s) => { if (s.draft?.trim()) out.push({ id: `ch${s.id}`, label: `Edit ${s.title}`, hint: s.locked ? "locked · Chapter Workbench" : "Chapter Workbench", run: () => { setTab(1); setOpenChapter(s.id); } }); });
+      book.sections.forEach((s) => { if (s.draft?.trim()) out.push({ id: `ch${s.id}`, label: `Edit ${s.title}`, hint: s.locked ? "locked · Chapter Workbench" : "Chapter Workbench", run: () => { setTab(1); setWriteView("chapters"); setOpenChapter(s.id); } }); });
     }
     books.forEach((b) => { if (b.id !== book?.id) out.push({ id: `bk${b.id}`, label: `Open book: ${b.title}`, hint: stageLabel(b.stage), run: () => { setView("book"); void pick(b.id); } }); });
     out.push({ id: "new", label: "New book", run: add });
@@ -276,6 +279,9 @@ export default function App() {
     out.push({ id: "theme", label: "Switch light/dark theme", run: toggleTheme });
     return out;
   })();
+
+  const novelLike = !!book && (book.mode === "fiction" || book.mode === "nonfiction") && book.sections.some((x) => x.draft?.trim());
+  const chaptersView = view === "book" && !!book && tab === 1 && novelLike && writeView === "chapters";
 
   if (!authed) return <Login onDone={() => setAuthed(true)} />;
 
@@ -330,7 +336,7 @@ export default function App() {
       </aside>
       )}
 
-      <main className="relative min-w-0 flex-1 space-y-4 p-3 md:overflow-y-auto md:p-4">
+      <main className={`relative min-w-0 flex-1 ${chaptersView ? "flex flex-col md:overflow-hidden" : "space-y-4 p-3 md:overflow-y-auto md:p-4"}`}>
         {saveFail && (
           <div role="alert" className="sticky top-0 z-40 rounded-lg border-2 border-red-500 bg-red-950 p-3 text-base font-bold text-red-100 shadow-lg">{saveFail}</div>
         )}
@@ -350,7 +356,15 @@ export default function App() {
           <>
             <ManualTicks.Provider value={{ ticks: book.studio?.manualTicks ?? {}, set: (key, on) => update({ studio: { ...(book.studio ?? {}), manualTicks: { ...(book.studio?.manualTicks ?? {}), [key]: on } } }) }}>
             {tab === 0 && <Tab1Research book={book} books={books} update={update} commit={commit} save={save} setBook={setBook} fail={fail} locked={running} />}
-            {tab === 1 && <Tab2Builder openChapter={openChapter} onOpenedChapter={() => setOpenChapter("")} book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} status={{ dirty, saving, note: saveNote, fail: saveFail }} />}
+            {tab === 1 && novelLike && (
+              <div className={`flex gap-1 border-b border-line bg-surface px-3 py-1 ${chaptersView ? "" : "-mx-3 -mt-3 mb-3 md:-mx-4 md:-mt-4"}`} role="tablist" aria-label="Write views">
+                <TooltipButton onClick={() => setWriteView("chapters")} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${writeView === "chapters" ? "bg-forest/15" : "hover:bg-forest/10"}`}>Chapters</TooltipButton>
+                <TooltipButton onClick={() => setWriteView("tools")} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${writeView === "tools" ? "bg-forest/15" : "hover:bg-forest/10"}`}>Plan &amp; tools</TooltipButton>
+                <span className="ml-2 hidden self-center truncate text-xs text-muted xl:inline">{writeView === "chapters" ? "Outline, drafting, $0 prompts, matter, pictures, export: Plan & tools" : "Back to the chapter editor with Chapters"}</span>
+              </div>
+            )}
+            {chaptersView && book && <div className="min-h-0 flex-1"><ChapterWorkbench embedded book={book} update={update} commit={commit} save={save} status={{ dirty, saving, note: saveNote, fail: saveFail }} startId={openChapter || undefined} onStartHandled={() => setOpenChapter("")} /></div>}
+            {tab === 1 && !chaptersView && <Tab2Builder openChapter={openChapter} onOpenedChapter={() => setOpenChapter("")} book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} status={{ dirty, saving, note: saveNote, fail: saveFail }} />}
             {tab === 2 && <TabCover book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
             {tab === 3 && <Tab3Kdp book={book} update={update} save={save} setBook={setBook} fail={fail} />}
             {tab === 4 && <Tab4APlus book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}

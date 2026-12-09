@@ -16,19 +16,24 @@ const words = (t: string) => (t.match(/\S+/g) ?? []).length;
  * Edit = restore point, then unlock. Save and lock = save and verify, lock the new text, then a second restore point.
  * It only changes what the old Tab 2 rows change (draft text, title, viewpoint, summary, lock, flags, removing a section).
  */
-export default function ChapterWorkbench({ book, update, commit, save, status, startId, onClose }: {
+export default function ChapterWorkbench({ book, update, commit, save, status, startId, onClose, embedded, onStartHandled }: {
   book: Book;
   update: (p: Partial<Book>) => void;
   commit: (p: Partial<Book>) => Promise<void>;
   save: () => Promise<Book | null>;
   status: SaveStatus;
   startId?: string;
-  onClose: () => void;
+  onClose?: () => void;
+  /** Sits in the page (the Write stage) instead of covering it: no title row, no Back button. */
+  embedded?: boolean;
+  /** Called after startId has been applied, so the caller can clear it. */
+  onStartHandled?: () => void;
 }) {
   const latest = useRef(book);
   latest.current = book;
   const firstDrafted = book.sections.find((s) => s.draft?.trim())?.id;
   const [sel, setSel] = useState<string>(startId ?? firstDrafted ?? book.sections[0]?.id ?? "");
+  useEffect(() => { if (startId) { setSel(startId); onStartHandled?.(); } }, [startId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [filter, setFilter] = useState("");
   const [rpName, setRpName] = useState("");
   const [busy, setBusy] = useState("");
@@ -116,16 +121,16 @@ export default function ChapterWorkbench({ book, update, commit, save, status, s
   const canEdit = !!sec && !sec.locked && !running && !sec.tpl && sec.kind !== "cutout" && sec.kind !== "picture";
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col gap-2 bg-surface p-3 text-forest" role="dialog" aria-label="Chapter Workbench">
-      <div className="flex flex-wrap items-center gap-2">
-        <TooltipButton className="btn-alt" onClick={onClose}>← Back to Studio</TooltipButton>
+    <div className={embedded ? "flex h-full min-h-0 flex-col gap-2 bg-surface p-3 text-forest" : "fixed inset-0 z-[60] flex flex-col gap-2 bg-surface p-3 text-forest"} role={embedded ? "region" : "dialog"} aria-label="Chapter Workbench">
+      {!embedded && <div className="flex flex-wrap items-center gap-2">
+        <TooltipButton className="btn-alt" onClick={() => onClose?.()}>← Back to Studio</TooltipButton>
         <h2 className="min-w-0 flex-1 truncate text-base font-extrabold">Chapter Workbench · {book.title}</h2>
         <span className={`text-sm ${status.fail ? "font-bold text-red-700" : status.dirty ? "text-accent" : "text-muted"}`}>
           {status.saving ? "Saving…" : status.fail ? "NOT SAVED: see the red message" : status.dirty ? "Unsaved changes" : status.note ? status.note.split(":")[0] : "Nothing to save"}
         </span>
-      </div>
+      </div>}
 
-      {status.fail && <div role="alert" className="rounded-lg border-2 border-red-500 bg-red-950 p-2 text-sm font-bold text-red-100">{status.fail}</div>}
+      {!embedded && status.fail && <div role="alert" className="rounded-lg border-2 border-red-500 bg-red-950 p-2 text-sm font-bold text-red-100">{status.fail}</div>}
 
       <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-[17rem_1fr]">
         <aside className="flex min-h-0 flex-col gap-2 rounded-xl border border-line p-2">
