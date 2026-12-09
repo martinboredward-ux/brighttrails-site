@@ -110,6 +110,35 @@ function countWith(book: Book, L: Layout): number {
   return pages + (pages % 2);
 }
 
+export interface SectionPages { id: string; title: string; words: number; pages: number; divider: boolean }
+export interface SectionPlan { rows: SectionPages[]; frontPages: number; matterPages: number; trim: string }
+
+/** Print Interior pages for each story section (chapters, parts, prologue and epilogue), plus the shared front pages and matter pages. Read-only: used by the split planner. */
+export function novelSectionPages(book: Book, trim?: string): SectionPlan {
+  const t = trim ?? book.trim;
+  const { w, h } = trimDims(t);
+  const L = printLayout(w, h);
+  const perPage = Math.max(1, Math.floor((L.textHIn * 72) / L.linePt));
+  const rows: SectionPages[] = [];
+  for (const s of book.sections) {
+    const one = chapters({ ...book, sections: [s] });
+    if (!one.length) continue;
+    const c = one[0];
+    const words = s.draft ? (s.draft.match(/\S+/g) ?? []).length : 0;
+    let pages: number;
+    if (c.part) pages = 1 + (c.pieces.length ? Math.ceil(chapterLines(c.pieces, L) / perPage) : 0);
+    else pages = Math.max(1, Math.ceil((chapterLines(c.pieces, L) + Math.ceil(L.openerPt(c) / L.linePt)) / perPage));
+    rows.push({ id: s.id, title: s.title, words, pages, divider: !!c.part });
+  }
+  let matterPages = 0;
+  for (const m of matterSections(book)) {
+    if (/^\s*<svg[\s>]/i.test(m.draft)) { matterPages += 1; continue; }
+    const lines = chapterLines(parseFiction(m.draft).map((p): Piece => p), { ...L, indentPt: 0 }) + Math.ceil((m.title ? L.matterHeadPt : 0.3 * L.textHIn * 72) / L.linePt);
+    matterPages += Math.max(1, Math.ceil(lines / perPage));
+  }
+  return { rows, frontPages: L.frontPages, matterPages, trim: t };
+}
+
 const wordsOf = (book: Book) => book.sections.reduce((n, s) => n + (s.draft ? (s.draft.match(/\S+/g) ?? []).length : 0), 0);
 
 const memo = new WeakMap<object, Map<string, NovelPages>>();

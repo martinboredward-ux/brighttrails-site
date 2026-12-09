@@ -14,11 +14,12 @@ import { findCandidates } from "../utils/assetDetector";
 import { pagePicture } from "../utils/checks";
 import { DEFAULT_LEAD, INTERIOR_LABEL, KDP_COST_NOTE, KDP_REMINDERS, LAUNCH_STEPS, addFlag, bookType, claudePacket, flagsText, isLargeTrim, launchProgress, meta, minPrice, printCost, removeFlag, loadSnapshot, patchFromSnapshot, snapSections, royalty, seasonPlan, setFlagDone, withSnapshot, type InteriorType } from "../utils/studioMeta";
 import { CLAIM_WORDS, PICTURE_TPLS } from "../../../netlify/lib/templates";
+import PublishPlanner from "../components/PublishPlanner";
 import { CanonPanel, IntegrityPanel, SnapshotCompare } from "../components/IntegrityPanel";
 import { EditorialReview } from "../components/EditorialReview";
 
 interface Props {
-  part?: "all" | "prelaunch" | "toolbox";
+  part?: "all" | "prelaunch" | "publish" | "toolbox";
   book: Book;
   update: (p: Partial<Book>) => void;
   commit: (p: Partial<Book>) => Promise<void>;
@@ -315,12 +316,23 @@ export default function TabTools({ part = "all", book, update, commit, save, set
         { code: "6A-4", label: "Series kit", hint: "Start the next book when this one is done", target: "t-launch" },
         { code: "6B", label: "Anytime toolbox", hint: "Titles, art pack, outside review, chapter locks, flags, restore points", target: "t-titles", done: !!book.studio?.titleIdeas },
       ]} /></div>}
-      {part !== "toolbox" && <>
+      {part === "publish" && (
+        <div className="space-y-4 lg:col-span-2">
+          {(book.mode === "fiction" || book.mode === "nonfiction") && book.sections.some((x) => x.draft?.trim()) ? <PublishPlanner book={book} /> : (
+            <section className="card text-sm"><p className="hint">The split planner works for fiction and nonfiction books that have drafted chapters. This book has nothing to split yet.</p></section>
+          )}
+          <section className="card text-sm">
+            <h2 className="text-base font-bold text-forest">Exports and page counts</h2>
+            <p className="hint">The manuscript exports (Print Interior, Word, ebook), the exact page counts and the printable book are in Write, in the Checks &amp; export section. Moving them here is still to do.</p>
+          </section>
+        </div>
+      )}
+      {part !== "toolbox" && part !== "publish" && <>
       <div className="lg:col-span-2"><StepBanner id="t-pre" code="6A" title="Pre-Launch &amp; Pricing" hint="Do these in order before you upload to KDP" /></div>
       <div id="t-orig" className="lg:col-span-2"><Originality book={book} run={run} /></div>
       <div id="t-launch" className="lg:col-span-2"><Launch book={book} commit={commit} onNewBook={onNewBook} fail={fail} /></div>
       </>}
-      {part !== "prelaunch" && <>
+      {part !== "prelaunch" && part !== "publish" && <>
       <div className="lg:col-span-2"><StepBanner id="t-any" code="6B" title="Anytime Toolbox" hint="Use these whenever you need them during tabs 1 to 5" /></div>
       <div id="t-titles"><TitlePanel book={book} update={update} commit={commit} run={run} /></div>
       <div id="t-art"><ArtPack book={book} /></div>
