@@ -318,7 +318,7 @@ export default function TabTools({ part = "all", book, update, commit, save, set
       ]} /></div>}
       {part === "publish" && (
         <div className="space-y-4 lg:col-span-2">
-          {(book.mode === "fiction" || book.mode === "nonfiction") && book.sections.some((x) => x.draft?.trim()) ? <PublishPlanner book={book} /> : (
+          {(book.mode === "fiction" || book.mode === "nonfiction") && book.sections.some((x) => x.draft?.trim()) ? <PublishPlanner book={book} update={update} /> : (
             <section className="card text-sm"><p className="hint">The split planner works for fiction and nonfiction books that have drafted chapters. This book has nothing to split yet.</p></section>
           )}
           <section className="card text-sm">

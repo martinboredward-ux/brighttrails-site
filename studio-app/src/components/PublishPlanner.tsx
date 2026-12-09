@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Book } from "../types";
 import { novelSectionPages, KDP_MAX_PAGES } from "../utils/novelLayout";
 import { useCollapse, CollapseHeader } from "./useCollapse";
@@ -13,7 +13,7 @@ const even = (n: number) => n + (n % 2);
 interface PartInfo { label: string; from: string; to: string; chapters: number; words: number; pages: number }
 
 /** Read-only planner: where could a long book be split into Part One and Part Two? It never changes the book. */
-export default function PublishPlanner({ book }: { book: Book }) {
+export default function PublishPlanner({ book, update }: { book: Book; update: (p: Partial<Book>) => void }) {
   const plan = useMemo(() => novelSectionPages(book), [book.sections, book.trim, book.studio]); // eslint-disable-line react-hooks/exhaustive-deps
   const [open, setOpen] = useCollapse("split-planner", true);
   const rows = plan.rows;
@@ -28,8 +28,11 @@ export default function PublishPlanner({ book }: { book: Book }) {
     rows.forEach((r, i) => { run += r.pages; const d = Math.abs(run - half); if (i < rows.length - 1 && d < bestD) { bestD = d; best = i; } });
     return best;
   };
-  const [breakAt, setBreakAt] = useState<number | null>(null);
-  const k = breakAt !== null && breakAt < rows.length - 1 ? breakAt : nearestHalf();
+  const savedId = (book.studio as { splitAfter?: string } | undefined)?.splitAfter;
+  const savedAt = rows.findIndex((r) => r.id === savedId);
+  const k = savedAt >= 0 && savedAt < rows.length - 1 ? savedAt : nearestHalf();
+  // The chosen break is saved in the book (as a section id, so it survives reordering) and keeps until you change it.
+  const setBreakAt = (i: number) => update({ studio: { ...(book.studio ?? {}), splitAfter: rows[i]?.id } });
 
   const part = (a: number, b: number, label: string): PartInfo => {
     const slice = rows.slice(a, b + 1);
@@ -63,7 +66,7 @@ export default function PublishPlanner({ book }: { book: Book }) {
       <CollapseHeader title="Split planner: Part One and Part Two" open={open} onToggle={() => setOpen(!open)} summary={`${total.words.toLocaleString()} words · ~${total.pages} pages whole book`} />
       {open && (
         <div className="space-y-3 text-sm">
-          <p className="hint">Read-only. This only measures where a break could go. It does not change your manuscript, locks or restore points, and it creates nothing. Page counts use the same Print Interior layout as the page counter ({plan.trim.replace("x", " × ")} in), with the front pages and any front or back matter (map, glossary) counted in each part. Treat the result as an estimate until you have printed proofs.</p>
+          <p className="hint">Your chosen break is saved with the book (press Save if the top bar says Unsaved). It is a planning note only: it does not change your manuscript, locks or restore points, and it creates nothing. Page counts use the same Print Interior layout as the page counter ({plan.trim.replace("x", " × ")} in), with the front pages and any front or back matter (map, glossary) counted in each part. Treat the result as an estimate until you have printed proofs.</p>
           <p>Whole book: <b>{total.words.toLocaleString()}</b> words, about <b>{total.pages}</b> pages. {fit(total.pages)}</p>
           <div className="flex flex-wrap items-center gap-2">
             <label>Break after
@@ -72,6 +75,7 @@ export default function PublishPlanner({ book }: { book: Book }) {
               </select>
             </label>
             <TooltipButton className="btn-alt" onClick={() => setBreakAt(nearestHalf())}>Suggest an even split</TooltipButton>
+            <span className="text-xs text-muted">{savedAt >= 0 ? "Saved plan" : "Not chosen yet: showing the even split"}</span>
           </div>
           {p1 && p2 && (
             <div className="grid gap-2 md:grid-cols-2">

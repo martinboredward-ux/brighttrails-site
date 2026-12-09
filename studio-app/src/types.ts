@@ -106,6 +106,8 @@ export interface BookStudio {
   /** Bright Trails collection id (tiny, happy, rising, quiet, mellow, alone) and the book's number in its series. */
   line?: string;
   seriesNo?: string;
+  /** Publish split plan: the id of the last section of Part One. A planning note only; it never changes the manuscript. */
+  splitAfter?: string;
   /** Gamebook: draw the progress map at the top of every page (default on; false turns it off). */
   progressMap?: boolean;
   /** Gamebook: show every page picture in the same 3:2 frame (square pictures are cropped to match). Default on; false keeps each picture at its own shape. */
