@@ -1,3 +1,4 @@
+import DraftEditor from "./DraftEditor";
 import type { Book } from "../types";
 import { TooltipButton } from "./TooltipButton";
 import JobStatus from "./JobStatus";
@@ -57,7 +58,7 @@ export function NotesCard({ book, update, locked }: { book: Book; update: (p: Pa
     <section className="card space-y-2">
       <div id="step-notes" className="scroll-mt-4">
         <label className="label">Notes (your idea, rough is fine)</label>
-        <textarea className="field min-h-48" value={book.notes} readOnly={locked} onChange={(e) => update({ notes: e.target.value })}
+        <DraftEditor className="field min-h-48" value={book.notes} readOnly={locked} onChange={(v) => update({ notes: v })}
           placeholder={"Type messy ideas here. Or write storyline choices like:\nOption A: ...\nOption B: ...\nThe review in 1D compares them and recommends one."} />
         <TextCounts text={book.notes} />
       </div>
