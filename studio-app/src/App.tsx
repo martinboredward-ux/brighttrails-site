@@ -4,6 +4,7 @@ import { AuthError, clearPassword, getBook, getPassword, listBooks, removeBook, 
 import { exportBundle, download, type ExportAssets } from "./exportZip";
 import Tab1Research from "./tabs/Tab1Research";
 import TabCover from "./tabs/TabCover";
+import NextStep from "./components/NextStep";
 import Tab2Builder, { BUILDER_GROUPS, type BuilderGroup } from "./tabs/Tab2Builder";
 import Tab3Kdp from "./tabs/Tab3Kdp";
 import Tab4APlus from "./tabs/Tab4APlus";
@@ -356,7 +357,7 @@ export default function App() {
         ) : (
           <>
             <ManualTicks.Provider value={{ ticks: book.studio?.manualTicks ?? {}, set: (key, on) => update({ studio: { ...(book.studio ?? {}), manualTicks: { ...(book.studio?.manualTicks ?? {}), [key]: on } } }) }}>
-            {tab === 0 && <Tab1Research book={book} books={books} update={update} commit={commit} save={save} setBook={setBook} fail={fail} locked={running} />}
+            {tab === 0 && <Tab1Research onNextStage={() => setTab(1)} book={book} books={books} update={update} commit={commit} save={save} setBook={setBook} fail={fail} locked={running} />}
             {tab === 1 && novelLike && (
               <div className={`flex gap-1 border-b border-line bg-surface px-3 py-1 ${chaptersView ? "" : "-mx-3 -mt-3 mb-3 md:-mx-4 md:-mt-4"}`} role="tablist" aria-label="Write views">
                 <TooltipButton onClick={() => setWriteView("chapters")} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${writeView === "chapters" ? "bg-forest/15" : "hover:bg-forest/10"}`}>Chapters</TooltipButton>
@@ -366,9 +367,9 @@ export default function App() {
             )}
             {chaptersView && book && <div className="min-h-0 flex-1"><ChapterWorkbench embedded book={book} update={update} commit={commit} save={save} status={{ dirty, saving, note: saveNote, fail: saveFail }} startId={openChapter || undefined} onStartHandled={() => setOpenChapter("")} /></div>}
             {tab === 1 && !chaptersView && <Tab2Builder onGroup={setWriteView} onNextStage={() => setTab(2)} group={novelLike ? (writeView === "chapters" ? "plan" : writeView) : undefined} openChapter={openChapter} onOpenedChapter={() => setOpenChapter("")} book={book} update={update} commit={commit} save={save} setBook={setBook} assets={assets} fail={fail} status={{ dirty, saving, note: saveNote, fail: saveFail }} />}
-            {tab === 2 && <TabCover book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
-            {tab === 3 && <Tab3Kdp book={book} update={update} save={save} setBook={setBook} fail={fail} />}
-            {tab === 4 && <Tab4APlus book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
+            {tab === 2 && <TabCover onNextStage={() => setTab(3)} book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
+            {tab === 3 && <Tab3Kdp onNextStage={() => setTab(4)} book={book} update={update} save={save} setBook={setBook} fail={fail} />}
+            {tab === 4 && <Tab4APlus onNextStage={() => setTab(5)} book={book} update={update} commit={commit} setBook={setBook} fail={fail} />}
             {tab === 5 && (
               <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Launch sections">
                 <TooltipButton onClick={() => setLaunchView("prelaunch")} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${launchView === "prelaunch" ? "bg-forest/15" : "hover:bg-forest/10"}`}>Pre-launch</TooltipButton>
@@ -378,6 +379,7 @@ export default function App() {
               </div>
             )}
             {tab === 5 && <TabTools part={launchView} book={book} update={update} commit={commit} save={save} setBook={setBook} fail={fail} onNewBook={(b) => { setBooks((bs) => [...bs, b]); setBook(b); setDirty(false); setTab(0); }} />}
+            {tab === 5 && <NextStep groups={[{ id: "prelaunch", label: "Pre-launch", hint: "Originality, print cost, price, checklist" }, { id: "publish", label: "Publish", hint: "Split planner, page counts" }, { id: "toolbox", label: "Toolbox", hint: "Titles, art pack, review, integrity, canon, restore points" }]} value={launchView} onChange={setLaunchView} />}
             </ManualTicks.Provider>
           </>
         )}

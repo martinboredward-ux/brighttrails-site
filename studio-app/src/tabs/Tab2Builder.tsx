@@ -22,6 +22,7 @@ import ArtChecklist from "../components/ArtChecklist";
 import WidgetLibrary from "../components/WidgetLibrary";
 import BulkUpload from "../components/BulkUpload";
 import TabSteps from "../components/TabSteps";
+import { useCollapse } from "../components/useCollapse";
 import { estimatePages } from "../utils/checks";
 import { novelPages, KDP_MAX_PAGES } from "../utils/novelLayout";
 import { useExactPages } from "../utils/pageCount";
@@ -73,6 +74,8 @@ export const BUILDER_GROUPS: { id: BuilderGroup; label: string; hint: string }[]
 export default function Tab2Builder({ book, update, commit, save, setBook, assets, fail, status, openChapter, onOpenedChapter, group: groupProp, onGroup, onNextStage }: Props) {
   const [groupState, setGroupState] = useState<BuilderGroup>("plan");
   const g = groupProp ?? groupState;
+  const [secOpen, setSecOpen] = useCollapse("sections-list", false);
+  const [imgOpen, setImgOpen] = useCollapse("book-images", false);
   const gi = BUILDER_GROUPS.findIndex((x) => x.id === g);
   const nextGroup = BUILDER_GROUPS[gi + 1];
   const nextName = nextGroup ? nextGroup.label : "Cover";
@@ -330,7 +333,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
 
       <section id="b-sections" className="card space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-forest">Sections ({book.sections.length})</h2>
+          <button type="button" onClick={() => setSecOpen(!secOpen)} aria-expanded={secOpen} className="flex items-center gap-2 text-left"><span aria-hidden className="inline-block w-4 text-forest">{secOpen ? "▾" : "▸"}</span><h2 className="text-base font-bold text-forest">Sections ({book.sections.length})</h2>{!secOpen && book.sections.length > 0 && <span className="text-xs text-muted">{book.sections.filter((x) => x.draft.trim()).length} drafted · click to {secOpen ? "collapse" : "expand"}</span>}</button>
           <div className="flex flex-wrap items-center gap-2">
             {book.sections.length > 0 && status && <TooltipButton className="btn" tip="One screen for editing chapters: the chapter list, a full-height draft with Find and Replace, Edit, Save and lock, and restore points." onClick={() => setWb("")}>Open Chapter Workbench</TooltipButton>}
             {book.mode !== "tracing" && book.mode !== "planner" && book.sections.length > 0 && (
@@ -344,8 +347,8 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
             <TooltipButton className="btn-alt" disabled={running} onClick={() => update({ sections: [...book.sections, { id: `s${Date.now().toString(36)}`, title: "New section", summary: "", draft: "" }] })}>+ Add section</TooltipButton>
           </div>
         </div>
-        {!book.sections.length && <p className="text-sm text-muted">No sections yet. Generate an outline or add sections by hand.</p>}
-        <ul className="space-y-2">
+        {secOpen && !book.sections.length && <p className="text-sm text-muted">No sections yet. Generate an outline or add sections by hand.</p>}
+        {secOpen && <ul className="space-y-2">
           {book.sections.map((s, i) => (
             <li key={s.id} className="rounded-lg border border-line">
               <div className="flex flex-wrap items-center gap-2 p-2">
@@ -429,16 +432,18 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
               )}
             </li>
           ))}
-        </ul>
+        </ul>}
       </section>
 
       <section className="card space-y-3">
-        <h2 className="text-base font-bold text-forest">Book images ({book.images.length})</h2>
+        <button type="button" onClick={() => setImgOpen(!imgOpen)} aria-expanded={imgOpen} className="flex items-center gap-2 text-left"><span aria-hidden className="inline-block w-4 text-forest">{imgOpen ? "▾" : "▸"}</span><h2 className="text-base font-bold text-forest">Book images ({book.images.length})</h2></button>
+        {imgOpen && <>
         <p className="hint">Every picture you generate is kept here, saved separately from the book text. Pick a character reference for Nano Banana, tick pictures for the PDF, or download them.</p>
         <ImageGallery book={book} images={book.images} selected={pdfPick} onToggle={togglePick} onCharacter={toggleLibrary} onRemoved={removeImage} onPlace={placeFromGallery} fail={fail} />
         <BulkSuggestions book={book} update={update} />
         <MatchPictures book={book} place={placeFromGallery} fail={fail} />
         <UnusedPictures book={book} onRemoved={removeImage} fail={fail} />
+        </>}
       </section>
 
       </>}

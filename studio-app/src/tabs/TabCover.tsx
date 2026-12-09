@@ -1,4 +1,5 @@
 import GroupBar from "../components/GroupBar";
+import NextStep, { type StepGroup } from "../components/NextStep";
 import TabSteps from "../components/TabSteps";
 import StepBanner from "../components/StepBanner";
 import { useEffect, useRef, useState } from "react";
@@ -19,6 +20,8 @@ import { withFirstPicture } from "../aplusStd";
 import { PAPER_LABEL, coverApproved, coverDefaults, coverSig, renderCheckJpeg, renderEbookCanvas, renderEbookCover, renderPrintFront, renderPrintFrontCanvas, renderWrapCanvas, renderWrapPdf, renderWrapPng, spineWidth, wrapGeometry } from "../utils/coverComposer";
 
 interface Props {
+  /** Carries on to the next stage when the last section is done. */
+  onNextStage?: () => void;
   book: Book;
   update: (p: Partial<Book>) => void;
   commit: (p: Partial<Book>) => Promise<void>;
@@ -58,7 +61,9 @@ function htmlToPlain(html: string): string {
     .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-export default function TabCover({ book, update, commit, setBook, fail }: Props) {
+const GROUPS: StepGroup<"art" | "front" | "check">[] = [{ id: "art", label: "Details & art", hint: "Title, trim, page count, front cover art" }, { id: "front", label: "Framing & back", hint: "Framing, live previews, back blurb and wrap" }, { id: "check", label: "Check & files", hint: "Quality check, approval and downloads" }];
+
+export default function TabCover({ book, update, commit, setBook, fail, onNextStage }: Props) {
   const [g, setG] = useState<"art" | "front" | "check">("art");
   const s = coverDefaults(book);
   useExactPages(book, { copyrightPage: true, backingPages: false, evenPages: true });
@@ -198,7 +203,7 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <div className="lg:col-span-2"><GroupBar label="Cover sections" value={g} onChange={setG} groups={[{ id: "art", label: "Details & art", hint: "Title, trim, page count, front cover art" }, { id: "front", label: "Framing & back", hint: "Framing, live previews, back blurb and wrap" }, { id: "check", label: "Check & files", hint: "Quality check, approval and downloads" }]} /></div>
+      <div className="lg:col-span-2"><GroupBar label="Cover sections" value={g} onChange={setG} groups={GROUPS} /></div>
       <div className="lg:col-span-2"><TabSteps prefix="3" title="Tab 3 order: work down this list, then go to tab 4" steps={[
         { label: "Cover details and trim", hint: "Title, subtitle, author, trim, page count", target: "c-details", code: "3A", group: "art", done: !!(s.title?.trim() && s.subtitle?.trim() && s.pageCount) },
         { label: "Get the front cover art", hint: "Suggest 3 covers, pick one, make or upload the picture", target: "c-art", code: "3B", group: "art", done: !!s.frontArtId },
@@ -373,6 +378,7 @@ export default function TabCover({ book, update, commit, setBook, fail }: Props)
         </div>
       </section>
       </>}
+      <div className="lg:col-span-2"><NextStep groups={GROUPS} value={g} onChange={setG} nextStage={onNextStage && { label: "Listing", onClick: onNextStage }} /></div>
     </div>
   );
 }

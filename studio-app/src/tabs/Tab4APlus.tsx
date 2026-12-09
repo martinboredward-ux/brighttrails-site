@@ -1,3 +1,4 @@
+import NextStep from "../components/NextStep";
 import TabSteps from "../components/TabSteps";
 import StepBanner from "../components/StepBanner";
 import ReadinessCard from "../components/ReadinessCard";
@@ -17,6 +18,8 @@ import AplusStdModule from "../components/AplusStdModule";
 import { STD_DEFS, STD_SET, isStd, newStd, aplusImageIds, aplusText, type StdKind } from "../aplusStd";
 
 interface Props {
+  /** Carries on to the next stage when the last section is done. */
+  onNextStage?: () => void;
   book: Book;
   update: (p: Partial<Book>) => void;
   commit: (p: Partial<Book>) => Promise<void>;
@@ -157,7 +160,7 @@ function Module({ spec, mod, num, onChange, onRemove, book, onGenerated, fail }:
 
 const emptyKdp = (): KdpPackage => ({ titleIdeas: [], htmlDescription: "", keywords: ["", "", "", "", "", "", ""], categories: ["", "", ""], isLowContent: false, aPlusModules: [] });
 
-export default function Tab4APlus({ book, update, commit, setBook, fail }: Props) {
+export default function Tab4APlus({ book, update, commit, setBook, fail, onNextStage }: Props) {
   const stored = book.kdp?.aPlusModules ?? [];
   // A book with no modules yet still shows the three classic empty ones so it can be typed by hand.
   const modules: APlusModule[] = stored.length ? stored : SPECS.map((sp) => ({ size: sp.size, headline: "", body: "" }));
@@ -259,6 +262,7 @@ export default function Tab4APlus({ book, update, commit, setBook, fail }: Props
       </section>
       <StepBanner id="a-ready" code="5C" title="Publish Readiness &amp; Final Approval" hint="Stamp it when all four pills are green" />
       <ReadinessCard book={book} commit={commit} />
+      <NextStep groups={[]} value="" onChange={() => undefined} nextStage={onNextStage && { label: "Launch", onClick: onNextStage }} />
     </div>
   );
 }

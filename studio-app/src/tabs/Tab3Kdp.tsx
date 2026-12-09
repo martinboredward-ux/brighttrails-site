@@ -1,6 +1,7 @@
 import TabSteps from "../components/TabSteps";
 import StepBanner from "../components/StepBanner";
 import GroupBar from "../components/GroupBar";
+import NextStep, { type StepGroup } from "../components/NextStep";
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { Book, KdpPackage } from "../types";
 import { generateKdp, generateRescueAudit } from "../api";
@@ -12,6 +13,8 @@ import { withSnapshot, meta } from "../utils/studioMeta";
 import { listingCheck } from "../utils/listingCheck";
 
 interface Props {
+  /** Carries on to the next stage when the last section is done. */
+  onNextStage?: () => void;
   book: Book;
   update: (p: Partial<Book>) => void;
   save: () => Promise<Book | null>;
@@ -41,7 +44,9 @@ function previewHtml(html: string): string {
   );
 }
 
-export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
+const GROUPS: StepGroup<"pkg" | "words" | "check">[] = [{ id: "pkg", label: "Package & title", hint: "Generate the KDP package, choose title and subtitle" }, { id: "words", label: "Keywords & description", hint: "Seven keyword boxes and the HTML description" }, { id: "check", label: "Categories & check", hint: "Categories, AI disclosure, listing vs book check" }];
+
+export default function Tab3Kdp({ book, update, save, setBook, fail, onNextStage }: Props) {
   const [g, setG] = useState<"pkg" | "words" | "check">("pkg");
   const [busy, setBusy] = useState(false);
   const [rescueBusy, setRescueBusy] = useState(false);
@@ -123,7 +128,7 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
   return (
     <div className="space-y-4">
       <p className="rounded-lg border border-line bg-white p-2 text-sm"><b>KDP series fields:</b> Series title = {book.seriesName?.trim() || "(not set; tab 1)"}{(book.studio as { seriesNo?: string } | undefined)?.seriesNo ? `, book ${(book.studio as { seriesNo?: string }).seriesNo}` : ""}. Collection = {lineOf(book)?.name ?? "(not set; tab 1)"}. The collection is a brand label on the cover and pages; only the series title goes in KDP's Series box.</p>
-      <GroupBar label="Listing sections" value={g} onChange={setG} groups={[{ id: "pkg", label: "Package & title", hint: "Generate the KDP package, choose title and subtitle" }, { id: "words", label: "Keywords & description", hint: "Seven keyword boxes and the HTML description" }, { id: "check", label: "Categories & check", hint: "Categories, AI disclosure, listing vs book check" }]} />
+      <GroupBar label="Listing sections" value={g} onChange={setG} groups={GROUPS} />
       <TabSteps prefix="4" title="Tab 4 order: work down this list, then go to tab 5" steps={[
         { label: "Generate the KDP package", hint: "The button below (reads tabs 1 and 2)", target: "k-generate", code: "4A", group: "pkg", done: !!book.kdp },
         { label: "Choose the title and subtitle", hint: "Copy it into tab 1 and tab 3 if you change it", target: "k-titles", code: "4B", group: "pkg" },
@@ -281,6 +286,7 @@ export default function Tab3Kdp({ book, update, save, setBook, fail }: Props) {
       </details>
 
       </>}
+      <NextStep groups={GROUPS} value={g} onChange={setG} nextStage={onNextStage && { label: "A+ Content", onClick: onNextStage }} />
     </div>
   );
 }
