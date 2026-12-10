@@ -387,6 +387,7 @@ export default function App() {
       {view === "book" && book && tab === 1 && dockOpen && <AssistDock book={book} commit={commit} onClose={toggleDock} />}
       </div>
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
+      <div className="pointer-events-none fixed bottom-1 right-2 z-40 rounded bg-surface/80 px-1.5 text-[10px] text-muted" title="Which update you are running">{typeof __BUILD__ === "string" ? __BUILD__ : ""}</div>
       {view === "book" && book && <StatusBar note={saveNote} fail={!!saveFail} mb={mb} pages={pages} trim={trimLabel(book.trim)} />}
     </div>
   );
