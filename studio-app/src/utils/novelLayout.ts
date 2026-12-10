@@ -1,5 +1,5 @@
 import type { PageAppears, Book } from "../types";
-import { chapters, matterSections, parseFiction, type Chap, type Piece } from "./fictionExporter";
+import { chapters, layoutHooks, matterSections, parseFiction, type Chap, type Piece } from "./fictionExporter";
 import { trimDims } from "./trims";
 
 /**
@@ -106,15 +106,31 @@ function matterPageCount(m: { title: string; draft: string }, L: Layout, perPage
   return Math.max(1, Math.ceil(lines / perPage));
 }
 
+
+type FrontEd = "full" | "p1" | "p2";
+/** Pages before the story: title and copyright, front matter, the contents list, part-opening pages, and the blank pages the right-hand-start option adds (the contents and the story each start on an odd page). */
+function frontCounts(book: Book, edition: FrontEd, L: Layout, entries: number) {
+  const perPage = Math.max(1, Math.floor((L.textHIn * 72) / L.linePt));
+  const eo = exportOptsOf(book);
+  const ms = matterSections(book, edition);
+  const pg = (m: { title: string; draft: string }) => matterPageCount(m, L, perPage);
+  const isSvgM = (m: { draft: string }) => /^\s*<svg[\s>]/i.test(m.draft);
+  const front = ms.filter((m) => m.where === "front");
+  const text = front.filter((m) => !isSvgM(m)).reduce((n, m) => n + pg(m), 0);
+  const svg = front.filter(isSvgM).reduce((n, m) => n + pg(m), 0);
+  const opening = ms.filter((m) => m.where === "partStart").reduce((n, m) => n + pg(m), 0);
+  const toc = eo.toc ? tocPagesFor(entries, L) : 0;
+  let n = L.frontPages + text;
+  const blank1 = toc && eo.storyOnRight && n % 2 ? 1 : 0;
+  n += blank1 + toc + svg + opening;
+  const blank2 = eo.storyOnRight && n % 2 ? 1 : 0;
+  return { blank1, blank2, total: n + blank2 };
+}
+
 function countWith(book: Book, L: Layout): number {
   const perPage = Math.max(1, Math.floor((L.textHIn * 72) / L.linePt));
-  let pages = L.frontPages;
-  const eo = exportOptsOf(book);
+  let pages = frontCounts(book, "full", L, chapters(book).length).total;
   const allMatter = matterSections(book);
-  const front = allMatter.filter((m) => m.where === "front");
-  pages += front.reduce((n, m) => n + matterPageCount(m, L, perPage), 0);
-  if (eo.toc) pages += tocPagesFor(chapters(book).length, L);
-  if (eo.storyOnRight && pages % 2) pages += 1;
   for (const c of chapters(book)) {
     if (c.part) { pages += 1 + (c.pieces.length ? Math.ceil(chapterLines(c.pieces, L) / perPage) : 0); continue; }
     const total = chapterLines(c.pieces, L) + Math.ceil(L.openerPt(c) / L.linePt);
@@ -126,7 +142,7 @@ function countWith(book: Book, L: Layout): number {
 
 export interface SectionPages { id: string; title: string; words: number; pages: number; divider: boolean }
 export interface MatterPages { id?: string; title: string; where: "front" | "back" | "partEnd" | "partStart"; appears: PageAppears; pages: number }
-export interface SectionPlan { rows: SectionPages[]; frontPages: number; matterPages: number; matter: MatterPages[]; trim: string; /** Contents list and right-hand start, if switched on in the export options. */ toc: boolean; storyOnRight: boolean; tocPages: (entries: number) => number }
+export interface SectionPlan { rows: SectionPages[]; frontPages: number; matterPages: number; matter: MatterPages[]; trim: string; /** Pages before the story in an edition (title, copyright, front matter, contents, part-opening pages, blank pages for a right-hand start), given how many contents lines there are. */ lead: (edition: "full" | "p1" | "p2", entries: number) => number }
 
 /** Print Interior pages for each story section (chapters, parts, prologue and epilogue), plus the shared front pages and matter pages. Read-only: used by the split planner. */
 export function novelSectionPages(book: Book, trim?: string): SectionPlan {
@@ -156,8 +172,7 @@ export function novelSectionPages(book: Book, trim?: string): SectionPlan {
     matter.push({ id: m.id, title: m.title, where: m.where, appears: m.appears ?? "all", pages: pgs });
   }
   const matterPages = matterSections(book, "full").length ? matter.filter((m) => m.appears === "all" || m.appears === "full").reduce((n, m) => n + m.pages, 0) : 0;
-  const eo = exportOptsOf(book);
-  return { rows, frontPages: L.frontPages, matterPages, matter, trim: t, toc: !!eo.toc, storyOnRight: !!eo.storyOnRight, tocPages: (n) => tocPagesFor(n, L) };
+  return { rows, frontPages: L.frontPages, matterPages, matter, trim: t, lead: (e, entries) => frontCounts(book, e, L, entries).total };
 }
 
 const wordsOf = (book: Book) => book.sections.reduce((n, s) => n + (s.draft ? (s.draft.match(/\S+/g) ?? []).length : 0), 0);
@@ -181,3 +196,6 @@ export function novelPages(book: Book, trim?: string): NovelPages {
 }
 
 export const KDP_MAX_PAGES = 828;
+
+// Lets the exporter ask how many blank pages the right-hand-start option needs (same measurements as the page counter).
+layoutHooks.front = (book, edition, entries) => { const { w, h } = trimDims(book.trim); const f = frontCounts(book, edition, printLayout(w, h), entries); return { blank1: f.blank1, blank2: f.blank2 }; };

@@ -22,6 +22,8 @@ export function seriesLineText(b: Book): string {
 const author = (b: Book) => String((b.cover as { author?: string })?.author ?? "").trim();
 /** Italics from *thought* marks; any other Markdown the AI slipped in is removed. */
 const inlineHtml = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "$1").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/\*/g, "");
+/** Matter pages keep **bold** (island facts, glossary terms) and *italics*. */
+const inlineMatter = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/\*/g, "");
 const bareTitle = (t: string) => t.replace(/^(chapter|scene)\s*\d+\s*[:.\-—–]\s*/i, "").trim();
 
 /** Reads prose: a blank line starts a new paragraph, a line of * * * (or --- or #) is a scene break. Headings are dropped. */
@@ -43,13 +45,15 @@ export function parseFiction(text: string): Piece[] {
 
 /** Unnumbered front or back matter: a section titled "Front: Map of Hollin" or "Back: Glossary". */
 const MATTER = /^(front|back)\s*:\s*\S/i;
+/** Set by novelLayout.ts (which measures text in the browser): how many blank pages the right-hand-start option must add before the contents and before the story. */
+export const layoutHooks: { front?: (book: Book, edition: "full" | "p1" | "p2", entries: number) => { blank1: number; blank2: number } } = {};
 export type Edition = "full" | "p1" | "p2" | "all";
 export interface Matter { where: "front" | "back" | "partEnd" | "partStart"; title: string; draft: string; id?: string; appears?: PageAppears }
 /** Which editions print a page. A section's "appears" wins; the two part pages default to their own part only. */
 export function appearsOf(role: SectionRole | undefined, appears: PageAppears | undefined): PageAppears {
   return appears ?? (role === "partEnd" ? "p1" : role === "partStart" ? "p2" : "all");
 }
-const inEdition = (a: PageAppears, e: Edition) => e === "all" || a === "all" || (e === "full" ? a === "full" : a === "parts" || a === e);
+const inEdition = (a: PageAppears, e: Edition) => e === "all" || a === "all" || (e === "full" ? a === "full" || a === "p2full" : a === "parts" || a === e || (a === "p2full" && e === "p2"));
 /** Front and back matter pages for an edition: the whole book (default), Part One or Part Two ("all" = every page, for planning). A section can carry a role, or be titled "Front: ..." or "Back: ...". */
 export function matterSections(book: Book, edition: Edition = "full"): Matter[] {
   const out: Matter[] = [];
@@ -84,7 +88,7 @@ const matterBody = (m: Matter) => isSvg(m.draft)
       if (p.t !== "p") return "";
       // Glossary lines: "Term | definition" (or "**Term** definition"); the term prints in bold.
       const g = /^\*\*(.+?)\*\*\s*[:\u2014\u2013-]?\s*(.*)$/.exec(p.text) ?? /^([^|]{1,60}?)\s*\|\s*(.+)$/.exec(p.text);
-      return g ? `<p class="gl"><b>${esc(g[1])}</b> ${inlineHtml(g[2])}</p>` : `<p>${inlineHtml(p.text)}</p>`;
+      return g ? `<p class="gl"><b>${esc(g[1])}</b> ${inlineMatter(g[2])}</p>` : `<p>${inlineMatter(p.text)}</p>`;
     }).join("");
 
 export interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string; pov?: string; label?: string }
@@ -224,7 +228,7 @@ section.recto { break-before: right; }
 .matter.ded { text-align: center; font-style: italic; padding-top: 2.2in; }
 .matter.ded p { text-indent: 0; text-align: center; margin: 0 0 0.12in; }
 .matter.mappg h2 { margin: 0.2in 0 0.15in; }
-.matter .map svg { display: block; width: 100%; height: auto; max-height: ${(h - 2.6).toFixed(2)}in; margin: 0 auto; }
+.matter .map svg { display: block; width: 100%; height: auto; max-height: ${(h - 3.3).toFixed(2)}in; margin: 0 auto; }
 .matter p.gl { text-indent: 0; text-align: left; margin: 0 0 0.09in; hyphens: none; }
 .part { page: front; text-align: center; padding-top: ${actTop}in;}
 .part .plabel { display: block; font-family: Georgia, 'Times New Roman', serif; font-size: 12pt; letter-spacing: 4px; text-transform: uppercase; font-weight: normal; color: #444; margin: 0 0 0.18in; padding: 0; }
@@ -256,14 +260,17 @@ p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px
   }).join("\n");
   const tocEntries = tocOf(chs);
   const toc = eo.toc && tocEntries.length ? `<section class="toc matter${eo.storyOnRight ? " recto" : ""}"><h2>Contents</h2><ul>${tocEntries.map((e) => `<li${e.part ? ' class="tp"' : ""}>${esc(e.text)}</li>`).join("")}</ul></section>` : "";
+  const hk = eo.storyOnRight && layoutHooks.front ? layoutHooks.front(book, edition, chs.length) : { blank1: 0, blank2: 0 };
+  const blank = `<section class="front blankp">&nbsp;</section>`;
   const matterHtml = (where: Matter["where"], pick: (m: Matter) => boolean = () => true) => matterSections(book, edition).filter((m) => m.where === where && pick(m))
     .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" : ""}${m.title ? "" : " ded"}">${m.title ? `<h2>${esc(m.title)}</h2>` : ""}${matterBody(m)}</section>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>
 <div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, set the paper size to ${w} × ${h} in (Custom), Margins "Default" (the book sets its own), and turn Background graphics on. This note does not print. Page numbers and running headers need a recent Chrome or Edge.${chs.length ? "" : " No chapter is drafted yet."}</div>
 <section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? book.subtitle.split("\n").map((l, i) => `<p class="sub"${i ? ' style="margin-top:-0.45in"' : ""}>${esc(l)}</p>`).join("") : ""}${seriesLineText(book) ? `<p class="series">${esc(seriesLineText(book))}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
 <section class="front copy">${copyright(book).map((l) => `<p>${esc(l)}</p>`).join("")}</section>
-${toc ? matterHtml("front", (m) => !isSvg(m.draft)) + "\n" + toc + "\n" + matterHtml("front", (m) => isSvg(m.draft)) : matterHtml("front")}
+${toc ? matterHtml("front", (m) => !isSvg(m.draft)) + "\n" + (hk.blank1 ? blank : "") + toc + "\n" + matterHtml("front", (m) => isSvg(m.draft)) : matterHtml("front")}
 ${matterHtml("partStart")}
+${hk.blank2 ? blank : ""}
 ${sections}
 ${matterHtml("partEnd")}
 ${matterHtml("back")}

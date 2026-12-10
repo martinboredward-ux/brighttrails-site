@@ -25,7 +25,7 @@ export interface Section {
   /** Fiction/nonfiction page role (front, back, partEnd, partStart); blank = chapter or divider. */
   role?: "front" | "back" | "partEnd" | "partStart";
   /** Which editions print this page: all, p1, p2, parts, full. */
-  appears?: "all" | "p1" | "p2" | "parts" | "full";
+  appears?: "all" | "p1" | "p2" | "parts" | "full" | "p2full";
   /** Approved chapter: AI jobs never rewrite it. */
   locked?: boolean;
   /** What the chapter looked like when it was approved (word count, paragraphs, ends, checksum). */

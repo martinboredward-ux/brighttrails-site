@@ -24,6 +24,7 @@ import WidgetLibrary from "../components/WidgetLibrary";
 import BulkUpload from "../components/BulkUpload";
 import TabSteps from "../components/TabSteps";
 import { useCollapse } from "../components/useCollapse";
+import PastePages from "../components/PastePages";
 import { estimatePages } from "../utils/checks";
 import { novelPages, KDP_MAX_PAGES } from "../utils/novelLayout";
 import { useExactPages } from "../utils/pageCount";
@@ -76,6 +77,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
   const [groupState, setGroupState] = useState<BuilderGroup>("plan");
   const g = groupProp ?? groupState;
   const [secOpen, setSecOpen] = useCollapse("sections-list", false);
+  const [pasteOpen, setPasteOpen] = useState(false);
   const [imgOpen, setImgOpen] = useCollapse("book-images", false);
   const gi = BUILDER_GROUPS.findIndex((x) => x.id === g);
   const nextGroup = BUILDER_GROUPS[gi + 1];
@@ -345,9 +347,11 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                 <TooltipButton className="btn" disabled={running} tip="Asks the AI for new pages that continue the book (for a gamebook: whole new quests with map, gates, detours and a victory). Added at the end; your existing pages are not changed." onClick={() => void run("extend_outline", undefined, undefined, moreN)}>Add {moreN} more pages with AI</TooltipButton>
               </>
             )}
+            {(book.mode === "fiction" || book.mode === "nonfiction") && <TooltipButton className="btn-alt" disabled={running} tip="Paste Markdown (a glossary, island pages, a map as SVG) and add it as new pages with a Page role and Appears in. Existing sections are not changed." onClick={() => { setPasteOpen(true); setSecOpen(true); }}>Add pages from text</TooltipButton>}
             <TooltipButton className="btn-alt" disabled={running} onClick={() => update({ sections: [...book.sections, { id: `s${Date.now().toString(36)}`, title: "New section", summary: "", draft: "" }] })}>+ Add section</TooltipButton>
           </div>
         </div>
+        {pasteOpen && <PastePages book={book} update={update} onClose={() => setPasteOpen(false)} />}
         {secOpen && !book.sections.length && <p className="text-sm text-muted">No sections yet. Generate an outline or add sections by hand.</p>}
         {secOpen && <ul className="space-y-2">
           {book.sections.map((s, i) => (

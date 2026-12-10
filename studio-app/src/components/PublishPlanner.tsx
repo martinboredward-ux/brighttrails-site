@@ -14,7 +14,7 @@ const SPINE_WHITE = 0.002252;
 const SPINE_CREAM = 0.0025;
 const even = (n: number) => n + (n % 2);
 type Ed = "full" | "p1" | "p2";
-const inEd = (a: string, e: Ed) => a === "all" || (e === "full" ? a === "full" : a === "parts" || a === e);
+const inEd = (a: string, e: Ed) => a === "all" || (e === "full" ? a === "full" || a === "p2full" : a === "parts" || a === e || (a === "p2full" && e === "p2"));
 
 interface PartInfo { label: string; from: string; to: string; chapters: number; words: number; pages: number }
 
@@ -24,14 +24,11 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
   const [open, setOpen] = useCollapse("split-planner", true);
   const [err, setErr] = useState("");
   const rows = plan.rows;
-  const matterFor = (e: Ed) => plan.matter.filter((m) => inEd(m.appears, e) && (e !== "full" || (m.where !== "partEnd" && m.where !== "partStart"))).reduce((n, m) => n + m.pages, 0);
-  const frontFor = (e: Ed) => plan.matter.filter((m) => m.where === "front" && inEd(m.appears, e)).reduce((n, m) => n + m.pages, 0);
-  // Everything before the story: title and copyright pages, front matter, the contents list, and a blank page if the story must start on the right.
-  const leadFor = (e: Ed, entries: number) => { const f = plan.frontPages + frontFor(e) + (plan.toc ? plan.tocPages(entries) : 0); return f + (plan.storyOnRight && f % 2 ? 1 : 0); };
-  const backFor = (e: Ed) => matterFor(e) - frontFor(e);
+  // Back-of-book pages for an edition (the front, contents and part-opening pages are in plan.lead).
+  const backFor = (e: Ed) => plan.matter.filter((m) => inEd(m.appears, e) && (m.where === "back" || (m.where === "partEnd" && e !== "full"))).reduce((n, m) => n + m.pages, 0);
   const total = useMemo(() => {
     const words = rows.reduce((n, r) => n + r.words, 0);
-    const pages = even(leadFor("full", rows.length) + rows.reduce((n, r) => n + r.pages, 0) + backFor("full"));
+    const pages = even(plan.lead("full", rows.length) + rows.reduce((n, r) => n + r.pages, 0) + backFor("full"));
     return { words, pages };
   }, [rows, plan]);
   const half = rows.reduce((n, r) => n + r.pages, 0) / 2;
@@ -53,7 +50,7 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
       label, from: slice[0]?.title ?? "", to: slice[slice.length - 1]?.title ?? "", chapters: slice.length,
       words: slice.reduce((n, r) => n + r.words, 0),
       // Front pages and the matter pages that appear in this part (the map and glossary in both, the part pages in their own part).
-      pages: even(leadFor(label === "Part One" ? "p1" : "p2", slice.length) + slice.reduce((n, r) => n + r.pages, 0) + backFor(label === "Part One" ? "p1" : "p2")),
+      pages: even(plan.lead(label === "Part One" ? "p1" : "p2", slice.length) + slice.reduce((n, r) => n + r.pages, 0) + backFor(label === "Part One" ? "p1" : "p2")),
     };
   };
   const hardcoverOk = book.trim === "5.5x8.5";
