@@ -203,7 +203,8 @@ export function buildFictionInterior(master: Book, part?: PartKey): string {
     }
     return html;
   };
-  const eo = ((book.studio ?? {}) as { exportOpts?: { actTop?: number; toc?: boolean; storyOnRight?: boolean } }).exportOpts ?? {};
+  const eo = ((book.studio ?? {}) as { exportOpts?: { actTop?: number; toc?: boolean; storyOnRight?: boolean; mapScale?: number } }).exportOpts ?? {};
+  const mapK = Math.min(1, Math.max(0.5, (eo.mapScale ?? 80) / 100));
   const actTop = typeof eo.actTop === "number" && eo.actTop >= 0 && eo.actTop <= 4 ? eo.actTop : 1.5;
   const small = w < 6.5;
   const css = `
@@ -241,7 +242,7 @@ section.recto { break-before: right; }
 .matter.mapfull h2 { display: none; }
 .matter.mapfull .map { margin: 0; }
 .matter.mapfull .map { display: flex; align-items: center; justify-content: center; height: ${h - 0.02}in; }
-.matter.mapfull .map svg { width: ${(w * 0.93).toFixed(2)}in; height: ${((h - 0.02) * 0.93).toFixed(2)}in; max-height: none; margin: 0; }
+.matter.mapfull .map svg { width: ${(w * mapK).toFixed(2)}in; height: ${((h - 0.02) * mapK).toFixed(2)}in; max-height: none; margin: 0; }
 .matter h2 { font-size: 17pt; font-weight: normal; text-align: center; letter-spacing: 3px; text-transform: uppercase; margin: 0.5in 0 0.3in; }
 .matter.ded { text-align: center; font-style: italic; padding-top: 2.2in; }
 .matter.ded p { text-indent: 0; text-align: center; margin: 0 0 0.12in; }

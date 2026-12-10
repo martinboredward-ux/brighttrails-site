@@ -52,7 +52,7 @@ function Login({ onDone }: { onDone: () => void }) {
       <form onSubmit={submit} className="card w-full max-w-sm space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h1 className="text-xl font-extrabold text-forest">KDP Book Studio</h1>
+            <h1 className="text-xl font-extrabold text-forest">KDP Book Studio <span className="ml-2 align-middle text-[11px] font-normal text-muted" title="Which update you are running">{typeof __BUILD__ === "string" ? __BUILD__ : ""}</span></h1>
             <p className="text-sm text-muted">Bright Trails Publishing · private</p>
           </div>
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
