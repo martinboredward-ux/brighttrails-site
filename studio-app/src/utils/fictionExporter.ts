@@ -235,12 +235,13 @@ section { break-before: page; }
 .toc li { text-indent: 0; text-align: left; margin: 0 0 0.07in; }
 .toc li.tp { margin-top: 0.2in; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; font-size: 0.9em; }
 section.recto { break-before: right; }
-.matter.mappg { page: front; }
+.matter.mappg, .matter.front, .toc.matter { page: front; }
 @page mapfull { margin: 0; @top-left { content: none; } @top-right { content: none; } @bottom-center { content: none; } }
 .matter.mapfull { page: mapfull; padding: 0; margin: 0; height: ${h - 0.02}in; overflow: hidden; }
 .matter.mapfull h2 { display: none; }
 .matter.mapfull .map { margin: 0; }
-.matter.mapfull .map svg { width: ${w}in; height: ${h - 0.02}in; max-height: none; margin: 0; }
+.matter.mapfull .map { display: flex; align-items: center; justify-content: center; height: ${h - 0.02}in; }
+.matter.mapfull .map svg { width: ${(w * 0.93).toFixed(2)}in; height: ${((h - 0.02) * 0.93).toFixed(2)}in; max-height: none; margin: 0; }
 .matter h2 { font-size: 17pt; font-weight: normal; text-align: center; letter-spacing: 3px; text-transform: uppercase; margin: 0.5in 0 0.3in; }
 .matter.ded { text-align: center; font-style: italic; padding-top: 2.2in; }
 .matter.ded p { text-indent: 0; text-align: center; margin: 0 0 0.12in; }
