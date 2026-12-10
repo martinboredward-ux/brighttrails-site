@@ -233,7 +233,8 @@ section { break-before: page; }
 section.recto { break-before: right; }
 .matter.mappg, .matter.front, .toc.matter { page: front; }
 @page mapfull { margin: 0; @top-left { content: none; } @top-right { content: none; } @bottom-center { content: none; } }
-.matter.mapfull { page: mapfull; padding: 0; margin: 0; height: ${h - 0.02}in; overflow: hidden; }
+.matter.mapfull { page: mapfull; padding: 0; height: ${h - 0.02}in; overflow: hidden; }
+@media print { .matter.mapfull { margin: 0; } }
 .matter.mapfull h2 { display: none; }
 .matter .map svg text { white-space: pre; }
 .matter.mapfull .map { margin: 0; }
