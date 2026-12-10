@@ -116,7 +116,7 @@ export interface BookStudio {
   /** Book Rescue Audit settings: a pass on one of our own books, with the sections (and any pasted excerpt) the AI should read. */
   rescue?: { own?: boolean; sectionIds?: string[]; excerpt?: string };
   /** Printable-book export choices, saved per book so they survive a reload. */
-  exportOpts?: { doodleLayout?: "inline" | "page"; pictureLayout?: "page" | "inline"; backing?: boolean; copyrightPage?: boolean; evenPages?: boolean; /** Fiction: print the series line (name and book number) on the title page. */ seriesLine?: boolean; /** Fiction: inches from the top margin to the Act divider title (default 1.5). */ actTop?: number; };
+  exportOpts?: { doodleLayout?: "inline" | "page"; pictureLayout?: "page" | "inline"; backing?: boolean; copyrightPage?: boolean; evenPages?: boolean; /** Fiction: print the series line (name and book number) on the title page. */ seriesLine?: boolean; /** Fiction: inches from the top margin to the Act divider title (default 1.5). */ actTop?: number; /** Fiction: print a table of contents (chapter titles, no page numbers) after the dedication and before any map. */ toc?: boolean; /** Fiction: start the contents and the story on a right-hand (odd-numbered) page; blank pages are added where needed. */ storyOnRight?: boolean; };
   /** Narrator / guide character that can be switched on or off (adds or removes its lines in the Style Bible and notes). */
   guide?: GuideChar;
   /** Bright Trails collection id (tiny, happy, rising, quiet, mellow, alone) and the book's number in its series. */

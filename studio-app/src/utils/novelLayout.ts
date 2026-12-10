@@ -94,25 +94,39 @@ function chapterLines(pieces: Piece[], L: Layout): number {
   return lines;
 }
 
+const exportOptsOf = (book: Book) => ((book.studio ?? {}) as { exportOpts?: { toc?: boolean; storyOnRight?: boolean } }).exportOpts ?? {};
+/** Pages a contents list takes: a heading plus one line (and a little space) per entry. */
+function tocPagesFor(entries: number, L: Layout): number {
+  const perPage = Math.max(1, Math.floor((L.textHIn * 72) / L.linePt));
+  return Math.max(1, Math.ceil((entries * 1.3 + 4) / perPage));
+}
+function matterPageCount(m: { title: string; draft: string }, L: Layout, perPage: number): number {
+  if (/^\s*<svg[\s>]/i.test(m.draft)) return 1;
+  const lines = chapterLines(parseFiction(m.draft).map((p): Piece => p), { ...L, indentPt: 0 }) + Math.ceil((m.title ? L.matterHeadPt : 0.3 * L.textHIn * 72) / L.linePt);
+  return Math.max(1, Math.ceil(lines / perPage));
+}
+
 function countWith(book: Book, L: Layout): number {
   const perPage = Math.max(1, Math.floor((L.textHIn * 72) / L.linePt));
   let pages = L.frontPages;
+  const eo = exportOptsOf(book);
+  const allMatter = matterSections(book);
+  const front = allMatter.filter((m) => m.where === "front");
+  pages += front.reduce((n, m) => n + matterPageCount(m, L, perPage), 0);
+  if (eo.toc) pages += tocPagesFor(chapters(book).length, L);
+  if (eo.storyOnRight && pages % 2) pages += 1;
   for (const c of chapters(book)) {
     if (c.part) { pages += 1 + (c.pieces.length ? Math.ceil(chapterLines(c.pieces, L) / perPage) : 0); continue; }
     const total = chapterLines(c.pieces, L) + Math.ceil(L.openerPt(c) / L.linePt);
     pages += Math.max(1, Math.ceil(total / perPage));
   }
-  for (const m of matterSections(book)) {
-    if (/^\s*<svg[\s>]/i.test(m.draft)) { pages += 1; continue; }
-    const lines = chapterLines(parseFiction(m.draft).map((p): Piece => p), { ...L, indentPt: 0 }) + Math.ceil((m.title ? L.matterHeadPt : 0.3 * L.textHIn * 72) / L.linePt);
-    pages += Math.max(1, Math.ceil(lines / perPage));
-  }
+  for (const m of allMatter) if (m.where !== "front") pages += matterPageCount(m, L, perPage);
   return pages + (pages % 2);
 }
 
 export interface SectionPages { id: string; title: string; words: number; pages: number; divider: boolean }
 export interface MatterPages { id?: string; title: string; where: "front" | "back" | "partEnd" | "partStart"; appears: PageAppears; pages: number }
-export interface SectionPlan { rows: SectionPages[]; frontPages: number; matterPages: number; matter: MatterPages[]; trim: string }
+export interface SectionPlan { rows: SectionPages[]; frontPages: number; matterPages: number; matter: MatterPages[]; trim: string; /** Contents list and right-hand start, if switched on in the export options. */ toc: boolean; storyOnRight: boolean; tocPages: (entries: number) => number }
 
 /** Print Interior pages for each story section (chapters, parts, prologue and epilogue), plus the shared front pages and matter pages. Read-only: used by the split planner. */
 export function novelSectionPages(book: Book, trim?: string): SectionPlan {
@@ -142,7 +156,8 @@ export function novelSectionPages(book: Book, trim?: string): SectionPlan {
     matter.push({ id: m.id, title: m.title, where: m.where, appears: m.appears ?? "all", pages: pgs });
   }
   const matterPages = matterSections(book, "full").length ? matter.filter((m) => m.appears === "all" || m.appears === "full").reduce((n, m) => n + m.pages, 0) : 0;
-  return { rows, frontPages: L.frontPages, matterPages, matter, trim: t };
+  const eo = exportOptsOf(book);
+  return { rows, frontPages: L.frontPages, matterPages, matter, trim: t, toc: !!eo.toc, storyOnRight: !!eo.storyOnRight, tocPages: (n) => tocPagesFor(n, L) };
 }
 
 const wordsOf = (book: Book) => book.sections.reduce((n, s) => n + (s.draft ? (s.draft.match(/\S+/g) ?? []).length : 0), 0);

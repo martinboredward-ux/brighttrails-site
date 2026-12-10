@@ -133,6 +133,10 @@ export function chapters(book: Book, offset = 0): Chap[] {
   return out;
 }
 
+/** Contents lines: Part and Act dividers as headings, chapters as "Chapter 3: Title", Prologue and Epilogue by name. No page numbers (a printed number could be a page out). */
+export function tocOf(chs: Chap[]): { text: string; part?: boolean }[] {
+  return chs.map((c) => c.part ? { text: c.part.replace(/\s*[:\u2014\u2013-]\s*/, ": "), part: true } : { text: c.label ? (c.title ? `${c.label}: ${c.title}` : c.label) : `Chapter ${c.n}${c.title ? `: ${c.title}` : ""}` });
+}
 export type PartKey = "p1" | "p2";
 export interface PartInfo { title: string; subtitle: string; volume: string }
 /** The saved split: the last section of Part One. Part names and subtitles are saved with the book (book.studio.parts). */
@@ -183,7 +187,7 @@ export function buildFictionInterior(master: Book, part?: PartKey): string {
     }
     return html;
   };
-  const eo = ((book.studio ?? {}) as { exportOpts?: { actTop?: number } }).exportOpts ?? {};
+  const eo = ((book.studio ?? {}) as { exportOpts?: { actTop?: number; toc?: boolean; storyOnRight?: boolean } }).exportOpts ?? {};
   const actTop = typeof eo.actTop === "number" && eo.actTop >= 0 && eo.actTop <= 4 ? eo.actTop : 1.5;
   const small = w < 6.5;
   const css = `
@@ -209,6 +213,12 @@ section { break-before: page; }
 .copy { font-size: 9pt; padding-top: ${h * 0.5}in; }
 .copy p { margin: 0 0 0.09in; text-indent: 0; text-align: left; }
 .matter { page: opener; }
+.toc { page: front; }
+.toc h2 { margin: 0.2in 0 0.3in; }
+.toc ul { list-style: none; margin: 0; padding: 0; }
+.toc li { text-indent: 0; text-align: left; margin: 0 0 0.07in; }
+.toc li.tp { margin-top: 0.2in; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; font-size: 0.9em; }
+section.recto { break-before: right; }
 .matter.mappg { page: front; }
 .matter h2 { font-size: 17pt; font-weight: normal; text-align: center; letter-spacing: 3px; text-transform: uppercase; margin: 0.5in 0 0.3in; }
 .matter.ded { text-align: center; font-style: italic; padding-top: 2.2in; }
@@ -238,18 +248,21 @@ p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px
 @media print { .tip { display: none; } }
 `;
   const sections = chs.map((c, i) => {
-    if (c.part) return `<section class="part" id="div${i}">${splitPart(c.part).label ? `<span class="plabel">${esc(splitPart(c.part).label)}</span>` : ""}<h2>${esc(splitPart(c.part).title)}</h2>${c.pieces.length ? `<div class="epi">${body(c.pieces)}</div>` : ""}</section>`;
+    const rc = i === 0 && eo.storyOnRight ? " recto" : "";
+    if (c.part) return `<section class="part${rc}" id="div${i}">${splitPart(c.part).label ? `<span class="plabel">${esc(splitPart(c.part).label)}</span>` : ""}<h2>${esc(splitPart(c.part).title)}</h2>${c.pieces.length ? `<div class="epi">${body(c.pieces)}</div>` : ""}</section>`;
     // Prologue / Epilogue: no "Chapter N" line. "Prologue" alone is the heading; "Prologue: The Bell" shows the label small above the title.
     const lead = c.label ? (c.title ? `<span class="num">${esc(c.label)}</span><h2>${esc(c.title)}</h2>` : `<h2>${esc(c.label)}</h2>`) : `<span class="num">Chapter ${c.n}</span>${c.title ? `<h2>${esc(c.title)}</h2>` : ""}`;
-    return `<section class="chap" id="ch${c.n ?? "x" + i}"><div class="head">${lead}${c.pov ? `<span class="pov">${esc(c.pov)}</span>` : ""}<span class="orn"></span></div>${body(c.pieces)}</section>`;
+    return `<section class="chap${rc}" id="ch${c.n ?? "x" + i}"><div class="head">${lead}${c.pov ? `<span class="pov">${esc(c.pov)}</span>` : ""}<span class="orn"></span></div>${body(c.pieces)}</section>`;
   }).join("\n");
-  const matterHtml = (where: Matter["where"]) => matterSections(book, edition).filter((m) => m.where === where)
+  const tocEntries = tocOf(chs);
+  const toc = eo.toc && tocEntries.length ? `<section class="toc matter${eo.storyOnRight ? " recto" : ""}"><h2>Contents</h2><ul>${tocEntries.map((e) => `<li${e.part ? ' class="tp"' : ""}>${esc(e.text)}</li>`).join("")}</ul></section>` : "";
+  const matterHtml = (where: Matter["where"], pick: (m: Matter) => boolean = () => true) => matterSections(book, edition).filter((m) => m.where === where && pick(m))
     .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" : ""}${m.title ? "" : " ded"}">${m.title ? `<h2>${esc(m.title)}</h2>` : ""}${matterBody(m)}</section>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>
 <div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, set the paper size to ${w} × ${h} in (Custom), Margins "Default" (the book sets its own), and turn Background graphics on. This note does not print. Page numbers and running headers need a recent Chrome or Edge.${chs.length ? "" : " No chapter is drafted yet."}</div>
 <section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? book.subtitle.split("\n").map((l, i) => `<p class="sub"${i ? ' style="margin-top:-0.45in"' : ""}>${esc(l)}</p>`).join("") : ""}${seriesLineText(book) ? `<p class="series">${esc(seriesLineText(book))}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
 <section class="front copy">${copyright(book).map((l) => `<p>${esc(l)}</p>`).join("")}</section>
-${matterHtml("front")}
+${toc ? matterHtml("front", (m) => !isSvg(m.draft)) + "\n" + toc + "\n" + matterHtml("front", (m) => isSvg(m.draft)) : matterHtml("front")}
 ${matterHtml("partStart")}
 ${sections}
 ${matterHtml("partEnd")}
@@ -299,6 +312,8 @@ export async function buildFictionDocx(master: Book, part?: PartKey): Promise<Bl
     brk(), m.title ? center(m.title.toUpperCase(), 32, { before: 800, after: 300 }) : center("", 20, { before: 3000 }),
     ...parseFiction(m.draft).flatMap((p) => p.t !== "p" ? [] : [m.title ? new Paragraph({ spacing: { after: 120 }, children: runs(p.text) }) : center(p.text, 24, { italics: true, after: 120 })]),
   ]);
+  const eoD = ((book.studio ?? {}) as { exportOpts?: { toc?: boolean } }).exportOpts ?? {};
+  const tocDocx = eoD.toc && chs.length ? [brk(), center("CONTENTS", 32, { before: 800, after: 300 }), ...tocOf(chs).map((e) => new Paragraph({ spacing: { after: e.part ? 120 : 80, before: e.part ? 200 : 0 }, children: [new TextRun({ text: e.text, font: FONT, bold: !!e.part })] }))] : [];
   const body = chs.flatMap((c) => {
     if (c.part) return [brk(), center("", 24, { before: Math.round(actTopDocx * 1440) }), ...(splitPart(c.part).label ? [center(splitPart(c.part).label.toUpperCase(), 24, { before: 0 })] : []), center(splitPart(c.part).title.toUpperCase(), 40), ...c.pieces.filter((p) => p.t === "p").map((p) => center((p as { text: string }).text, 22, { italics: true }))];
     const heading = c.label && !c.title ? c.label : c.title;
@@ -325,7 +340,7 @@ export async function buildFictionDocx(master: Book, part?: PartKey): Promise<Bl
     styles: { default: { document: { run: { font: FONT, size: 23 } } } },
     sections: [{
       properties: { page: { size: { width: twip(w), height: twip(h) }, margin: { top: twip(0.8), bottom: twip(0.85), left: twip(0.85), right: twip(0.7), gutter: twip(0.15) } } },
-      children: [...front, ...matterDocx("front"), ...matterDocx("partStart"), ...body, ...matterDocx("partEnd"), ...matterDocx("back")],
+      children: [...front, ...matterDocx("front"), ...tocDocx, ...matterDocx("partStart"), ...body, ...matterDocx("partEnd"), ...matterDocx("back")],
     }],
   });
   return Packer.toBlob(doc);

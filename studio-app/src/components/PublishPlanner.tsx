@@ -25,12 +25,16 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
   const [err, setErr] = useState("");
   const rows = plan.rows;
   const matterFor = (e: Ed) => plan.matter.filter((m) => inEd(m.appears, e) && (e !== "full" || (m.where !== "partEnd" && m.where !== "partStart"))).reduce((n, m) => n + m.pages, 0);
+  const frontFor = (e: Ed) => plan.matter.filter((m) => m.where === "front" && inEd(m.appears, e)).reduce((n, m) => n + m.pages, 0);
+  // Everything before the story: title and copyright pages, front matter, the contents list, and a blank page if the story must start on the right.
+  const leadFor = (e: Ed, entries: number) => { const f = plan.frontPages + frontFor(e) + (plan.toc ? plan.tocPages(entries) : 0); return f + (plan.storyOnRight && f % 2 ? 1 : 0); };
+  const backFor = (e: Ed) => matterFor(e) - frontFor(e);
   const total = useMemo(() => {
     const words = rows.reduce((n, r) => n + r.words, 0);
-    const pages = even(plan.frontPages + rows.reduce((n, r) => n + r.pages, 0) + matterFor("full"));
+    const pages = even(leadFor("full", rows.length) + rows.reduce((n, r) => n + r.pages, 0) + backFor("full"));
     return { words, pages };
   }, [rows, plan]);
-  const half = (total.pages - matterFor("full") - plan.frontPages) / 2;
+  const half = rows.reduce((n, r) => n + r.pages, 0) / 2;
   const nearestHalf = () => {
     let run = 0, best = 0, bestD = Infinity;
     rows.forEach((r, i) => { run += r.pages; const d = Math.abs(run - half); if (i < rows.length - 1 && d < bestD) { bestD = d; best = i; } });
@@ -49,7 +53,7 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
       label, from: slice[0]?.title ?? "", to: slice[slice.length - 1]?.title ?? "", chapters: slice.length,
       words: slice.reduce((n, r) => n + r.words, 0),
       // Front pages and the matter pages that appear in this part (the map and glossary in both, the part pages in their own part).
-      pages: even(plan.frontPages + slice.reduce((n, r) => n + r.pages, 0) + matterFor(label === "Part One" ? "p1" : "p2")),
+      pages: even(leadFor(label === "Part One" ? "p1" : "p2", slice.length) + slice.reduce((n, r) => n + r.pages, 0) + backFor(label === "Part One" ? "p1" : "p2")),
     };
   };
   const hardcoverOk = book.trim === "5.5x8.5";
