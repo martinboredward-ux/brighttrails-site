@@ -259,6 +259,7 @@ section.recto { break-before: right; }
 .matter h4.mh { font-size: 11.5pt; font-weight: bold; }
 .matter h5.mh { font-size: 10.5pt; font-weight: bold; font-style: italic; }
 .matter p { orphans: 2; widows: 2; }
+.matter p + p.gl { margin-top: 0.1in; }
 .matter ul.ml, .matter ol.ml { margin: 0 0 0.1in 0.25in; padding: 0; text-align: left; }
 .matter ul.ml li, .matter ol.ml li { margin: 0 0 0.04in; text-indent: 0; }
 .matter table.mt { width: 100%; border-collapse: collapse; margin: 0.08in 0 0.14in; font-size: 8.6pt; line-height: 1.3; text-indent: 0; }
