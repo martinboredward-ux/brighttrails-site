@@ -26,6 +26,8 @@ export interface Section {
   role?: "front" | "back" | "partEnd" | "partStart";
   /** Which editions print this page: all, p1, p2, parts, full. */
   appears?: "all" | "p1" | "p2" | "parts" | "full" | "p2full";
+  /** Start a new printed page at each heading of this level (matter pages, print only). */
+  breakOn?: "h1" | "h2" | "h3" | "h4";
   /** Approved chapter: AI jobs never rewrite it. */
   locked?: boolean;
   /** What the chapter looked like when it was approved (word count, paragraphs, ends, checksum). */

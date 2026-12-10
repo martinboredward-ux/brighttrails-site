@@ -403,6 +403,18 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                           <span className="mt-0.5 block">The complete Kindle edition omits any page that is not set to appear in the whole book.</span>
                         </label>
                       )}
+                      {s.role && (
+                        <label className="text-xs text-muted">Start a new printed page at each heading
+                          <select className="field mt-1" disabled={running} value={s.breakOn ?? ""} onChange={(e) => setSection(s.id, { breakOn: (e.target.value || undefined) as Section["breakOn"] })}>
+                            <option value="">No (one continuous page flow)</option>
+                            <option value="h2">Each ## heading (for example one island per page)</option>
+                            <option value="h3">Each ### heading</option>
+                            <option value="h1">Each # heading</option>
+                            <option value="h4">Each #### heading</option>
+                          </select>
+                          <span className="mt-0.5 block">The first heading stays with the page title, so there is no title-only page. You can also type [page] on a line of its own to break anywhere. Print and Word only; Kindle text reflows.</span>
+                        </label>
+                      )}
                     </div>
                   )}
                   {book.mode === "gamebook" && <p className="text-xs text-muted">Page id for links: <code className="rounded bg-forest/10 px-1">{s.id}</code> (or write [GO: {s.title}] in another page to send the reader here).</p>}

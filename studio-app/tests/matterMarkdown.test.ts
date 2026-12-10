@@ -38,6 +38,20 @@ assert.ok(plain.includes('<h4 class="mh">Seven Gates cross-reference</h4>') && p
 // A line of fields separated by pipes does not print raw pipes.
 assert.ok(!html("**Fictional connection:** House of Ivory | Ivory Gate | Commander A | Anchor | Refuge.").includes("|"), "no raw pipes in running text");
 
+// Page breaks: each ## heading but the first starts a new printed page; Kindle (no classes) gets none; [page] forces a break.
+const prof = "Intro line.\n\n" + Array.from({ length: 8 }, (_, i) => `## 0${i + 1}. Island ${i + 1}\n\nText ${i + 1}.\n`).join("\n");
+const pbHtml = mdBlocksHtml(parseMatterMd(prof, "Islands", "h2"));
+assert.equal(n(pbHtml, /class="mh pb"/), 7, "seven breaks for eight profiles, none before the first");
+assert.equal(n(pbHtml, /<h3 class="mh/), 8, "all eight headings kept");
+const kindle = mdBlocksHtml(parseMatterMd(prof + "\n[page]\n\nMore.", "Islands", "h2"), { classes: false });
+assert.ok(!/pb|pbk|class=/.test(kindle), "no forced page breaks or classes in Kindle HTML");
+const marker = mdBlocksHtml(parseMatterMd("One.\n\n[page]\n\n## Next\n\nTwo.", "T", "h2"));
+assert.equal(n(marker, /class="pbk"/), 1, "[page] marker makes one break");
+assert.equal(n(marker, /mh pb/), 0, "no second break when a [page] marker is right before the heading");
+const withBreaks = (appears: "p1" | "all") => ({ id: "i", title: "Islands", summary: "", draft: prof, role: "back" as const, appears, breakOn: "h2" as const });
+const bk = { title: "T", slug: "t", mode: "fiction", trim: "5.5x8.5", cover: { author: "A" }, sections: [{ id: "a", title: "Prologue", summary: "", draft: "Hello." }, { id: "b", title: "Chapter 1", summary: "", draft: "More." }, withBreaks("all")], studio: { splitAfter: "a", exportOpts: {} } } as never;
+assert.equal(n(buildFictionInterior(bk, "p1"), /class="mh pb"/), 7, "breaks reach the print interior of a part");
+
 // Lists and paragraph breaks.
 const l = html("Para one.\n\nPara two.\n\n- a\n- b\n\n1. x\n2. y");
 assert.equal(n(l, /<p>/), 2); assert.equal(n(l, /<ul class="ml">/), 1); assert.equal(n(l, /<ol class="ml">/), 1);

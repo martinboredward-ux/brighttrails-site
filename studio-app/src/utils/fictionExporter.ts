@@ -1,5 +1,5 @@
 import { customCopyright } from "./copyrightText";
-import { mdBlocksHtml, parseMatterMd } from "./matterMarkdown";
+import { mdBlocksHtml, parseMatterMd, type BreakOn } from "./matterMarkdown";
 import { matterOf } from "./matter";
 import type { Book, PageAppears, SectionRole } from "../types";
 import { trimDims } from "./trims";
@@ -49,7 +49,7 @@ const MATTER = /^(front|back)\s*:\s*\S/i;
 /** Set by novelLayout.ts (which measures text in the browser): how many blank pages the right-hand-start option must add before the contents and before the story. */
 export const layoutHooks: { front?: (book: Book, edition: "full" | "p1" | "p2", entries: number) => { blank1: number; blank2: number } } = {};
 export type Edition = "full" | "p1" | "p2" | "all";
-export interface Matter { where: "front" | "back" | "partEnd" | "partStart"; title: string; draft: string; id?: string; appears?: PageAppears }
+export interface Matter { where: "front" | "back" | "partEnd" | "partStart"; title: string; draft: string; id?: string; appears?: PageAppears; breakOn?: BreakOn }
 /** Which editions print a page. A section's "appears" wins; the two part pages default to their own part only. */
 export function appearsOf(role: SectionRole | undefined, appears: PageAppears | undefined): PageAppears {
   return appears ?? (role === "partEnd" ? "p1" : role === "partStart" ? "p2" : "all");
@@ -61,8 +61,8 @@ export function matterSections(book: Book, edition: Edition = "full"): Matter[] 
   for (const s of book.sections) {
     if (!s.draft?.trim()) continue;
     const m = /^(front|back)\s*:\s*(.+)$/i.exec(s.title.trim());
-    if (s.role) out.push({ where: s.role, title: s.title.trim(), draft: s.draft, id: s.id, appears: appearsOf(s.role, s.appears) });
-    else if (m) out.push({ where: m[1].toLowerCase() as "front" | "back", title: m[2].trim(), draft: s.draft, id: s.id, appears: appearsOf(undefined, s.appears) });
+    if (s.role) out.push({ where: s.role, title: s.title.trim(), draft: s.draft, id: s.id, appears: appearsOf(s.role, s.appears), breakOn: s.breakOn });
+    else if (m) out.push({ where: m[1].toLowerCase() as "front" | "back", title: m[2].trim(), draft: s.draft, id: s.id, appears: appearsOf(undefined, s.appears), breakOn: s.breakOn });
   }
   for (let i = out.length - 1; i >= 0; i--) if (!inEdition(out[i].appears ?? "all", edition) || (edition === "full" && (out[i].where === "partEnd" || out[i].where === "partStart"))) out.splice(i, 1);
   // Boxes filled in under "Front & back matter pages" on tab 2 print too (one line per paragraph).
@@ -92,7 +92,7 @@ const svgFillsPage = (d: string, w: number, h: number) => {
 /** Glossary lines print the term in bold (see below). */
 const matterBody = (m: Matter) => isSvg(m.draft)
   ? `<div class="map">${cleanSvg(m.draft)}</div>`
-  : mdBlocksHtml(parseMatterMd(m.draft, m.title));
+  : mdBlocksHtml(parseMatterMd(m.draft, m.title, m.breakOn));
 
 export interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string; pov?: string; label?: string }
 
@@ -250,6 +250,12 @@ section.recto { break-before: right; }
 .matter p.gl { text-indent: 0; text-align: left; margin: 0 0 0.09in; hyphens: none; }
 .matter h3.mh, .matter h4.mh, .matter h5.mh { font-family: Georgia, 'Times New Roman', serif; text-align: left; text-transform: none; letter-spacing: 0; line-height: 1.25; margin: 0.2in 0 0.07in; padding: 0; break-after: avoid; page-break-after: avoid; break-inside: avoid; }
 .matter h3.mh { font-size: 13pt; font-weight: bold; }
+.matter.tight h2 { margin: 0.08in 0 0.14in; font-size: 14pt; letter-spacing: 2px; }
+.matter.tight { line-height: 1.33; }
+.matter.tight h3.mh { margin: 0.1in 0 0.05in; }
+.matter.tight p.gl { margin-bottom: 0.04in; }
+.matter .pb { break-before: page; page-break-before: always; margin-top: 0; }
+.matter .pbk { break-before: page; page-break-before: always; height: 0; margin: 0; border: 0; }
 .matter h4.mh { font-size: 11.5pt; font-weight: bold; }
 .matter h5.mh { font-size: 10.5pt; font-weight: bold; font-style: italic; }
 .matter p { orphans: 2; widows: 2; }
@@ -294,7 +300,7 @@ p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px
   const hk = eo.storyOnRight && layoutHooks.front ? layoutHooks.front(book, edition, chs.length) : { blank1: 0, blank2: 0 };
   const blank = `<section class="front blankp">&nbsp;</section>`;
   const matterHtml = (where: Matter["where"], pick: (m: Matter) => boolean = () => true) => matterSections(book, edition).filter((m) => m.where === where && pick(m))
-    .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" + (svgFillsPage(m.draft, w, h) ? " mapfull" : "") : ""}${m.title ? "" : " ded"}">${m.title ? `<h2>${esc(m.title)}</h2>` : ""}${matterBody(m)}</section>`).join("\n");
+    .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" + (svgFillsPage(m.draft, w, h) ? " mapfull" : "") : ""}${m.breakOn ? " tight" : ""}${m.title ? "" : " ded"}">${m.title ? `<h2>${esc(m.title)}</h2>` : ""}${matterBody(m)}</section>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>
 <div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, set the paper size to ${w} × ${h} in (Custom), Margins "Default" (the book sets its own), and turn Background graphics on. This note does not print. Page numbers and running headers need a recent Chrome or Edge.${chs.length ? "" : " No chapter is drafted yet."}</div>
 <section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? book.subtitle.split("\n").map((l, i) => `<p class="sub"${i ? ' style="margin-top:-0.45in"' : ""}>${esc(l)}</p>`).join("") : ""}${seriesLineText(book) ? `<p class="series">${esc(seriesLineText(book))}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
@@ -347,9 +353,10 @@ export async function buildFictionDocx(master: Book, part?: PartKey): Promise<Bl
     ...copyright(book).map((l) => new Paragraph({ spacing: { after: 100 }, children: [new TextRun({ text: l, font: FONT, size: 18 })] })),
   ];
   // Custom matter pages: headings, bold and italic, lists and tables are kept (same reading of the Markdown as the print HTML).
-  const mdDocx = (m: Matter): (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] => parseMatterMd(m.draft, m.title).flatMap((b): (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] => {
+  const mdDocx = (m: Matter): (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] => parseMatterMd(m.draft, m.title, m.breakOn).flatMap((b): (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] => {
     const plain = (t: string) => t.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
-    if (b.t === "h") return [new Paragraph({ keepNext: true, heading: b.level <= 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3, spacing: { before: 240, after: 100 }, children: [new TextRun({ text: plain(b.text).replace(/\*/g, ""), font: FONT, bold: true, italics: b.level >= 4, size: b.level <= 2 ? 26 : b.level === 3 ? 23 : 21 })] })];
+    if (b.t === "pagebreak") return [new Paragraph({ children: [new PageBreak()] })];
+    if (b.t === "h") return [new Paragraph({ keepNext: true, pageBreakBefore: !!b.pb, heading: b.level <= 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3, spacing: { before: 240, after: 100 }, children: [new TextRun({ text: plain(b.text).replace(/\*/g, ""), font: FONT, bold: true, italics: b.level >= 4, size: b.level <= 2 ? 26 : b.level === 3 ? 23 : 21 })] })];
     if (b.t === "p") return [m.title ? new Paragraph({ spacing: { after: 120 }, children: runs(plain(b.text)) }) : center(plain(b.text), 24, { italics: true, after: 120 })];
     if (b.t === "gl") return [new Paragraph({ spacing: { after: 100 }, children: [new TextRun({ text: b.term, font: FONT, bold: true }), ...runs(" " + plain(b.def))] })];
     if (b.t === "list") return b.items.map((x, i) => new Paragraph({ spacing: { after: 60 }, indent: { left: 360, hanging: 260 }, children: [new TextRun({ text: b.ordered ? `${i + 1}.\t` : "\u2022\t", font: FONT }), ...runs(plain(x))] }));

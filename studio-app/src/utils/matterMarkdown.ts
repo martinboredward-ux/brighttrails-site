@@ -1,6 +1,7 @@
 /** Markdown for custom front and back matter pages (map notes, laws, glossary, island profiles, tables). Used by the print HTML, Word and Kindle exports so all three agree. Narrative chapters do not use this. */
 export type MdBlock =
-  | { t: "h"; level: number; text: string }
+  | { t: "h"; level: number; text: string; pb?: boolean }
+  | { t: "pagebreak" }
   | { t: "p"; text: string }
   | { t: "gl"; term: string; def: string }
   | { t: "list"; ordered: boolean; items: string[] }
@@ -19,7 +20,12 @@ const splitRow = (l: string): string[] => {
 const GL = /^\*\*(.{1,80}?)\*\*\s*[:—–-]?\s*(\S.*)$/;
 const GL_PIPE = /^([^|*#]{1,60}?)\s+\|\s+(\S[^|]*)$/;
 
-export function parseMatterMd(draft: string, title = ""): MdBlock[] {
+export type BreakOn = "h1" | "h2" | "h3" | "h4";
+export const breakLevel = (b?: string): number => (b ? Number(b.slice(1)) || 0 : 0);
+const PAGE_MARK = /^(\[page\]|\\pagebreak|<!--\s*pagebreak\s*-->)$/i;
+
+/** breakOn: start a new printed page at each heading of that level (the first one stays with the page title). A line [page] (or \\pagebreak) forces a page break anywhere. */
+export function parseMatterMd(draft: string, title = "", breakOn?: BreakOn): MdBlock[] {
   const lines = (draft || "").replace(/\r/g, "").split("\n");
   const out: MdBlock[] = [];
   // A glossary page pasted without Markdown: a lone capital letter is a section heading, and a short line followed by its definition is a term.
@@ -40,6 +46,7 @@ export function parseMatterMd(draft: string, title = ""): MdBlock[] {
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i], l = raw.trim();
     if (!l) { flush(); continue; }
+    if (PAGE_MARK.test(l)) { flush(); if (out.length && out[out.length - 1].t !== "pagebreak") out.push({ t: "pagebreak" }); continue; }
     if (/^#$/.test(l) || isRule(l)) { flush(); if (out.length && out[out.length - 1].t !== "rule") out.push({ t: "rule" }); continue; }
     if (glossary && /^[A-Z]$/.test(l)) { flush(); out.push({ t: "h", level: 2, text: l }); continue; }
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l);
@@ -90,7 +97,18 @@ export function parseMatterMd(draft: string, title = ""): MdBlock[] {
     para.push(q);
   }
   flush();
-  while (out.length && out[out.length - 1].t === "rule") out.pop();
+  while (out.length && (out[out.length - 1].t === "rule" || out[out.length - 1].t === "pagebreak")) out.pop();
+  const bl = breakLevel(breakOn);
+  if (bl) {
+    let first = true;
+    for (let i = 0; i < out.length; i++) {
+      const b = out[i];
+      if (b.t !== "h" || b.level !== bl) continue;
+      if (first) { first = false; continue; }
+      // No second break when a [page] marker already sits right before this heading.
+      if (out[i - 1]?.t !== "pagebreak") b.pb = true;
+    }
+  }
   // Running text with several " | " separators (a line of fields) reads better with middle dots.
   const dePipe = (t: string) => ((t.match(/ \| /g) ?? []).length >= 2 ? t.replace(/ \| /g, " \u00b7 ") : t);
   for (const b of out) {
@@ -118,7 +136,8 @@ export function mdBlocksHtml(blocks: MdBlock[], o: { strong?: string; em?: strin
   const inl = (s: string) => mdInline(s, strong, em);
   return blocks.map((b) => {
     switch (b.t) {
-      case "h": { const tag = b.level <= 2 ? "h3" : b.level === 3 ? "h4" : "h5"; return `<${tag}${c("mh")}>${inl(b.text)}</${tag}>`; }
+      case "h": { const tag = b.level <= 2 ? "h3" : b.level === 3 ? "h4" : "h5"; return `<${tag}${c(b.pb ? "mh pb" : "mh")}>${inl(b.text)}</${tag}>`; }
+      case "pagebreak": return classes ? `<div class="pbk"></div>` : "";
       case "p": return `<p>${inl(b.text)}</p>`;
       case "gl": return `<p${c("gl")}><${strong}>${escH(b.term)}</${strong}> ${inl(b.def)}</p>`;
       case "list": { const tag = b.ordered ? "ol" : "ul"; return `<${tag}${c("ml")}>${b.items.map((x) => `<li>${inl(x)}</li>`).join("")}</${tag}>`; }

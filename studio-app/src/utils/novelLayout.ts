@@ -1,7 +1,7 @@
 import type { PageAppears, Book } from "../types";
 import { chapters, layoutHooks, matterSections, parseFiction, type Chap, type Piece } from "./fictionExporter";
 import { trimDims } from "./trims";
-import { parseMatterMd } from "./matterMarkdown";
+import { parseMatterMd, type BreakOn } from "./matterMarkdown";
 
 /**
  * Counts the printed pages of a novel the way the two real exports lay it out, instead of guessing from words.
@@ -101,12 +101,16 @@ function tocPagesFor(entries: number, L: Layout): number {
   const perPage = Math.max(1, Math.floor((L.textHIn * 72) / L.linePt));
   return Math.max(1, Math.ceil((entries * 1.3 + 4) / perPage));
 }
-function matterPageCount(m: { title: string; draft: string }, L: Layout, perPage: number): number {
+function matterPageCount(m: { title: string; draft: string; breakOn?: BreakOn }, L: Layout, perPage: number): number {
   if (/^\s*<svg[\s>]/i.test(m.draft)) return 1;
   const widthPt = L.textWIn * 72;
   const smallPt = L.fontPt * 0.75;
   let lines = Math.ceil((m.title ? L.matterHeadPt : 0.3 * L.textHIn * 72) / L.linePt);
-  for (const b of parseMatterMd(m.draft, m.title)) {
+  let pages = 0;
+  const newPage = () => { pages += Math.max(1, Math.ceil(lines / perPage)); lines = 0; };
+  for (const b of parseMatterMd(m.draft, m.title, m.breakOn)) {
+    if (b.t === "pagebreak" || (b.t === "h" && b.pb)) newPage();
+    if (b.t === "pagebreak") continue;
     if (b.t === "p") lines += lineCount(b.text, widthPt, 0, L.fontPt);
     else if (b.t === "gl") lines += lineCount(`${b.term} ${b.def}`, widthPt, 0, L.fontPt);
     else if (b.t === "h") lines += 1.9;
@@ -118,7 +122,7 @@ function matterPageCount(m: { title: string; draft: string }, L: Layout, perPage
       lines += (rowLines(b.head) + b.rows.reduce((n, r) => n + rowLines(r), 0)) * (smallPt * 1.3 / L.linePt) + (b.rows.length + 1) * 0.35 + 0.8;
     }
   }
-  return Math.max(1, Math.ceil(lines / perPage));
+  return pages + Math.max(1, Math.ceil(lines / perPage));
 }
 
 
