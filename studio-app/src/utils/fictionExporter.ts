@@ -235,6 +235,7 @@ section.recto { break-before: right; }
 @page mapfull { margin: 0; @top-left { content: none; } @top-right { content: none; } @bottom-center { content: none; } }
 .matter.mapfull { page: mapfull; padding: 0; margin: 0; height: ${h - 0.02}in; overflow: hidden; }
 .matter.mapfull h2 { display: none; }
+.matter .map svg text { white-space: pre; }
 .matter.mapfull .map { margin: 0; }
 .matter.mapfull .map { display: flex; align-items: center; justify-content: center; height: ${h - 0.02}in; }
 .matter.mapfull .map svg { width: ${(w * mapK).toFixed(2)}in; height: ${((h - 0.02) * mapK).toFixed(2)}in; max-height: none; margin: 0; }
