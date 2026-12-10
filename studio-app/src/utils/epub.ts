@@ -1,3 +1,4 @@
+import { customCopyright } from "./copyrightText";
 import JSZip from "jszip";
 import type { Book } from "../types";
 import { rasterPages, type RasterPage } from "./pageRaster";
@@ -141,7 +142,8 @@ export async function buildReflowableEpub(book: Book): Promise<{ blob: Blob; pag
   const xhtml = (t: string, body: string) => `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><meta charset="utf-8"/><title>${esc(t)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head><body>${body}</body></html>`;
   zip.file("OEBPS/title.xhtml", xhtml(title, `<div class="center"><h1>${esc(title)}</h1>${book.subtitle?.trim() ? `<p><em>${esc(book.subtitle.trim())}</em></p>` : ""}<p>${esc(c.author || "")}</p><p class="small">Bright Trails Publishing</p></div>`));
-  zip.file("OEBPS/copyright.xhtml", xhtml("Copyright", `<div class="small"><p>Copyright &#169; ${new Date().getFullYear()} ${esc(c.author || "Bright Trails Publishing")}. All rights reserved.</p><p>No part of this book may be reproduced without written permission of the publisher, except for brief quotations in reviews.</p><p>Created with the assistance of AI tools, then reviewed and edited by the author.</p><p>Published by Bright Trails Publishing</p></div>`));
+  const mineCp = customCopyright(book, c.author || "Bright Trails Publishing");
+  zip.file("OEBPS/copyright.xhtml", xhtml("Copyright", mineCp ? `<div class="small">${mineCp.map((l) => `<p>${esc(l)}</p>`).join("")}</div>` : `<div class="small"><p>Copyright &#169; ${new Date().getFullYear()} ${esc(c.author || "Bright Trails Publishing")}. All rights reserved.</p><p>No part of this book may be reproduced without written permission of the publisher, except for brief quotations in reviews.</p><p>Created with the assistance of AI tools, then reviewed and edited by the author.</p><p>Published by Bright Trails Publishing</p></div>`));
   const toc: { href: string; label: string }[] = [];
   chapters.forEach((s, i) => {
     const body = draftToXhtml(s.draft);

@@ -1,3 +1,4 @@
+import { customCopyright } from "./utils/copyrightText";
 import type { Book, Section } from "./types";
 import { fetchImageBlob } from "./api";
 import { trimDims, trimLabel } from "./utils/trims";
@@ -373,16 +374,17 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
 
   if (opts.copyrightPage !== false) {
     const year = new Date().getFullYear();
+    const mine = customCopyright(book, (book.cover?.author ?? "").trim() || "Bright Trails Publishing");
     const who = (book.cover?.author ?? "").trim() || "Bright Trails Publishing";
     const ai = book.aiDisclosure === "generated" ? "Illustrations and text were created with AI tools and reviewed by the publisher."
       : book.aiDisclosure === "assisted" ? "Created with the assistance of AI tools, then reviewed and edited by the author." : "";
     add(`<section class="page copyright">
   <div class="cpy">
     <p><b>${esc(book.title || "Untitled")}</b>${book.subtitle ? `<br>${esc(book.subtitle)}` : ""}</p>
-    <p>Copyright &copy; ${year} ${esc(who)}. All rights reserved.</p>
+    ${mine ? mine.map((l) => `<p>${esc(l)}</p>`).join("") : `<p>Copyright &copy; ${year} ${esc(who)}. All rights reserved.</p>
     <p>No part of this book may be reproduced or used in any manner without written permission of the publisher, except for personal use such as coloring the pages.</p>
     ${ai ? `<p>${esc(ai)}</p>` : ""}
-    <p>Published by Bright Trails Publishing</p>
+    <p>Published by Bright Trails Publishing</p>`}
   </div>
 </section>`);
   }

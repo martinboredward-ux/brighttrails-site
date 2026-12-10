@@ -46,6 +46,7 @@ import ExportFormats from "../components/ExportFormats";
 import { matterOf } from "../utils/matter";
 import { useRunJob } from "../hooks/useRunJob";
 import { TooltipButton } from "../components/TooltipButton";
+import CopyrightEditor from "../components/CopyrightEditor";
 
 interface Props {
   book: Book;
@@ -516,6 +517,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={eo.seriesLine ?? false} onChange={(e) => setEo({ seriesLine: e.target.checked })} /> Print the series line on the title page{book.seriesName?.trim() ? ` (${book.seriesName.trim()}${(meta(book) as { seriesNo?: string }).seriesNo ? " \u2014 Book " + (meta(book) as { seriesNo?: string }).seriesNo : ""})` : " (set the Series name on tab 1 first)"}</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={eo.toc ?? false} onChange={(e) => setEo({ toc: e.target.checked })} /> Print a table of contents (chapter titles, no page numbers) after the dedication and before any map</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={eo.storyOnRight ?? false} onChange={(e) => setEo({ storyOnRight: e.target.checked })} /> Start the contents and the story (Prologue or Chapter 1) on a right-hand page; blank pages are added where needed (Print Interior only)</label>
+              <CopyrightEditor book={book} update={update} split={!!(book.studio as { splitAfter?: string } | undefined)?.splitAfter} />
               <label className="flex flex-wrap items-center gap-2 text-sm">Act divider top offset (inches, recommended 1.5)
                 <input type="number" step="0.1" min="0" max="4" className="field !w-20" value={eo.actTop ?? 1.5} onChange={(e) => { const v = parseFloat(e.target.value); if (!isNaN(v) && v >= 0 && v <= 4) setEo({ actTop: v }); }} />
                 <button type="button" className="underline text-xs" onClick={() => setEo({ actTop: 1.5 })}>Reset to 1.5</button>
@@ -555,6 +557,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
             </label>
           )}
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={copyrightPage} onChange={(e) => setCopyrightPage(e.target.checked)} /> Add a copyright page after the title page</label>
+          {copyrightPage && <CopyrightEditor book={book} update={update} split={false} />}
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={evenPages} onChange={(e) => setEvenPages(e.target.checked)} /> Add one blank page at the end if the page count would be odd</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={backing} onChange={(e) => setBacking(e.target.checked)} /> Insert a blank backing page after every page (stops marker bleed-through)</label>
           {(untagged > 0 || empty > 0) && <p className="rounded-lg bg-sun/30 px-3 py-2 text-sm text-forest">{empty > 0 ? `${empty} section${empty === 1 ? " has" : "s have"} no draft yet. ` : ""}{untagged > 0 ? `${untagged} section${untagged === 1 ? " is" : "s are"} in the older draft format, so some boxes would print empty. ` : ""}Use “Draft all sections” above to fill them in.</p>}

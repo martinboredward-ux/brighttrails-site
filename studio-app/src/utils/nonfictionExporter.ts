@@ -1,3 +1,4 @@
+import { customCopyright } from "./copyrightText";
 import type { Book } from "../types";
 import { trimDims } from "./trims";
 import { buildFictionDocx, buildFictionInterior, matterSections } from "./fictionExporter";
@@ -79,6 +80,8 @@ function parts(book: Book) {
 
 const copyright = (book: Book) => {
   const a = author(book) || "The Author";
+  const mine = customCopyright(book, a);
+  if (mine) return mine;
   return [`Copyright © ${new Date().getFullYear()} ${a}`, "All rights reserved. No part of this book may be reproduced without written permission, except for short quotations in a review.", "Published by Bright Trails Publishing", "This book is for general information and is not professional, legal or medical advice."];
 };
 

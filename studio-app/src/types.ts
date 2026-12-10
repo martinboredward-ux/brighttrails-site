@@ -125,6 +125,8 @@ export interface BookStudio {
   seriesNo?: string;
   /** Publish split plan: the id of the last section of Part One. A planning note only; it never changes the manuscript. */
   splitAfter?: string;
+  /** Your own copyright page wording (placeholders {year} {author} {title} {isbn} {publisher}) and ISBNs; empty text keeps Studio's standard wording. */
+  copyright?: { text?: string; isbn?: string; isbnP1?: string; isbnP2?: string };
   /** Publish split: the subtitle of each part (the title stays the book's). */
   parts?: { p1?: { subtitle?: string }; p2?: { subtitle?: string } };
   /** Gamebook: draw the progress map at the top of every page (default on; false turns it off). */

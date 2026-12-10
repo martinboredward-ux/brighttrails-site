@@ -1,3 +1,4 @@
+import { customCopyright } from "./copyrightText";
 import { matterOf } from "./matter";
 import type { Book, PageAppears, SectionRole } from "../types";
 import { trimDims } from "./trims";
@@ -161,11 +162,15 @@ export function partView(book: Book, part: PartKey): { book: Book; offset: numbe
   const before = part === "p2" ? chapters({ ...book, sections: book.sections.filter((s, i) => i <= k && isStory(s)) }).filter((c) => c.n !== null).length : 0;
   const info = partInfo(book, part);
   const subtitle = [info.volume + (info.subtitle ? `: ${info.subtitle}` : ""), book.subtitle].filter(Boolean).join("\n");
-  return { book: { ...book, sections: keep, subtitle }, offset: before };
+  const cp = (book.studio as { copyright?: { isbn?: string; isbnP1?: string; isbnP2?: string } } | undefined)?.copyright;
+  const studio = cp ? { ...book.studio, copyright: { ...cp, isbn: (part === "p1" ? cp.isbnP1 : cp.isbnP2) || cp.isbn } } : book.studio;
+  return { book: { ...book, studio, sections: keep, subtitle }, offset: before };
 }
 
 const copyright = (book: Book) => {
   const a = author(book) || "The Author";
+  const mine = customCopyright(book, a);
+  if (mine) return mine;
   return [
     `Copyright © ${new Date().getFullYear()} ${a}`,
     "All rights reserved. No part of this book may be reproduced without written permission, except for short quotations in a review.",

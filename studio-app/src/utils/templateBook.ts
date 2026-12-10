@@ -1,3 +1,4 @@
+import { customCopyright } from "./copyrightText";
 import type { Book, Section } from "../types";
 import { trimDims } from "./trims";
 import { fetchImageBlob } from "../api";
@@ -376,7 +377,8 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
   ];
   if (opts.copyrightPage !== false) {
     const ai = book.aiDisclosure === "generated" ? "Illustrations and text were created with AI tools and reviewed by the publisher." : book.aiDisclosure === "assisted" ? "Created with the assistance of AI tools, then reviewed and edited by the author." : "";
-    front.push(page("", `<div class="cpy"><p><b>${esc(book.title)}</b></p><p>Copyright &copy; ${new Date().getFullYear()} ${esc(who)}. All rights reserved.</p><p>No part of this book may be reproduced without written permission of the publisher, except for personal use.</p>${ai ? `<p>${esc(ai)}</p>` : ""}<p>Published by Bright Trails Publishing</p></div>`));
+    const mine = customCopyright(book, who);
+    front.push(page("", mine ? `<div class="cpy">${mine.map((l) => `<p>${esc(l)}</p>`).join("")}</div>` : `<div class="cpy"><p><b>${esc(book.title)}</b></p><p>Copyright &copy; ${new Date().getFullYear()} ${esc(who)}. All rights reserved.</p><p>No part of this book may be reproduced without written permission of the publisher, except for personal use.</p>${ai ? `<p>${esc(ai)}</p>` : ""}<p>Published by Bright Trails Publishing</p></div>`));
   }
   front.push(...mat.front);
   const nums = book.mode === "gamebook" ? pageNumbers(book, front.length) : new Map<string, number>();
