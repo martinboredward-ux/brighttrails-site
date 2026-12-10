@@ -1,6 +1,7 @@
 import type { PageAppears, Book } from "../types";
 import { chapters, layoutHooks, matterSections, parseFiction, type Chap, type Piece } from "./fictionExporter";
 import { trimDims } from "./trims";
+import { parseMatterMd } from "./matterMarkdown";
 
 /**
  * Counts the printed pages of a novel the way the two real exports lay it out, instead of guessing from words.
@@ -102,7 +103,21 @@ function tocPagesFor(entries: number, L: Layout): number {
 }
 function matterPageCount(m: { title: string; draft: string }, L: Layout, perPage: number): number {
   if (/^\s*<svg[\s>]/i.test(m.draft)) return 1;
-  const lines = chapterLines(parseFiction(m.draft).map((p): Piece => p), { ...L, indentPt: 0 }) + Math.ceil((m.title ? L.matterHeadPt : 0.3 * L.textHIn * 72) / L.linePt);
+  const widthPt = L.textWIn * 72;
+  const smallPt = L.fontPt * 0.75;
+  let lines = Math.ceil((m.title ? L.matterHeadPt : 0.3 * L.textHIn * 72) / L.linePt);
+  for (const b of parseMatterMd(m.draft, m.title)) {
+    if (b.t === "p") lines += lineCount(b.text, widthPt, 0, L.fontPt);
+    else if (b.t === "gl") lines += lineCount(`${b.term} ${b.def}`, widthPt, 0, L.fontPt);
+    else if (b.t === "h") lines += 1.9;
+    else if (b.t === "rule") lines += 1;
+    else if (b.t === "list") lines += b.items.reduce((n, x) => n + lineCount(x, widthPt - 18, 0, L.fontPt), 0) + 0.3;
+    else {
+      const colW = widthPt / Math.max(1, b.head.length);
+      const rowLines = (r: string[]) => Math.max(...r.map((c) => lineCount(c, colW - 8, 0, smallPt)));
+      lines += (rowLines(b.head) + b.rows.reduce((n, r) => n + rowLines(r), 0)) * (smallPt * 1.3 / L.linePt) + (b.rows.length + 1) * 0.35 + 0.8;
+    }
+  }
   return Math.max(1, Math.ceil(lines / perPage));
 }
 

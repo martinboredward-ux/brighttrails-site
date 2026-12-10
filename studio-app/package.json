@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:matter": "npx --yes esbuild tests/matterMarkdown.test.ts --bundle --platform=node --outfile=/tmp/matterMarkdown.test.cjs --log-level=error && node /tmp/matterMarkdown.test.cjs"
   },
   "dependencies": {
     "docx": "^9.16.1",

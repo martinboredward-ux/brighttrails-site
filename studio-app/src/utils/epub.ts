@@ -1,3 +1,5 @@
+import { matterSections } from "./fictionExporter";
+import { mdBlocksHtml, parseMatterMd } from "./matterMarkdown";
 import { customCopyright } from "./copyrightText";
 import JSZip from "jszip";
 import type { Book } from "../types";
@@ -128,7 +130,16 @@ function draftToXhtml(text: string): string {
 
 /** Reflowable Kindle EPUB for text-led books (nonfiction guides and workbooks): title page, copyright, then one chapter per section. */
 export async function buildReflowableEpub(book: Book): Promise<{ blob: Blob; pages: number }> {
-  const chapters = book.sections.filter((s) => s.draft.trim());
+  // Fiction: front and back pages follow their "Appears in" setting (the whole-book Kindle edition leaves out Part One and Part Two only pages) and keep their Markdown headings, bold, lists and tables.
+  const allMatter = book.mode === "fiction" ? new Map(matterSections(book, "all").filter((m) => m.id).map((m) => [m.id as string, m])) : new Map<string, ReturnType<typeof matterSections>[number]>();
+  const inFull = new Set(book.mode === "fiction" ? matterSections(book, "full").map((m) => m.id) : []);
+  const chapters = book.sections.filter((s) => s.draft.trim() && (!allMatter.has(s.id) || inFull.has(s.id)));
+  const matterHtml = (s: { id: string; title: string; draft: string }) => {
+    const m = allMatter.get(s.id);
+    if (!m) return null;
+    if (/^\s*<svg[\s>]/i.test(m.draft)) return `<div class="center">${m.draft.trim().replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, "").replace(/<\?xml[^>]*\?>/g, "").replace(/<!DOCTYPE[^>]*>/gi, "")}</div>`;
+    return mdBlocksHtml(parseMatterMd(m.draft, m.title), { strong: "strong", em: "em", classes: false });
+  };
   if (!chapters.length) throw new Error("Draft at least one section first.");
   const id = uuid();
   const title = book.title.trim().replace(/[:\s]+$/, "");
@@ -138,7 +149,7 @@ export async function buildReflowableEpub(book: Book): Promise<{ blob: Blob; pag
   zip.file("META-INF/container.xml", CONTAINER);
   const cover = await coverBlob(book);
   if (cover) zip.file("OEBPS/images/cover.png", cover);
-  zip.file("OEBPS/style.css", `body{font-family:serif;line-height:1.5;margin:0 5%;}h1,h2,h3,h4{font-family:sans-serif;line-height:1.2;}h1{margin:2em 0 .6em;}p{margin:0 0 .8em;text-align:left;}.center{text-align:center;}.small{font-size:.85em;}`);
+  zip.file("OEBPS/style.css", `body{font-family:serif;line-height:1.5;margin:0 5%;}h1,h2,h3,h4{font-family:sans-serif;line-height:1.2;}h3,h4,h5{page-break-after:avoid;break-after:avoid;}table{border-collapse:collapse;width:100%;font-size:.85em;}th,td{border:1px solid #777;padding:.2em .4em;vertical-align:top;text-align:left;}th{background:#eee;}h1{margin:2em 0 .6em;}p{margin:0 0 .8em;text-align:left;}.center{text-align:center;}.small{font-size:.85em;}`);
   const xhtml = (t: string, body: string) => `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><meta charset="utf-8"/><title>${esc(t)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head><body>${body}</body></html>`;
   zip.file("OEBPS/title.xhtml", xhtml(title, `<div class="center"><h1>${esc(title)}</h1>${book.subtitle?.trim() ? `<p><em>${esc(book.subtitle.trim())}</em></p>` : ""}<p>${esc(c.author || "")}</p><p class="small">Bright Trails Publishing</p></div>`));
@@ -146,7 +157,7 @@ export async function buildReflowableEpub(book: Book): Promise<{ blob: Blob; pag
   zip.file("OEBPS/copyright.xhtml", xhtml("Copyright", mineCp ? `<div class="small">${mineCp.map((l) => `<p>${esc(l)}</p>`).join("")}</div>` : `<div class="small"><p>Copyright &#169; ${new Date().getFullYear()} ${esc(c.author || "Bright Trails Publishing")}. All rights reserved.</p><p>No part of this book may be reproduced without written permission of the publisher, except for brief quotations in reviews.</p><p>Created with the assistance of AI tools, then reviewed and edited by the author.</p><p>Published by Bright Trails Publishing</p></div>`));
   const toc: { href: string; label: string }[] = [];
   chapters.forEach((s, i) => {
-    const body = draftToXhtml(s.draft);
+    const body = matterHtml(s) ?? draftToXhtml(s.draft);
     const first = body.match(/^<h[1-4]>(.*?)<\/h[1-4]>/);
     const hasHeading = !!first && first[1].replace(/<[^>]+>/g, "").trim().toLowerCase() === s.title.trim().toLowerCase();
     zip.file(`OEBPS/ch-${pad(i + 1)}.xhtml`, xhtml(s.title, `${hasHeading ? "" : `<h1>${esc(s.title)}</h1>`}\n${body}`));

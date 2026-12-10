@@ -1,4 +1,5 @@
 import { customCopyright } from "./copyrightText";
+import { mdBlocksHtml, parseMatterMd } from "./matterMarkdown";
 import { matterOf } from "./matter";
 import type { Book, PageAppears, SectionRole } from "../types";
 import { trimDims } from "./trims";
@@ -24,7 +25,6 @@ const author = (b: Book) => String((b.cover as { author?: string })?.author ?? "
 /** Italics from *thought* marks; any other Markdown the AI slipped in is removed. */
 const inlineHtml = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "$1").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/\*/g, "");
 /** Matter pages keep **bold** (island facts, glossary terms) and *italics*. */
-const inlineMatter = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/\*/g, "");
 const bareTitle = (t: string) => t.replace(/^(chapter|scene)\s*\d+\s*[:.\-—–]\s*/i, "").trim();
 
 /** Reads prose: a blank line starts a new paragraph, a line of * * * (or --- or #) is a scene break. Headings are dropped. */
@@ -92,12 +92,7 @@ const svgFillsPage = (d: string, w: number, h: number) => {
 /** Glossary lines print the term in bold (see below). */
 const matterBody = (m: Matter) => isSvg(m.draft)
   ? `<div class="map">${cleanSvg(m.draft)}</div>`
-  : parseFiction(m.draft).map((p) => {
-      if (p.t !== "p") return "";
-      // Glossary lines: "Term | definition" (or "**Term** definition"); the term prints in bold.
-      const g = /^\*\*(.+?)\*\*\s*[:\u2014\u2013-]?\s*(.*)$/.exec(p.text) ?? /^([^|]{1,60}?)\s*\|\s*(.+)$/.exec(p.text);
-      return g ? `<p class="gl"><b>${esc(g[1])}</b> ${inlineMatter(g[2])}</p>` : `<p>${inlineMatter(p.text)}</p>`;
-    }).join("");
+  : mdBlocksHtml(parseMatterMd(m.draft, m.title));
 
 export interface Chap { n: number | null; title: string; pieces: Piece[]; part?: string; pov?: string; label?: string }
 
@@ -249,6 +244,19 @@ section.recto { break-before: right; }
 .matter.mappg h2 { margin: 0.2in 0 0.15in; }
 .matter .map svg { display: block; width: 100%; height: auto; max-height: ${(h - 3.3).toFixed(2)}in; margin: 0 auto; }
 .matter p.gl { text-indent: 0; text-align: left; margin: 0 0 0.09in; hyphens: none; }
+.matter h3.mh, .matter h4.mh, .matter h5.mh { font-family: Georgia, 'Times New Roman', serif; text-align: left; text-transform: none; letter-spacing: 0; line-height: 1.25; margin: 0.2in 0 0.07in; padding: 0; break-after: avoid; page-break-after: avoid; break-inside: avoid; }
+.matter h3.mh { font-size: 13pt; font-weight: bold; }
+.matter h4.mh { font-size: 11.5pt; font-weight: bold; }
+.matter h5.mh { font-size: 10.5pt; font-weight: bold; font-style: italic; }
+.matter p { orphans: 2; widows: 2; }
+.matter ul.ml, .matter ol.ml { margin: 0 0 0.1in 0.25in; padding: 0; text-align: left; }
+.matter ul.ml li, .matter ol.ml li { margin: 0 0 0.04in; text-indent: 0; }
+.matter table.mt { width: 100%; border-collapse: collapse; margin: 0.08in 0 0.14in; font-size: 8.6pt; line-height: 1.3; text-indent: 0; }
+.matter table.mt th, .matter table.mt td { border: 0.5pt solid #777; padding: 2.5pt 4pt; vertical-align: top; text-align: left; hyphens: none; }
+.matter table.mt th { background: #e9e9e9; font-weight: bold; }
+.matter table.mt tr { break-inside: avoid; page-break-inside: avoid; }
+.matter table.mt thead { display: table-header-group; }
+.matter hr.mr { border: 0; border-top: 0.5pt solid #888; width: 40%; margin: 0.15in auto; }
 .part { page: front; text-align: center; padding-top: ${actTop}in;}
 .part .plabel { display: block; font-family: Georgia, 'Times New Roman', serif; font-size: 12pt; letter-spacing: 4px; text-transform: uppercase; font-weight: normal; color: #444; margin: 0 0 0.18in; padding: 0; }
 .part h2 { font-family: Georgia, 'Times New Roman', serif; font-size: 24pt; letter-spacing: 2px; text-transform: uppercase; font-weight: normal; line-height: 1.2; margin: 0; padding: 0; }
@@ -302,7 +310,7 @@ export async function buildFictionDocx(master: Book, part?: PartKey): Promise<Bl
   const book = view ? view.book : master;
   const edition = part ?? "full";
   const D = await import("docx");
-  const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak } = D;
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak, Table, TableRow, TableCell, WidthType, BorderStyle } = D;
   const FONT = "Georgia";
   const a = author(book);
   const actTopDocx = (() => { const v = ((book.studio ?? {}) as { exportOpts?: { actTop?: number } }).exportOpts?.actTop; return typeof v === "number" && v >= 0 && v <= 4 ? v : 1.5; })();
@@ -334,9 +342,22 @@ export async function buildFictionDocx(master: Book, part?: PartKey): Promise<Bl
     center("", 20, { before: 4000 }),
     ...copyright(book).map((l) => new Paragraph({ spacing: { after: 100 }, children: [new TextRun({ text: l, font: FONT, size: 18 })] })),
   ];
+  // Custom matter pages: headings, bold and italic, lists and tables are kept (same reading of the Markdown as the print HTML).
+  const mdDocx = (m: Matter): (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] => parseMatterMd(m.draft, m.title).flatMap((b): (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] => {
+    const plain = (t: string) => t.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+    if (b.t === "h") return [new Paragraph({ keepNext: true, heading: b.level <= 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3, spacing: { before: 240, after: 100 }, children: [new TextRun({ text: plain(b.text).replace(/\*/g, ""), font: FONT, bold: true, italics: b.level >= 4, size: b.level <= 2 ? 26 : b.level === 3 ? 23 : 21 })] })];
+    if (b.t === "p") return [m.title ? new Paragraph({ spacing: { after: 120 }, children: runs(plain(b.text)) }) : center(plain(b.text), 24, { italics: true, after: 120 })];
+    if (b.t === "gl") return [new Paragraph({ spacing: { after: 100 }, children: [new TextRun({ text: b.term, font: FONT, bold: true }), ...runs(" " + plain(b.def))] })];
+    if (b.t === "list") return b.items.map((x, i) => new Paragraph({ spacing: { after: 60 }, indent: { left: 360, hanging: 260 }, children: [new TextRun({ text: b.ordered ? `${i + 1}.\t` : "\u2022\t", font: FONT }), ...runs(plain(x))] }));
+    if (b.t === "rule") return [center("*   *   *", 24, { before: 120, after: 120 })];
+    const line = { style: BorderStyle.SINGLE, size: 4, color: "777777" };
+    const borders = { top: line, bottom: line, left: line, right: line };
+    const cell = (txt: string, k: number, head: boolean) => new TableCell({ borders, shading: head ? { fill: "E9E9E9" } : undefined, margins: { top: 40, bottom: 40, left: 80, right: 80 }, children: [new Paragraph({ alignment: b.align[k] === "c" ? AlignmentType.CENTER : b.align[k] === "r" ? AlignmentType.RIGHT : AlignmentType.LEFT, children: head ? [new TextRun({ text: plain(txt).replace(/\*/g, ""), font: FONT, bold: true, size: 18 })] : runs(plain(txt)).map((r) => r) })] });
+    return [new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [new TableRow({ tableHeader: true, cantSplit: true, children: b.head.map((x, k) => cell(x, k, true)) }), ...b.rows.map((r) => new TableRow({ cantSplit: true, children: r.map((x, k) => cell(x, k, false)) }))] }), new Paragraph({ spacing: { after: 120 }, children: [] })];
+  });
   const matterDocx = (where: Matter["where"]) => matterSections(book, edition).filter((m) => m.where === where && !isSvg(m.draft)).flatMap((m) => [
     brk(), m.title ? center(m.title.toUpperCase(), 32, { before: 800, after: 300 }) : center("", 20, { before: 3000 }),
-    ...parseFiction(m.draft).flatMap((p) => p.t !== "p" ? [] : [m.title ? new Paragraph({ spacing: { after: 120 }, children: runs(p.text) }) : center(p.text, 24, { italics: true, after: 120 })]),
+    ...mdDocx(m),
   ]);
   const eoD = ((book.studio ?? {}) as { exportOpts?: { toc?: boolean } }).exportOpts ?? {};
   const tocDocx = eoD.toc && chs.length ? [brk(), center("CONTENTS", 32, { before: 800, after: 300 }), ...tocOf(chs).map((e) => new Paragraph({ spacing: { after: e.part ? 120 : 80, before: e.part ? 200 : 0 }, children: [new TextRun({ text: e.text, font: FONT, bold: !!e.part })] }))] : [];
