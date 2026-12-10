@@ -30,6 +30,14 @@ assert.equal(n(t, /<th[ >]/), 3);
 assert.equal(n(t, /<td/), 6);
 assert.ok(t.includes("<b>Ivory</b>") && t.includes("<i>Coral</i>") && !t.includes("| First"), "table cells formatted, no raw pipes");
 
+// A glossary pasted without Markdown: letters become headings, "Term" + next-line definition become bold terms, and a caption before a table is a subheading.
+const plain = html("Fictional terminology.\nA\nAbyssal Dynamics\nAn international corporation.\n\nAbyssal Seam\nA geological formation.\n\nB\nBenthic Crown\nA vessel.\n\nSeven Gates cross-reference\n\n| Gate | Island |\n|---|---|\n| Ivory | Anguilla |", "A Lexicon of Vaelora");
+assert.equal(n(plain, /<p class="gl"><b>/), 3, "plain glossary terms bold");
+assert.equal(n(plain, /<h3 class="mh">[AB]<\/h3>/), 2, "plain glossary letter headings");
+assert.ok(plain.includes('<h4 class="mh">Seven Gates cross-reference</h4>') && plain.includes("<table"), "table caption is a subheading");
+// A line of fields separated by pipes does not print raw pipes.
+assert.ok(!html("**Fictional connection:** House of Ivory | Ivory Gate | Commander A | Anchor | Refuge.").includes("|"), "no raw pipes in running text");
+
 // Lists and paragraph breaks.
 const l = html("Para one.\n\nPara two.\n\n- a\n- b\n\n1. x\n2. y");
 assert.equal(n(l, /<p>/), 2); assert.equal(n(l, /<ul class="ml">/), 1); assert.equal(n(l, /<ol class="ml">/), 1);

@@ -22,13 +22,18 @@ const GL_PIPE = /^([^|*#]{1,60}?)\s+\|\s+(\S[^|]*)$/;
 export function parseMatterMd(draft: string, title = ""): MdBlock[] {
   const lines = (draft || "").replace(/\r/g, "").split("\n");
   const out: MdBlock[] = [];
+  // A glossary page pasted without Markdown: a lone capital letter is a section heading, and a short line followed by its definition is a term.
+  const glossary = /glossary|lexicon/i.test(title);
+  const termLike = (t: string) => t.length <= 70 && !/[.!?:;,]$/.test(t) && !t.includes("**");
   let para: string[] = [];
   const flush = () => {
     if (!para.length) return;
     const text = para.join(" ");
     const g = GL.exec(text);
     // "**Term**" on its own line with the definition on the next line is a glossary entry too.
-    out.push(g ? { t: "gl", term: g[1].trim(), def: g[2].trim() } : { t: "p", text });
+    if (g) out.push({ t: "gl", term: g[1].trim(), def: g[2].trim() });
+    else if (glossary && para.length >= 2 && termLike(para[0])) out.push({ t: "gl", term: para[0], def: para.slice(1).join(" ") });
+    else out.push({ t: "p", text });
     para = [];
   };
   const same = (a: string, b: string) => a.replace(/[^a-z0-9]+/gi, " ").trim().toLowerCase() === b.replace(/[^a-z0-9]+/gi, " ").trim().toLowerCase();
@@ -36,6 +41,7 @@ export function parseMatterMd(draft: string, title = ""): MdBlock[] {
     const raw = lines[i], l = raw.trim();
     if (!l) { flush(); continue; }
     if (/^#$/.test(l) || isRule(l)) { flush(); if (out.length && out[out.length - 1].t !== "rule") out.push({ t: "rule" }); continue; }
+    if (glossary && /^[A-Z]$/.test(l)) { flush(); out.push({ t: "h", level: 2, text: l }); continue; }
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l);
     if (h) {
       flush();
@@ -47,6 +53,9 @@ export function parseMatterMd(draft: string, title = ""): MdBlock[] {
     // Table: a row with pipes followed by a separator row.
     if (l.includes("|") && i + 1 < lines.length && isSepRow(lines[i + 1].trim()) && !isSepRow(l)) {
       flush();
+      // A short line right before a table is its caption: print it as a subheading.
+      const cap = out[out.length - 1];
+      if (cap && cap.t === "p" && cap.text.length <= 70 && !/[.!?:;,]$/.test(cap.text)) out[out.length - 1] = { t: "h", level: 3, text: cap.text };
       const head = splitRow(l);
       const align = splitRow(lines[i + 1]).map((c): "l" | "c" | "r" => (c.startsWith(":") && c.endsWith(":") ? "c" : c.endsWith(":") ? "r" : "l"));
       const rows: string[][] = [];
@@ -82,6 +91,13 @@ export function parseMatterMd(draft: string, title = ""): MdBlock[] {
   }
   flush();
   while (out.length && out[out.length - 1].t === "rule") out.pop();
+  // Running text with several " | " separators (a line of fields) reads better with middle dots.
+  const dePipe = (t: string) => ((t.match(/ \| /g) ?? []).length >= 2 ? t.replace(/ \| /g, " \u00b7 ") : t);
+  for (const b of out) {
+    if (b.t === "p") b.text = dePipe(b.text);
+    else if (b.t === "gl") b.def = dePipe(b.def);
+    else if (b.t === "list") b.items = b.items.map(dePipe);
+  }
   return out;
 }
 
