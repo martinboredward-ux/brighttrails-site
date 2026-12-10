@@ -27,6 +27,7 @@ export function EditorialReview({ book }: { book: Book }) {
   const [err, setErr] = useState("");
   const [past, setPast] = useState<ReviewListItem[]>([]);
   const [copied, setCopied] = useState("");
+  const [okFor, setOkFor] = useState("");
   // Text size for this panel (browser zoom on the panel only), remembered between visits. Default is larger than the rest of the Studio.
   const [zoom, setZoom] = useState<number>(() => { try { const z = Number(localStorage.getItem("rvZoom")); return z >= 1 && z <= 2 ? z : 1.35; } catch { return 1.35; } });
   const bump = (d: number) => setZoom((z) => { const n = Math.min(2, Math.max(1, Math.round((z + d) * 100) / 100)); try { localStorage.setItem("rvZoom", String(n)); } catch { /* storage unavailable */ } return n; });
@@ -43,6 +44,8 @@ export function EditorialReview({ book }: { book: Book }) {
   const effAct = actList.some((a) => a.index === actIdx) ? actIdx : actList[0]?.index ?? 0;
   const scope: ReviewScope = kind === "chapter" ? { kind, index: effOne } : kind === "range" ? { kind, from: effFrom, to: effTo } : kind === "act" ? { kind, index: effAct } : { kind: "book" };
   const pf = useMemo(() => preflight(book, secs, scope, opts, model), [book, secs, kind, one, from, to, actIdx, opts, model]);
+  const big = pf.estTokens >= 40000; // about a third of a long novel or more
+  const bigKey = `${pf.label}|${pf.estTokens}|${model}`;
   const shown = resolveScope(secs, scope);
 
   const poll = async (id: string) => {
@@ -146,13 +149,21 @@ export function EditorialReview({ book }: { book: Book }) {
         {pf.problems.map((p, i) => <div key={i} className="text-accent">{p}</div>)}
       </div>
 
+      {big && (
+        <div className="rounded border-2 border-sun bg-sun/20 p-2 text-sm" role="alert">
+          <div className="font-bold">This is a big run and it costs money</div>
+          <p>It sends about {pf.estTokens.toLocaleString()} tokens in {pf.batches.length} request{pf.batches.length === 1 ? "" : "s"} and uses AI credits from your Netlify account. A whole-book review of a long novel has used a large part of a month's credits. Review one chapter or one act after you edit it, and only run a bigger scope when you really need it.</p>
+          <label className="mt-1 flex items-center gap-2 font-semibold"><input type="checkbox" checked={okFor === bigKey} onChange={(e) => setOkFor(e.target.checked ? bigKey : "")} /> I know this uses credits and I want to run it</label>
+        </div>
+      )}
+
       <details className="text-xs">
         <summary className="cursor-pointer text-muted">Test failure handling (uses no AI)</summary>
         <label className="block mt-1">Make the first batch fail as: <select className="input" value={sim} onChange={(e) => setSim(e.target.value as typeof sim)}><option value="">Normal review</option><option value="empty">Empty AI response</option><option value="context">Context-limit error</option><option value="timeout">API timeout</option></select></label>
       </details>
 
       <div className="flex flex-wrap gap-2">
-        <TooltipButton className="btn" disabled={busy || pf.problems.length > 0 || !pf.chapters.length} onClick={() => go()}>{busy ? "Reviewing…" : "Run review"}</TooltipButton>
+        <TooltipButton className="btn" disabled={busy || pf.problems.length > 0 || !pf.chapters.length || (big && okFor !== bigKey)} onClick={() => go()}>{busy ? "Reviewing…" : "Run review"}</TooltipButton>
         {run && (failed > 0 || unreached > 0) && !busy && <TooltipButton className="btn" onClick={() => go(run.id)}>Retry {failed + unreached} unfinished batch{failed + unreached === 1 ? "" : "es"}</TooltipButton>}
       </div>
       {err && <p className="text-sm text-accent">{err}</p>}
