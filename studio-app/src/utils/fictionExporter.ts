@@ -199,7 +199,7 @@ export function buildFictionInterior(master: Book, part?: PartKey): string {
     return html;
   };
   const eo = ((book.studio ?? {}) as { exportOpts?: { actTop?: number; toc?: boolean; storyOnRight?: boolean; mapScale?: number } }).exportOpts ?? {};
-  const mapK = Math.min(1, Math.max(0.5, (eo.mapScale ?? 80) / 100));
+  const mapK = Math.min(1, Math.max(0.5, (eo.mapScale ?? 100) / 100));
   const actTop = typeof eo.actTop === "number" && eo.actTop >= 0 && eo.actTop <= 4 ? eo.actTop : 1.5;
   const small = w < 6.5;
   const css = `
