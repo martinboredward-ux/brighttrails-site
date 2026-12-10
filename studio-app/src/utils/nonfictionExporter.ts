@@ -82,7 +82,7 @@ const copyright = (book: Book) => {
   const a = author(book) || "The Author";
   const mine = customCopyright(book, a);
   if (mine) return mine;
-  return [`Copyright © ${new Date().getFullYear()} ${a}`, "All rights reserved. No part of this book may be reproduced without written permission, except for short quotations in a review.", "Published by Bright Trails Publishing", "This book is for general information and is not professional, legal or medical advice."];
+  return [`Copyright © ${new Date().getFullYear()} ${a}`, "All rights reserved. No part of this book may be reproduced without written permission, except for short quotations in a review.", `First Edition, ${new Date().getFullYear()}.`, "Published by Bright Trails Publishing", "This book is for general information and is not professional, legal or medical advice."];
 };
 
 /* ------------------------------ Print interior (HTML) ------------------------------ */
@@ -146,7 +146,8 @@ h1, h2, h3, h4 { font-family: Georgia, serif; line-height: 1.2; break-after: avo
 .title .sub { font-size: 14pt; font-style: italic; margin: 0 0 0.6in; }
 .title .by { font-size: 13pt; letter-spacing: 1px; text-transform: uppercase; }
 .title .pub { margin-top: 1.6in; font-size: 10pt; }
-.copy { font-size: 9pt; padding-top: ${h * 0.55}in; }
+.copy { font-size: 9pt; display: flex; flex-direction: column; min-height: ${(h - 1.62).toFixed(2)}in; }
+.copy > :first-child { margin-top: auto; }
 .copy p { margin: 0 0 0.08in; }
 .toc h2 { font-size: 20pt; margin: 0.2in 0 0.3in; }
 .toc ol { list-style: none; padding: 0; margin: 0; }

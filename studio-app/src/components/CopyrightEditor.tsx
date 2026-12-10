@@ -1,7 +1,7 @@
 import type { Book } from "../types";
 import { COPYRIGHT_HINT, copyrightOf } from "../utils/copyrightText";
 
-const STANDARD = "Copyright © {year} {author}\nAll rights reserved. No part of this book may be reproduced without written permission, except for short quotations in a review.\nISBN: {isbn}\nPublished by {publisher}";
+const STANDARD = "Copyright © {year} {author}\nAll rights reserved. No part of this book may be reproduced without written permission, except for short quotations in a review.\nFirst Edition, {year}.\nISBN: {isbn}\nPublished by {publisher}";
 
 /** Your own copyright page for the book (every book type). Empty = Studio's standard wording. Saved with the book. */
 export default function CopyrightEditor({ book, update, split }: { book: Book; update: (p: Partial<Book>) => void; split?: boolean }) {

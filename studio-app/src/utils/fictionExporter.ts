@@ -177,6 +177,7 @@ const copyright = (book: Book) => {
     `Copyright © ${new Date().getFullYear()} ${a}`,
     "All rights reserved. No part of this book may be reproduced without written permission, except for short quotations in a review.",
     "This is a work of fiction. Names, characters, places and events are products of the author's imagination or are used fictitiously, and any resemblance to real people, living or dead, is coincidental.",
+    `First Edition, ${new Date().getFullYear()}.`,
     "Published by Bright Trails Publishing",
   ];
 };
@@ -222,7 +223,8 @@ section { break-before: page; }
 .title .by { font-size: 13pt; letter-spacing: 3px; text-transform: uppercase; }
 .title .series { font-size: 12pt; font-style: italic; letter-spacing: 1px; margin: -0.35in 0 0.6in; }
 .title .pub { margin-top: 1.6in; font-size: 10pt; }
-.copy { font-size: 9pt; padding-top: ${h * 0.5}in; }
+.copy { font-size: 9pt; display: flex; flex-direction: column; min-height: ${(h - 1.62).toFixed(2)}in; }
+.copy > :first-child { margin-top: auto; }
 .copy p { margin: 0 0 0.09in; text-indent: 0; text-align: left; }
 .matter { page: opener; }
 .toc { page: front; }
