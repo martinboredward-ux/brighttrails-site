@@ -26,7 +26,7 @@ assert.ok(!gl.includes("**"), "no raw asterisks");
 // 4. Seven Gates cross-reference: a real table, with alignment and inline bold/italic.
 const t = html("| Gate | Island | House |\n|---|:---:|--:|\n| First | Anguilla | **Ivory** |\n| Second | Saba | *Coral* |");
 assert.equal(n(t, /<table class="mt">/), 1);
-assert.equal(n(t, /<th/), 3);
+assert.equal(n(t, /<th[ >]/), 3);
 assert.equal(n(t, /<td/), 6);
 assert.ok(t.includes("<b>Ivory</b>") && t.includes("<i>Coral</i>") && !t.includes("| First"), "table cells formatted, no raw pipes");
 
