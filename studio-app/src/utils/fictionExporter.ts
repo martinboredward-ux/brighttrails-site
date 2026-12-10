@@ -82,6 +82,13 @@ export function matterSections(book: Book, edition: Edition = "full"): Matter[] 
 /** A draft that starts with <svg is a drawing (a map): kept as is, minus scripts and event handlers. */
 const isSvg = (d: string) => /^\s*<svg[\s>]/i.test(d);
 const cleanSvg = (d: string) => d.trim().replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, "").replace(/javascript:/gi, "");
+/** True when a pasted SVG is already page-shaped (its width and height match the trim), so it prints edge to edge on a page of its own instead of small inside the text area. */
+const svgFillsPage = (d: string, w: number, h: number) => {
+  const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(d.slice(0, 2000));
+  if (!vb) return false;
+  const r = parseFloat(vb[1]) / parseFloat(vb[2]);
+  return Math.abs(r / (w / h) - 1) < 0.04;
+};
 /** Glossary lines print the term in bold (see below). */
 const matterBody = (m: Matter) => isSvg(m.draft)
   ? `<div class="map">${cleanSvg(m.draft)}</div>`
@@ -229,6 +236,11 @@ section { break-before: page; }
 .toc li.tp { margin-top: 0.2in; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; font-size: 0.9em; }
 section.recto { break-before: right; }
 .matter.mappg { page: front; }
+@page mapfull { margin: 0; @top-left { content: none; } @top-right { content: none; } @bottom-center { content: none; } }
+.matter.mapfull { page: mapfull; padding: 0; margin: 0; height: ${h - 0.02}in; overflow: hidden; }
+.matter.mapfull h2 { display: none; }
+.matter.mapfull .map { margin: 0; }
+.matter.mapfull .map svg { width: ${w}in; height: ${h - 0.02}in; max-height: none; margin: 0; }
 .matter h2 { font-size: 17pt; font-weight: normal; text-align: center; letter-spacing: 3px; text-transform: uppercase; margin: 0.5in 0 0.3in; }
 .matter.ded { text-align: center; font-style: italic; padding-top: 2.2in; }
 .matter.ded p { text-indent: 0; text-align: center; margin: 0 0 0.12in; }
@@ -268,7 +280,7 @@ p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px
   const hk = eo.storyOnRight && layoutHooks.front ? layoutHooks.front(book, edition, chs.length) : { blank1: 0, blank2: 0 };
   const blank = `<section class="front blankp">&nbsp;</section>`;
   const matterHtml = (where: Matter["where"], pick: (m: Matter) => boolean = () => true) => matterSections(book, edition).filter((m) => m.where === where && pick(m))
-    .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" : ""}${m.title ? "" : " ded"}">${m.title ? `<h2>${esc(m.title)}</h2>` : ""}${matterBody(m)}</section>`).join("\n");
+    .map((m) => `<section class="matter ${where}${isSvg(m.draft) ? " mappg" + (svgFillsPage(m.draft, w, h) ? " mapfull" : "") : ""}${m.title ? "" : " ded"}">${m.title ? `<h2>${esc(m.title)}</h2>` : ""}${matterBody(m)}</section>`).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body>
 <div class="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, set the paper size to ${w} × ${h} in (Custom), Margins "Default" (the book sets its own), and turn Background graphics on. This note does not print. Page numbers and running headers need a recent Chrome or Edge.${chs.length ? "" : " No chapter is drafted yet."}</div>
 <section class="front title"><h1>${esc(book.title)}</h1>${book.subtitle ? book.subtitle.split("\n").map((l, i) => `<p class="sub"${i ? ' style="margin-top:-0.45in"' : ""}>${esc(l)}</p>`).join("") : ""}${seriesLineText(book) ? `<p class="series">${esc(seriesLineText(book))}</p>` : ""}${a ? `<p class="by">${esc(a)}</p>` : ""}<p class="pub">Bright Trails Publishing</p></section>
