@@ -17,7 +17,8 @@ export function scanReserved(book: Book, r: Reserved): ReservedHit[] {
   const f = reservedFor(r, book);
   const spots: { where: string; text: string }[] = [
     { where: "Notes", text: book.notes ?? "" },
-    ...book.sections.flatMap((s, i) => [
+    // Personal pages (acknowledgments, dedication, about the author, copyright) are skipped: a real person's name there is not a character.
+    ...book.sections.flatMap((s, i) => /acknowledg|dedicat|about the author|copyright|thank/i.test(s.title ?? "") ? [] : [
       { where: `Section ${i + 1} (${s.title || "untitled"})`, text: `${s.title} ${s.summary} ${s.draft}` },
     ]),
   ];
