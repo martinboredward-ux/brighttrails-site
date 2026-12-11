@@ -129,6 +129,7 @@ export default function DraftEditor({ value, onChange, readOnly, placeholder, cl
               <button type="button" className="btn-alt" disabled={!matches.length} onClick={replaceAll}>Replace all</button>
             </div>
           )}
+          {readOnly && <p className="hint">Replace is hidden because this text cannot be edited right now. If it is a locked chapter, press Edit chapter to unlock it (Studio saves a restore point first), and the Replace box will appear here.</p>}
           {note && <p className="hint">{note}</p>}
         </div>
       )}

@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
+    "test:chapter": "npx --yes esbuild tests/chapterExport.test.ts --bundle --platform=node --outfile=/tmp/chapterExport.test.cjs --log-level=error && node /tmp/chapterExport.test.cjs",
     "test:matter": "npx --yes esbuild tests/matterMarkdown.test.ts --bundle --platform=node --outfile=/tmp/matterMarkdown.test.cjs --log-level=error && node /tmp/matterMarkdown.test.cjs"
   },
   "dependencies": {

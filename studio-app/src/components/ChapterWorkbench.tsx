@@ -6,6 +6,7 @@ import { addFlag, loadSnapshot, meta, withSnapshot } from "../utils/studioMeta";
 import { backupFileName, buildBackup } from "../utils/restoreBackup";
 import { fingerprint, verifyAgainst } from "../../../netlify/lib/integrity";
 import { download } from "../exportZip";
+import { chapterDocx, chapterDoc, chapterText } from "../utils/chapterExport";
 
 export interface SaveStatus { dirty: boolean; saving: boolean; note: string; fail: string }
 
@@ -100,6 +101,14 @@ export default function ChapterWorkbench({ book, update, commit, save, status, s
     const note = (window.prompt(`Note for Claude about "${sec.title}"`) ?? "").trim();
     if (note) void commit({ studio: addFlag(latest.current, sec.id, sec.title, note) });
   };
+  const exportChapter = (kind: "docx" | "txt") => guard("export", async () => {
+    if (!sec) return;
+    const d = chapterDoc(latest.current, sec.id);
+    if (!d) { setMsg("This chapter has no text to export yet."); return; }
+    if (kind === "docx") download(`${d.fileStem}.docx`, await chapterDocx(d));
+    else download(`${d.fileStem}.txt`, new Blob([chapterText(d)], { type: "text/plain;charset=utf-8" }));
+    setMsg(`Downloaded ${d.heading} as ${kind === "docx" ? "a Word file" : "a text file"}. Your book was not changed.`);
+  });
   const remove = () => {
     if (!sec) return;
     if (!window.confirm(`Remove "${sec.title}" from the book?${sec.locked ? "\n\nIt is a locked (approved) chapter." : ""}\n\nThis cannot be undone except from a restore point.`)) return;
@@ -165,7 +174,9 @@ export default function ChapterWorkbench({ book, update, commit, save, status, s
                 <div className="relative">
                   <TooltipButton className="btn-alt !px-3" aria-label="More chapter actions" onClick={() => setMenu((v) => !v)}>⋯</TooltipButton>
                   {menu && (
-                    <div className="absolute right-0 z-10 mt-1 w-48 space-y-1 rounded-lg border border-line bg-surface p-2 shadow-lg">
+                    <div className="absolute right-0 z-10 mt-1 w-56 space-y-1 rounded-lg border border-line bg-surface p-2 shadow-lg">
+                      <TooltipButton className="btn-alt w-full" disabled={!!busy || !sec.draft?.trim()} tip="Downloads only this chapter as a Word file, with the chapter number the book prints. Your book is not changed." onClick={() => { setMenu(false); void exportChapter("docx"); }}>Download chapter (Word)</TooltipButton>
+                      <TooltipButton className="btn-alt w-full" disabled={!!busy || !sec.draft?.trim()} tip="Downloads only this chapter as plain text. Your book is not changed." onClick={() => { setMenu(false); void exportChapter("txt"); }}>Download chapter (text)</TooltipButton>
                       <TooltipButton className="btn-alt w-full" onClick={() => { setMenu(false); flag(); }}>Flag for Claude</TooltipButton>
                       <TooltipButton className="btn-alt w-full !text-accent" disabled={running} onClick={remove}>Remove chapter…</TooltipButton>
                     </div>
@@ -185,7 +196,7 @@ export default function ChapterWorkbench({ book, update, commit, save, status, s
               <div className="min-h-0 flex-1">
                 <DraftEditor fill key={sec.id} className="field h-full w-full resize-none font-mono" value={sec.draft} readOnly={!canEdit} onChange={(v) => setSec({ draft: v })} placeholder="No draft yet. Use the classic Tab 2 list to draft this section." />
               </div>
-              {sec.locked && <p className="text-xs text-muted">This chapter is locked. Press Edit chapter to make a restore point and unlock it. Find still works while it is locked.</p>}
+              {sec.locked && <p className="text-xs text-muted">This chapter is locked. Press Edit chapter to make a restore point and unlock it. Find still works while it is locked, and the Replace box appears once it is unlocked.</p>}
 
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-2">
                 <input className="field !w-64" value={rpName} onChange={(e) => setRpName(e.target.value)} placeholder="Restore point name (optional)" aria-label="Restore point name" />
