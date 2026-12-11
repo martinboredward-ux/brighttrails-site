@@ -16,7 +16,7 @@ window.SITE_CONFIG = {
 
   books: {
     "mavericks-big-snore":        { amazon: "https://www.amazon.com/dp/B0HR4T99KR", cover: "assets/img/covers/mavericks-big-snore.jpg", price: null },
-    "mavericks-first-sleepover":  { amazon: "https://www.amazon.com/dp/B0HR57LKQG", cover: "assets/img/covers/mavericks-first-sleepover.jpg", price: null },
+    "mavericks-first-sleepover":  { amazon: "https://www.amazon.com/dp/B0HVMY6513", cover: "assets/img/covers/mavericks-first-sleepover.jpg", price: null },
     "mavericks-little-rumble":    { amazon: "https://www.amazon.com/dp/B0HVJBQPFT", cover: "assets/img/covers/mavericks-little-rumble.jpg", price: null },
     "mavericks-grumpy-day":       { amazon: "https://www.amazon.com/dp/B0HC1NH3ND", cover: "assets/img/covers/mavericks-grumpy-day.jpg", price: null },
     "mavericks-first-snow":       { amazon: "https://www.amazon.com/dp/B0HSKK8QDL", cover: "assets/img/covers/mavericks-first-snow.jpg", price: null },
