@@ -11,6 +11,7 @@ import { checkKeywords } from "../kdpCheck";
 import { TooltipButton } from "../components/TooltipButton";
 import { withSnapshot, meta } from "../utils/studioMeta";
 import { listingCheck } from "../utils/listingCheck";
+import PartListings from "../components/PartListings";
 
 interface Props {
   /** Carries on to the next stage when the last section is done. */
@@ -139,6 +140,7 @@ export default function Tab3Kdp({ book, update, save, setBook, fail, onNextStage
       ].filter((x) => (x as { group?: string }).group === g)} />
 
       {g === "pkg" && <>
+      <PartListings book={book} update={update} />
       <StepBanner code="4A" title="Generate KDP Package" hint="Reads tabs 1 and 2" id="k-generate" />
       <section className="card flex flex-wrap items-center gap-2">
         <TooltipButton className="btn" onClick={generate} disabled={busy}>{busy ? "Generating…" : "Generate KDP package (Gemini Flash)"}</TooltipButton>

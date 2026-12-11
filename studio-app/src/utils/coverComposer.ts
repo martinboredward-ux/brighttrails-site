@@ -18,8 +18,13 @@ export function wrapGeometry(s: CoverSettings, fallbackTrim: Trim): WrapGeometry
   return { trimW: t.w, trimH: t.h, spine, totalW: 2 * t.w + spine + 2 * BLEED, totalH: t.h + 2 * BLEED };
 }
 
-export function coverDefaults(book: Book): CoverSettings {
-  const c = (book.cover ?? {}) as CoverSettings & { paper?: string };
+export type CoverScope = "full" | "p1" | "p2";
+/** Cover settings for the whole book, or for one part of a split book (the part's own choices sit on top of the whole-book ones). */
+export function coverDefaults(book: Book, scope: CoverScope = "full"): CoverSettings {
+  const own = scope === "full" ? undefined : (book.studio as { partCovers?: Record<string, CoverSettings> } | undefined)?.partCovers?.[scope];
+  const sub = scope === "full" ? undefined : ((book.studio as { parts?: Record<string, { subtitle?: string }> } | undefined)?.parts ?? {})[scope]?.subtitle;
+  const base = (book.cover ?? {}) as CoverSettings;
+  const c = (scope === "full" ? base : { ...base, subtitle: sub || base.subtitle, approvedSig: undefined, approvedAt: undefined, checkNotes: undefined, checkedAt: undefined, frontArtId: undefined, backCoverId: undefined, backArtId: undefined, wrapFullId: undefined, backBlurb: undefined, ideas: undefined, finished: undefined, ...own }) as CoverSettings & { paper?: string };
   const paper = (c.paper as string) === "color" ? "premiumColor" : (c.paper ?? "white");
   return {
     title: c.title ?? book.title,
@@ -30,7 +35,7 @@ export function coverDefaults(book: Book): CoverSettings {
     trim: c.trim ?? book.trim,
     paper: paper as PaperType,
     frontArtId: c.frontArtId,
-    backArtId: c.backArtId,
+    backArtId: c.backArtId, backCoverId: c.backCoverId, finished: c.finished, spineColor: c.spineColor, spineText: c.spineText, wrapFullId: c.wrapFullId,
     backArtStrength: c.backArtStrength ?? 12,
     backBlurb: c.backBlurb ?? "",
     barcodeCorner: c.barcodeCorner ?? true,
@@ -50,7 +55,7 @@ export function coverDefaults(book: Book): CoverSettings {
 
 /** What the author approved: everything that changes how the cover looks. */
 export const coverSig = (s: CoverSettings) =>
-  JSON.stringify([s.title, s.subtitle, s.author, s.seriesPill, s.seriesPillPlace, s.trim, s.frontArtId, s.backArtId, s.backCoverId, s.backArtStrength, s.fit, s.padColor, s.shift, s.titlePlacement, s.scrim, s.textColor, s.textEffect, s.topSky, s.authorPlace]);
+  JSON.stringify([s.finished, s.title, s.subtitle, s.author, s.seriesPill, s.seriesPillPlace, s.trim, s.frontArtId, s.backArtId, s.backCoverId, s.backArtStrength, s.fit, s.padColor, s.shift, s.titlePlacement, s.scrim, s.textColor, s.textEffect, s.topSky, s.authorPlace]);
 export const coverApproved = (s: CoverSettings) => !!s.approvedSig && s.approvedSig === coverSig(s);
 
 const FONT = '"Nunito","Poppins","Segoe UI",system-ui,sans-serif';
@@ -217,6 +222,7 @@ function drawFront(ctx: Ctx, s: CoverSettings, art: Img | null, rect: { x: numbe
   const sky = s.topSky === "20" ? 0.2 : s.topSky === "30" ? 0.3 : 0;
   const skyShift = sky && (s.titlePlacement === "top" || s.titlePlacement === "split" || !s.titlePlacement) ? rect.h * sky : 0;
   paintArt(ctx, s, art, rect.x, rect.y, rect.w, rect.h, skyShift);
+  if (s.finished) return; // finished cover: title and author are already on the picture
   const color = s.textColor || "#15382a";
   const effect = s.textEffect ?? "none";
   const place = s.titlePlacement ?? "top";
@@ -348,7 +354,7 @@ export function renderWrapCanvas(s: CoverSettings, fallbackTrim: Trim, art: Img 
     ctx.drawImage(a, (pw - a.width * k) / 2, (c.height - a.height * k) / 2, a.width * k, a.height * k);
     ctx.restore();
   }
-  ctx.fillStyle = "#15382a"; ctx.fillRect(spineX, 0, sp, c.height);
+  ctx.fillStyle = s.spineColor || "#15382a"; ctx.fillRect(spineX, 0, sp, c.height);
   drawFront(ctx, s, art, { x: frontX, y: 0, w: bleed + tw, h: c.height }, { x: frontX, y: bleed, w: tw, h: th });
   const safe = bleed + 0.25 * DPI;
   ctx.fillStyle = "#15382a"; ctx.textAlign = "left"; ctx.textBaseline = "top";
@@ -386,7 +392,7 @@ export function renderWrapCanvas(s: CoverSettings, fallbackTrim: Trim, art: Img 
     ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const px = Math.min(sp * 0.5, 0.22 * DPI);
     ctx.font = `800 ${px}px ${FONT}`;
-    ctx.fillText(`${(s.title ?? "").slice(0, 46)}${s.author ? "   ·   " + s.author : ""}`, 0, 0, th * 0.75);
+    ctx.fillText(s.spineText?.trim() || `${(s.title ?? "").slice(0, 46)}${s.author ? "   ·   " + s.author : ""}`, 0, 0, th * 0.75);
     ctx.restore();
   }
   if (opts.guides) {

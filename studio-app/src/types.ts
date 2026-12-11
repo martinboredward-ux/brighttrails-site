@@ -112,6 +112,8 @@ export interface Snapshot { /** A light entry: the full restore point is stored 
 export interface SnapshotExtra { mode: Mode; audience: string; seriesName: string; linkedBookIds: string[]; trim: Trim; workbook: string; studio: Partial<BookStudio> }
 export interface GuideChar { on: boolean; name: string; look: string; voice: string }
 export interface BookStudio {
+  /** Cover settings for each part of a split book. Anything left out is taken from the whole-book cover. */
+  partCovers?: { p1?: CoverSettings; p2?: CoverSettings };
   /** Steps in the tab checklists that were ticked by hand (key = tab title + step label). A step is done if Studio detects it OR it is ticked here. */
   manualTicks?: Record<string, boolean>;
   /** Book Rescue Audit settings: a pass on one of our own books, with the sections (and any pasted excerpt) the AI should read. */
@@ -173,6 +175,12 @@ export interface CoverSettings {
   ideas?: CoverIdeas;
   /** Up to 3 finished covers (image ids) whose look new cover ideas should match. */
   refCoverIds?: string[];
+  /** The front picture is a finished cover (title and author already on it): Studio puts nothing on top of it. */
+  finished?: boolean;
+  /** Spine color and the words printed on the spine (blank = title and author). */
+  spineColor?: string; spineText?: string;
+  /** A finished full wrap made outside, kept with the book. */
+  wrapFullId?: string;
 }
 export interface CoverIdea { artId?: string; name: string; why: string; scene: string; layout: { titlePlacement: "top" | "bottom" | "split"; topSky: "off" | "20" | "30"; scrim: "none" | "softDark" | "softLight" | "pill"; textColor: string; textEffect: "none" | "shadow" | "outline" } }
 export interface CoverIdeas { concepts: CoverIdea[]; tips: string[]; lookNotes?: string; model?: string; at?: string }

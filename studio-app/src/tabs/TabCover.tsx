@@ -14,10 +14,11 @@ import CoverIdeas from "../components/CoverIdeas";
 import { TooltipButton, Tip } from "../components/TooltipButton";
 import { estimatePages } from "../utils/checks";
 import { novelPages } from "../utils/novelLayout";
+import { partView } from "../utils/fictionExporter";
 import { useExactPages } from "../utils/pageCount";
 import { TRIMS, trimAspect, trimDims, type Trim } from "../utils/trims";
 import { withFirstPicture } from "../aplusStd";
-import { PAPER_LABEL, coverApproved, coverDefaults, coverSig, renderCheckJpeg, renderEbookCanvas, renderEbookCover, renderPrintFront, renderPrintFrontCanvas, renderWrapCanvas, renderWrapPdf, renderWrapPng, spineWidth, wrapGeometry } from "../utils/coverComposer";
+import { type CoverScope, PAPER_LABEL, coverApproved, coverDefaults, coverSig, renderCheckJpeg, renderEbookCanvas, renderEbookCover, renderPrintFront, renderPrintFrontCanvas, renderWrapCanvas, renderWrapPdf, renderWrapPng, spineWidth, wrapGeometry } from "../utils/coverComposer";
 
 interface Props {
   /** Carries on to the next stage when the last section is done. */
@@ -65,9 +66,22 @@ const GROUPS: StepGroup<"art" | "front" | "check">[] = [{ id: "art", label: "Det
 
 export default function TabCover({ book, update, commit, setBook, fail, onNextStage }: Props) {
   const [g, setG] = useState<"art" | "front" | "check">("art");
-  const s = coverDefaults(book);
+  const hasSplit = !!partView(book, "p1");
+  const [scope, setScope] = useState<CoverScope>("full");
+  const sc: CoverScope = hasSplit ? scope : "full";
+  const s = coverDefaults(book, sc);
+  const pv = sc === "full" ? null : partView(book, sc);
+  const pageGuess = pv ? estimatePages(pv.book) : estimatePages(book);
+  const partCovers = (book.studio as { partCovers?: Record<string, CoverSettings> } | undefined)?.partCovers ?? {};
+  /** Save cover settings where they belong: the whole-book cover, or the chosen part's own cover. */
+  const save = (p: Partial<CoverSettings>, commitNow = false) => {
+    const patch = sc === "full"
+      ? { cover: { ...book.cover, ...s, ...p } }
+      : { studio: { ...(book.studio ?? {}), partCovers: { ...partCovers, [sc]: { ...(partCovers[sc] ?? {}), ...p } } } };
+    return commitNow ? commit(patch as never) : update(patch as never);
+  };
   useExactPages(book, { copyrightPage: true, backingPages: false, evenPages: true });
-  const set = (p: Partial<CoverSettings>) => update({ cover: { ...book.cover, ...s, ...p } });
+  const set = (p: Partial<CoverSettings>) => void save(p);
   const [art, setArt] = useState<HTMLImageElement | null>(null);
   const [backArt, setBackArt] = useState<HTMLImageElement | null>(null);
   const [backFull, setBackFull] = useState<HTMLImageElement | null>(null);
@@ -145,7 +159,25 @@ export default function TabCover({ book, update, commit, setBook, fail, onNextSt
       const note = ok ? "The size matches. Upload this exact file at KDP (Studio does not need to keep it)."
         : ratioOk ? `The shape is right but the size is not: KDP needs ${ew} × ${eh} px at 300 dpi. Re-export it at that size (or let KDP's cover previewer tell you if it is acceptable).`
         : `The shape is wrong. This wrap needs ${ew} × ${eh} px (${geo.totalW.toFixed(3)} × ${geo.totalH.toFixed(3)} in) for ${s.pageCount} pages. If you change the page count the spine changes, so make the wrap AFTER the page count is final.`;
+      setPendingWrap(f);
       setWrapCheck((old) => { if (old?.url) URL.revokeObjectURL(old.url); return { w, h, ok, note, url: URL.createObjectURL(f) }; });
+    } catch (e) { fail(e); }
+  };
+  const [keptUrl, setKeptUrl] = useState("");
+  useEffect(() => {
+    let live = true, url = "";
+    setKeptUrl("");
+    if (!s.wrapFullId) return;
+    fetchImageBlob(s.wrapFullId).then((b) => { if (live) { url = URL.createObjectURL(b); setKeptUrl(url); } }).catch(() => undefined);
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [s.wrapFullId]);
+  const [pendingWrap, setPendingWrap] = useState<File | null>(null);
+  const keepWrap = async () => {
+    if (!pendingWrap) return;
+    try {
+      const { blob } = await compressImage(pendingWrap, 4000);
+      set({ wrapFullId: await uploadImage(book.id, blob) });
+      setMsg("Wrap kept with this book for viewing. KDP gets your original file, not this copy.");
     } catch (e) { fail(e); }
   };
   const writeBlurb = async () => {
@@ -168,10 +200,10 @@ export default function TabCover({ book, update, commit, setBook, fail, onNextSt
   };
 
   const run = (fn: () => Promise<void> | void) => async () => { try { await fn(); } catch (e) { fail(e); } };
-  const printPng = run(async () => download(`${book.slug}-print-front-${Math.round(dims.w * 300)}x${Math.round(dims.h * 300)}.png`, await renderPrintFront(s, book.trim, art)));
-  const ebookPng = run(async () => download(`${book.slug}-ebook-cover-1600x2560.png`, await renderEbookCover(s, art)));
-  const wrapPng = run(async () => download(`${book.slug}-paperback-wrap.png`, await renderWrapPng(s, book.trim, art, backArt, backFull)));
-  const wrapPdf = run(() => download(`${book.slug}-paperback-wrap.pdf`, renderWrapPdf(s, book.trim, art, backArt, backFull)));
+  const printPng = run(async () => download(`${book.slug}${sc === "full" ? "" : "-" + sc}-print-front-${Math.round(dims.w * 300)}x${Math.round(dims.h * 300)}.png`, await renderPrintFront(s, book.trim, art)));
+  const ebookPng = run(async () => download(`${book.slug}${sc === "full" ? "" : "-" + sc}-ebook-cover-1600x2560.png`, await renderEbookCover(s, art)));
+  const wrapPng = run(async () => download(`${book.slug}${sc === "full" ? "" : "-" + sc}-paperback-wrap.png`, await renderWrapPng(s, book.trim, art, backArt, backFull)));
+  const wrapPdf = run(() => download(`${book.slug}${sc === "full" ? "" : "-" + sc}-paperback-wrap.pdf`, renderWrapPdf(s, book.trim, art, backArt, backFull)));
   const sendToAplus = run(async () => {
     if (!book.kdp?.aPlusModules?.length) { setMsg("Make the KDP package first (tab 4), then send the cover to A+ Module 1."); return; }
     const id = await uploadImage(book.id, await renderEbookCover(s, art));
@@ -189,8 +221,8 @@ export default function TabCover({ book, update, commit, setBook, fail, onNextSt
       await commit({ cover: { ...book.cover, ...s, checkNotes: r.summary, checkedAt: new Date().toISOString() } });
     } catch (e) { fail(e); } finally { setChecking(false); }
   };
-  const approve = () => void commit({ cover: { ...book.cover, ...s, approvedSig: coverSig(s), approvedAt: new Date().toISOString() } });
-  const unapprove = () => void commit({ cover: { ...book.cover, ...s, approvedSig: undefined, approvedAt: undefined } });
+  const approve = () => void save({ approvedSig: coverSig(s), approvedAt: new Date().toISOString() }, true);
+  const unapprove = () => void save({ approvedSig: undefined, approvedAt: undefined }, true);
 
   const pictures = book.images.slice().reverse();
   const covers = (book.characters ?? []).filter((c) => c.kind === "cover");
@@ -216,6 +248,18 @@ export default function TabCover({ book, update, commit, setBook, fail, onNextSt
       <div className="lg:col-span-2"><StepBanner id="c-details" code="3A" title="Cover Details &amp; Trim" hint="Title, author, trim, paper, page count" /></div>
       <section className="card space-y-3 lg:col-span-2">
         <h2 className="text-base font-bold text-forest">Cover details &amp; trim</h2>
+        {hasSplit && (
+          <div className="rounded-lg border border-line p-3">
+            <p className="label">Which cover are you working on?</p>
+            <div className="flex flex-wrap gap-2">
+              {([["full", "Whole book (Kindle)"], ["p1", "Part One paperback"], ["p2", "Part Two paperback"]] as [CoverScope, string][]).map(([k, label]) => (
+                <button key={k} type="button" className={`rounded-full px-3 py-1 text-sm font-semibold ${sc === k ? "bg-forest text-white" : "btn-alt"}`} onClick={() => setScope(k)}>{label}</button>
+              ))}
+            </div>
+            <p className="hint">{sc === "full" ? "The whole book is one Kindle edition. Its cover is the one the rest of Studio uses." : `${sc === "p1" ? "Part One" : "Part Two"} has its own front, back, spine, page count and approval. Anything you leave alone is taken from the whole-book cover. The KDP listing for each part is kept in the KDP tab, not here.`}</p>
+          </div>
+        )}
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!s.finished} onChange={(e) => set({ finished: e.target.checked })} /> My front picture is a <b>finished cover</b> (title and author already on it): put nothing on top</label>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2"><label className="label">Title</label><input className="field" value={s.title} onChange={(e) => set({ title: e.target.value })} /></div>
           <div className="sm:col-span-2"><label className="label">Subtitle</label><input className="field" value={s.subtitle} onChange={(e) => set({ subtitle: e.target.value })} /></div>
@@ -223,11 +267,13 @@ export default function TabCover({ book, update, commit, setBook, fail, onNextSt
           <div><label className="label">Series pill</label><input className="field" value={s.seriesPill} onChange={(e) => set({ seriesPill: e.target.value })} placeholder="HAPPY TRAILS COLLECTION · AGES 6–8" /></div>
           <div><label className="label">Trim size</label>
             <select className="field" value={s.trim} onChange={(e) => set({ trim: e.target.value as Trim })}>{TRIMS.map((t) => <option key={t.id} value={t.id}>{t.label} ({t.use})</option>)}</select></div>
-          <div><label className="label">Page count</label><input type="number" min={24} max={828} className="field" value={s.pageCount} onChange={(e) => set({ pageCount: Number(e.target.value) || 24 })} /><div className="mt-1"><TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" tip="Counts the pages Studio would print right now (title, copyright, story and coloring pages, matter pages) and puts that number here. It uses the default export options: copyright page on, no extra backing pages, even page count. If you change those in Tab 2, type the number yourself." onClick={() => set({ pageCount: Math.max(24, estimatePages(book)) })}>Use the book's page count ({estimatePages(book)})</TooltipButton>{book.mode === "fiction" && <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs ml-2" tip="Pages the Word (.docx) export would run to, counted from its real layout. Use this if you upload a PDF made from the Word file." onClick={() => set({ pageCount: Math.max(24, novelPages(book).word) })}>Use the Word file's count ({novelPages(book).word})</TooltipButton>}</div><p className="hint">Type the real page count of your finished interior PDF, or press the button to use the count Studio calculates. It sets the spine width. Make the wrap after the page count is final.</p></div>
+          <div><label className="label">Page count</label><input type="number" min={24} max={828} className="field" value={s.pageCount} onChange={(e) => set({ pageCount: Number(e.target.value) || 24 })} /><div className="mt-1"><TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs" tip="Counts the pages Studio would print right now (title, copyright, story and coloring pages, matter pages) and puts that number here. It uses the default export options: copyright page on, no extra backing pages, even page count. If you change those in Tab 2, type the number yourself." onClick={() => set({ pageCount: Math.max(24, pageGuess) })}>Use {pv ? "this part's" : "the book's"} page count ({pageGuess})</TooltipButton>{book.mode === "fiction" && <TooltipButton className="btn-alt !px-2 !py-0.5 !text-xs ml-2" tip="Pages the Word (.docx) export would run to, counted from its real layout. Use this if you upload a PDF made from the Word file." onClick={() => set({ pageCount: Math.max(24, novelPages(book).word) })}>Use the Word file's count ({novelPages(book).word})</TooltipButton>}</div><p className="hint">Type the real page count of your finished interior PDF, or press the button to use the count Studio calculates. It sets the spine width. Make the wrap after the page count is final.</p></div>
           <div><label className="label">Interior paper</label>
             <select className="field" value={s.paper} onChange={(e) => set({ paper: e.target.value as PaperType })}>
               {(["standardColor", "premiumColor", "white", "cream"] as PaperType[]).map((p) => <option key={p} value={p}>{PAPER_LABEL[p]}</option>)}
             </select></div>
+          <div><label className="label">Spine color</label><input type="color" className="h-9 w-16 rounded border border-line" value={s.spineColor || "#15382a"} onChange={(e) => set({ spineColor: e.target.value })} /></div>
+          <div><label className="label">Spine words (blank = title and author)</label><input className="field" value={s.spineText ?? ""} onChange={(e) => set({ spineText: e.target.value })} placeholder="THE SUNKEN WARDEN · PART ONE · J L MARTINIER" /></div>
           <div className="flex items-end"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.barcodeCorner !== false} onChange={(e) => set({ barcodeCorner: e.target.checked })} /> Keep the barcode corner open</label></div>
         </div>
         <div className="rounded-lg bg-sun/20 px-3 py-2 text-sm">
@@ -332,6 +378,14 @@ export default function TabCover({ book, update, commit, setBook, fail, onNextSt
             <label className="btn-alt cursor-pointer">Check my full wrap file<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void checkOutsideWrap(e.target.files?.[0]); e.target.value = ""; }} /></label>
             <TooltipButton className="btn-alt" onClick={wrapPrompt} tip="Copies an exact-size prompt (inches, pixels, panel widths, barcode box) for ChatGPT or another picture maker.">Copy wrap prompt for ChatGPT</TooltipButton>
           </div>
+          {wrapCheck && wrapCheck.ok && pendingWrap && <TooltipButton className="btn-alt" onClick={() => void keepWrap()} tip="Saves a viewing copy of this wrap inside the book so it shows here every time. Upload your original file to KDP.">Keep this wrap with the book</TooltipButton>}
+          {keptUrl && (
+            <div className="space-y-1 text-sm">
+              <p className="font-semibold text-forest">Kept wrap for {sc === "full" ? "this book" : sc === "p1" ? "Part One" : "Part Two"} (viewing copy)</p>
+              <img src={keptUrl} alt="Kept wrap" className="block w-full max-w-4xl rounded border border-line" />
+              <div className="flex gap-3"><a className="underline" href={keptUrl} download={`${(s.title || "book").replace(/[^A-Za-z0-9 ._-]/g, "")} wrap.jpg`}>Download viewing copy</a><TooltipButton className="text-xs underline" onClick={() => set({ wrapFullId: undefined })}>Remove kept wrap</TooltipButton></div>
+            </div>
+          )}
           {wrapCheck && (
             <div className="space-y-1 text-sm">
               <p className={wrapCheck.ok ? "text-green" : "text-accent"}>{wrapCheck.ok ? "✓" : "✗"} Your file is {wrapCheck.w} × {wrapCheck.h} px. {wrapCheck.note}</p>

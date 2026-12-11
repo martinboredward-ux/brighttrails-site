@@ -7,6 +7,7 @@ import { PAGE_APPEARS, type Book } from "../types";
 import { novelSectionPages, KDP_MAX_PAGES } from "../utils/novelLayout";
 import { useCollapse, CollapseHeader } from "./useCollapse";
 import { TooltipButton } from "./TooltipButton";
+import { coverApproved, coverDefaults, spineWidth } from "../utils/coverComposer";
 
 const KDP_CREAM_MAX = 776;
 const HARDCOVER_MAX = 550; // KDP hardcover at 5.5 x 8.5; other trims differ, so it is only judged there
@@ -96,6 +97,10 @@ export default function PublishPlanner({ book, update }: { book: Book; update: (
                   <p>{p.words.toLocaleString()} words · about <b>{p.pages}</b> pages</p>
                   <p className="text-xs">{fit(p.pages)}</p>
                   <p className="text-xs text-muted">Spine at this length: about {spine(p.pages)} (final numbers come from Cover Studio).</p>
+                  {(() => {
+                    const k2 = p.label === "Part One" ? "p1" : "p2", cs = coverDefaults(book, k2);
+                    return <p className="text-xs">Cover: {cs.frontArtId ? "picture added" : "no picture yet"} · {cs.pageCount} pages on the cover, spine {spineWidth(cs.pageCount ?? 0, cs.paper).toFixed(3)} in ({cs.paper === "cream" ? "cream" : "white"}) · {coverApproved(cs) ? <b className="text-green">approved ✓</b> : "not approved"}. {(cs.pageCount ?? 0) !== p.pages && <span className="text-accent">The planner says about {p.pages} pages, so check the cover's page count.</span>} <span className="text-muted">Set it in Cover Studio, Part tabs.</span></p>;
+                  })()}
                   <PartTools book={{ ...book, studio: { ...(book.studio ?? {}), splitAfter: rows[k]?.id } }} update={update} part={p.label === "Part One" ? "p1" : "p2"} onError={setErr} />
                 </div>
               ))}
