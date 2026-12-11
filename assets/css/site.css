@@ -212,3 +212,11 @@ p { margin: 0; }
 .request-form label { font-weight: 800; color: var(--forest); }
 .request-form input, .request-form select, .request-form textarea { padding: 13px 14px; font-size: 16px; font-family: inherit; border: 2px solid var(--forest); border-radius: 10px; background: #fff; color: var(--ink); width: 100%; }
 .request-form button { align-self: flex-start; }
+
+.authors { padding-top: 0; padding-bottom: 72px; }
+.authors > h2 { margin: 0 0 24px; }
+.author-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+.author { background: var(--cream, #F6EEDF); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.author h3 { margin: 0 0 4px; }
+.author-role { margin: 0 0 12px; font-weight: 700; opacity: .75; font-size: .9em; }
+.author p:last-child { margin-bottom: 0; }
