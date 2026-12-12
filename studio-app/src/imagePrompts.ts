@@ -147,11 +147,16 @@ export function defaultScenePrompt(s: Section, mascot = "", mode = ""): string {
   }
   if (s.kind === "cutout") {
     const t = `${s.title} ${s.summary}`.toLowerCase();
+    const life = mode === "planner";
     const items = /photo|tile/.test(t)
-      ? "12 separate small photographs as clean rectangles with a thin gold edge (about 2 inches wide), each a different calm lifestyle scene: a modern home with a pool, a sailboat on blue water, a yoga mat and water bottle by a window, a city skyline at sunset, a laptop and coffee on a marble desk, gold coins with a rising chart, a mountain trail, a garden terrace with two glasses, an art studio table, a family table, a quiet beach, a luxury suitcase and passport"
+      ? (life
+        ? "12 separate small photographs as clean rectangles with a thin warm gold edge (about 2 inches wide), each a different calm everyday-life scene: a sunny cozy living room, a hiking trail at sunrise, a yoga mat and water bottle by a window, a family dinner table, a garden full of flowers, a quiet beach at dawn, a journal and cup of tea on a wooden desk, a farmers market basket of fruit, a reading nook with a blanket, a mountain lake, a jar of coins with a small plant, a cafe table with two friends' coffee cups"
+        : "12 separate small photographs as clean rectangles with a thin gold edge (about 2 inches wide), each a different calm lifestyle scene: a modern home with a pool, a sailboat on blue water, a yoga mat and water bottle by a window, a city skyline at sunset, a laptop and coffee on a marble desk, gold coins with a rising chart, a mountain trail, a garden terrace with two glasses, an art studio table, a family table, a quiet beach, a luxury suitcase and passport")
       : /thermometer|banner/.test(t)
       ? "4 tall vertical progress thermometers (empty tubes with tick marks, nothing filled in) and 5 blank ribbon banners of different shapes (no words)"
-      : "20 separate icons and badges: a mountain with a flag, a rocket, a stack of gold coins, a briefcase, a target with an arrow, a trophy, a star ribbon rosette, a crown, a lightbulb, a laptop, a key, a rising bar chart, a calendar with check marks, a shield badge, a graduation cap on books, gold bars, a modern house, an office building, a chess king piece, a presentation easel";
+      : (life
+        ? "20 separate icons and badges: a sun rising over hills, an open book, a heart, a house with a heart, a running shoe, a water bottle, a coffee cup, a potted plant, a passport, an airplane, a suitcase, a piggy bank, a key, a lightbulb, a star, a bouquet of flowers, hiking boots, a yoga mat, a calendar with a check mark, a compass"
+        : "20 separate icons and badges: a mountain with a flag, a rocket, a stack of gold coins, a briefcase, a target with an arrow, a trophy, a star ribbon rosette, a crown, a lightbulb, a laptop, a key, a rising bar chart, a calendar with check marks, a shield badge, a graduation cap on books, gold bars, a modern house, an office building, a chess king piece, a presentation easel");
     const photo = /photo|tile/.test(t);
     const tail = photo
       ? "Each photograph is its own separate small rectangle with about an inch of empty white space around it, nothing overlapping. No poster panel, no frame around the whole page, no words."
