@@ -250,6 +250,27 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
   const newMode = book.mode === "planner" || book.mode === "tracing" || book.mode === "gamebook";
   const presetFor = (sec: Book["sections"][number]) => (sec.kind === "cutout" ? "cutout" : sec.kind === "picture" ? "planner" : sec.kind === "coloring" && book.mode !== "planner" ? "coloring" : book.mode === "planner" ? "planner" : book.mode === "tracing" ? "library_bw" : book.mode === "activity" ? "coloring" : "storybook") as import("../types").StylePreset;
   const [tplBusy, setTplBusy] = useState(false);
+  const [pickSecs, setPickSecs] = useState<string[]>([]);
+  const lastPick = useRef<number>(-1);
+  useEffect(() => { setPickSecs([]); lastPick.current = -1; }, [book.id]);
+  /** Tick or untick one page; Shift-click ticks every page between this one and the last one ticked. */
+  const togglePickSec = (i: number, shift: boolean) => {
+    const id = book.sections[i].id;
+    const on = !pickSecs.includes(id);
+    let ids = [id];
+    if (shift && lastPick.current >= 0) { const [lo, hi] = [Math.min(lastPick.current, i), Math.max(lastPick.current, i)]; ids = book.sections.slice(lo, hi + 1).map((x) => x.id); }
+    setPickSecs((p) => (on ? [...new Set([...p, ...ids])] : p.filter((x) => !ids.includes(x))));
+    lastPick.current = i;
+  };
+  const removePicked = () => {
+    const gone = book.sections.filter((x) => pickSecs.includes(x.id));
+    if (!gone.length) return;
+    const locked = gone.filter((x) => x.locked).length, words = gone.filter((x) => x.draft.trim() || Object.values(x.data ?? {}).some((v) => String(v).trim())).length;
+    const msg = `Remove ${gone.length} page${gone.length === 1 ? "" : "s"}?\n\n${gone.slice(0, 12).map((x) => "• " + x.title).join("\n")}${gone.length > 12 ? `\n…and ${gone.length - 12} more` : ""}\n\n${words ? `${words} of them already have words. ` : ""}${locked ? `${locked} are locked (approved). ` : ""}A restore point is saved first, so you can bring them back from Launch > Toolbox > Restore points.`;
+    if (!window.confirm(msg)) return;
+    update({ studio: withSnapshot(book, `Before removing ${gone.length} page${gone.length === 1 ? "" : "s"}`), sections: book.sections.filter((x) => !pickSecs.includes(x.id)) });
+    setPickSecs([]); lastPick.current = -1;
+  };
   const makeTemplateHtml = async () => {
     setTplBusy(true);
     try {
@@ -355,10 +376,21 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
         </div>
         {pasteOpen && <PastePages book={book} update={update} onClose={() => setPasteOpen(false)} />}
         {secOpen && !book.sections.length && <p className="text-sm text-muted">No sections yet. Generate an outline or add sections by hand.</p>}
+        {secOpen && book.sections.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface p-2 text-sm">
+            <span className="font-semibold text-forest">Select pages</span>
+            <TooltipButton className="btn-alt !px-2 !py-1" tip="Tick every page in the list." onClick={() => setPickSecs(book.sections.map((x) => x.id))}>Select all</TooltipButton>
+            <TooltipButton className="btn-alt !px-2 !py-1" tip="Tick every page that has no words yet (nothing drafted or filled)." onClick={() => setPickSecs(book.sections.filter((x) => !x.draft.trim() && !Object.values(x.data ?? {}).some((v) => String(v).trim()) && x.kind !== "cutout" && x.kind !== "picture").map((x) => x.id))}>Select empty pages</TooltipButton>
+            <TooltipButton className="btn-alt !px-2 !py-1" disabled={!pickSecs.length} tip="Untick everything." onClick={() => { setPickSecs([]); lastPick.current = -1; }}>Clear</TooltipButton>
+            <TooltipButton className="btn !px-3 !py-1" disabled={running || !pickSecs.length} tip="Remove every ticked page after one confirmation. A restore point is saved first." onClick={removePicked}>Remove selected ({pickSecs.length})</TooltipButton>
+            <span className="text-xs text-muted">Tip: hold Shift while ticking to select a whole range.</span>
+          </div>
+        )}
         {secOpen && <ul className="space-y-2">
           {book.sections.map((s, i) => (
             <li key={s.id} className="rounded-lg border border-line">
               <div className="flex flex-wrap items-center gap-2 p-2">
+                {book.sections.length > 1 && <input type="checkbox" className="h-5 w-5 shrink-0" aria-label={`Select page ${i + 1}: ${s.title}`} checked={pickSecs.includes(s.id)} onChange={() => undefined} onClick={(e) => togglePickSec(i, e.shiftKey)} />}
                 <button type="button" className="flex-1 text-left text-sm font-semibold" onClick={() => setOpen(open === s.id ? null : s.id)}>
                   {i + 1}. {s.title} {s.draft ? <span className="text-xs font-normal text-green">· drafted</span> : null}
                   {s.role && <span className="ml-1 rounded bg-sun/30 px-1.5 text-xs font-normal">{SECTION_ROLES.find((r) => r.id === s.role)?.label} · {PAGE_APPEARS.find((x) => x.id === appearsOf(s.role, s.appears))?.label}</span>}
