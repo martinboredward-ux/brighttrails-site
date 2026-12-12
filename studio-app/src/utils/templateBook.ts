@@ -35,10 +35,17 @@ function checklist(s: Section): string[] {
   }
   return out;
 }
+/** Break text into lines of at most `max` characters, only at spaces. */
+function wrapWords(t: string, max: number): string[] {
+  const out: string[] = []; let cur = "";
+  for (const w of t.split(/\s+/).filter(Boolean)) { if (cur && (cur + " " + w).length > max) { out.push(cur); cur = w; } else cur = cur ? cur + " " + w : w; }
+  if (cur) out.push(cur);
+  return out;
+}
 function thermometer(s: Section): string[] {
   const goals = lines(s.data?.goals).slice(0, 7).map((g) => g.split("|").map((x) => x.trim()));
   const n = goals.length || 1, H = 560, top = 30;
-  const ticks = goals.map((g, i) => { const y = top + H - ((i + 1) / n) * H; return `<line x1="150" y1="${y}" x2="205" y2="${y}" stroke="#2c3a33" stroke-width="3"/><text x="215" y="${y + 6}" class="tt">${esc(g[0] ?? "")}</text><text x="215" y="${y + 26}" class="ts">${esc(g[1] ?? "")}</text>`; }).join("");
+  const ticks = goals.map((g, i) => { const y = top + H - ((i + 1) / n) * H; return `<line x1="150" y1="${y}" x2="205" y2="${y}" stroke="#2c3a33" stroke-width="3"/><text x="215" y="${y + 6}" class="tt">${esc(g[0] ?? "")}</text><text class="ts">${wrapWords(g[1] ?? "", 33).slice(0, 3).map((t, k) => `<tspan x="215" y="${y + 26 + k * 22}">${esc(t)}</tspan>`).join("")}</text>`; }).join("");
   const svg = `<svg viewBox="0 0 560 680" width="100%" style="max-height:6.6in"><rect x="100" y="${top}" width="50" height="${H}" rx="25" fill="#fff" stroke="#2c3a33" stroke-width="4"/><circle cx="125" cy="${top + H + 28}" r="46" fill="#f6e3df" stroke="#2c3a33" stroke-width="4"/>${ticks}</svg>`;
   return [page("pl", `${head(s)}${intro(s)}<div class="therm">${svg}</div><p class="hint">Color the thermometer up to each milestone as you reach it.</p>`)];
 }
@@ -380,7 +387,7 @@ h1,h2,h3,.kick,.lbl,.mh,.bigl,.trcue { font-family: 'Fredoka','Nunito',sans-seri
 .kpi th { background: #b9c9b5; padding: 0.07in; border: 1.5px solid #fff; font-family: Fredoka, sans-serif; }
 .mdt { width: 100%; border-collapse: collapse; font-size: 11pt; margin: 0.06in 0 0.1in; } .mdt th { background: #b9c9b5; padding: 0.06in; border: 1.5px solid #fff; text-align: left; font-family: Fredoka, sans-serif; } .mdt td { border: 1.5px solid #b9c9b5; background: #fff; height: 0.42in; padding: 0 0.08in; vertical-align: middle; } .mdt td.k { font-weight: 700; width: 28%; }
 .pl .txt { font-size: 12pt; line-height: 1.4; } .pl .txt p { margin: 0 0 0.08in; } .pl .txt ul, .pl .txt ol { margin: 0 0 0.08in; padding-left: 0.3in; }
-.kpi.hab { flex: none; margin-bottom: 0.08in; } .kpi.hab td { height: var(--rh, 0.36in); } .kpi.hab td:first-child, .kpi.hab th:first-child { width: 2.4in; text-align: left; }
+.kpi.hab { flex: none; margin-bottom: 0.08in; } .kpi.hab td { height: var(--rh, 0.36in); } .kpi.hab td:first-child, .kpi.hab th:first-child { width: 3.1in; text-align: left; white-space: nowrap; }
 .kpi td { border: 1.5px solid #b9c9b5; background: #fff; height: 0.52in; padding: 0 0.08in; }
 .page.fullpic { padding: 0; } .fullpic img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .hdrpic { max-width: 100%; max-height: 3.2in; width: auto; height: auto; object-fit: contain; align-self: center; border-radius: 0.2in; flex: 0 0 auto; }
