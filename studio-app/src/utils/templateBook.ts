@@ -64,9 +64,12 @@ function kpi(s: Section): string[] {
 function habit(s: Section): string[] {
   const hs = lines(s.data?.habits).slice(0, 8);
   const days = ["M", "T", "W", "T", "F", "S", "S"];
-  const rows = hs.map((x) => `<tr><td>${esc(x)}</td>${days.map(() => `<td></td>`).join("")}</tr>`).join("");
-  const wk = (n: number) => `<div class="lbl">Week ${n}  ·  starting ________</div><table class="kpi hab"><thead><tr><th>Habit</th>${days.map((d) => `<th>${d}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
-  return [page("pl", `${head(s)}${intro(s)}${wk(1)}${wk(2)}<div class="lbl">What I noticed</div>${rule(2)}`), page("pl", `${head(s, "continued")}${wk(3)}${wk(4)}<div class="lbl">What I will keep, change or drop</div>${rule(3)}`)];
+  // One blank row at the bottom: the reader can cross a habit out and write their own.
+  const rows = hs.map((x) => `<tr><td>${esc(x)}</td>${days.map(() => `<td></td>`).join("")}</tr>`).join("") + `<tr class="own"><td></td>${days.map(() => `<td></td>`).join("")}</tr>`;
+  const rh = hs.length >= 8 ? "0.31in" : hs.length === 7 ? "0.34in" : "0.36in";
+  const wk = (n: number) => `<div class="lbl">Week ${n}  ·  starting ________</div><table class="kpi hab" style="--rh:${rh}"><thead><tr><th>Habit</th>${days.map((d) => `<th>${d}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
+  const note = `<p class="hint">Not a fit for you? Cross one out and write your own in the blank row.</p>`;
+  return [page("pl", `${head(s)}${intro(s)}${note}${wk(1)}${wk(2)}<div class="lbl">What I noticed</div>${rule(2)}`), page("pl", `${head(s, "continued")}${wk(3)}${wk(4)}<div class="lbl">What I will keep, change or drop</div>${rule(3)}`)];
 }
 function collage(s: Section): string[] {
   const z = lines(s.data?.zones).slice(0, 6);
@@ -377,7 +380,7 @@ h1,h2,h3,.kick,.lbl,.mh,.bigl,.trcue { font-family: 'Fredoka','Nunito',sans-seri
 .kpi th { background: #b9c9b5; padding: 0.07in; border: 1.5px solid #fff; font-family: Fredoka, sans-serif; }
 .mdt { width: 100%; border-collapse: collapse; font-size: 11pt; margin: 0.06in 0 0.1in; } .mdt th { background: #b9c9b5; padding: 0.06in; border: 1.5px solid #fff; text-align: left; font-family: Fredoka, sans-serif; } .mdt td { border: 1.5px solid #b9c9b5; background: #fff; height: 0.42in; padding: 0 0.08in; vertical-align: middle; } .mdt td.k { font-weight: 700; width: 28%; }
 .pl .txt { font-size: 12pt; line-height: 1.4; } .pl .txt p { margin: 0 0 0.08in; } .pl .txt ul, .pl .txt ol { margin: 0 0 0.08in; padding-left: 0.3in; }
-.kpi.hab { flex: none; margin-bottom: 0.08in; } .kpi.hab td { height: 0.36in; } .kpi.hab td:first-child, .kpi.hab th:first-child { width: 2.4in; text-align: left; }
+.kpi.hab { flex: none; margin-bottom: 0.08in; } .kpi.hab td { height: var(--rh, 0.36in); } .kpi.hab td:first-child, .kpi.hab th:first-child { width: 2.4in; text-align: left; }
 .kpi td { border: 1.5px solid #b9c9b5; background: #fff; height: 0.52in; padding: 0 0.08in; }
 .page.fullpic { padding: 0; } .fullpic img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .hdrpic { max-width: 100%; max-height: 3.2in; width: auto; height: auto; object-fit: contain; align-self: center; border-radius: 0.2in; flex: 0 0 auto; }

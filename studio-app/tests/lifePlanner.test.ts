@@ -9,7 +9,7 @@ const words: Record<string, Record<string, string>> = {
   "Goal Thermometer": { intro: "Color it in as you reach each milestone.", goals: "Month 2 | A clear plan in place\nMonth 4 | First goal reached\nMonth 6 | Halfway and proud\nMonth 9 | Habits running on their own\nMonth 12 | The year I pictured" },
   "My 2027 Goals at a Glance": { intro: "The year's goals in one place.", items: "Save for a trip\nWalk three times a week\nCall a friend every Sunday\nFinish one online course\nClear one closet\nTake a weekend off\nRead twelve books\nStart a small side project" },
   "Quarter 1 Plan: January to March": { intro: "Three months, three focus areas.", focus: "Month 1: Set up\nMonth 2: Build the habit\nMonth 3: Check and adjust" },
-  "Habit Tracker: Quarter 1": { intro: "Four weeks, small daily habits.", habits: "Drink water\nMove for 20 minutes\nWrite three lines\nTidy for 10 minutes\nCall or text someone\nScreen-free hour" },
+  "Habit Tracker: Quarter 1": { intro: "Four weeks, small daily habits.", habits: "Drink water\nMove for 20 minutes\nWrite three lines\nTidy for 10 minutes\nCall or text someone\nScreen-free hour\nRead for 15 minutes\nIn bed by 10" },
   "January: Month at a Glance": { intro: "A fresh page and a clear start.", focus: "Small steps, steady month" },
   "January: My Plan": { intro: "Pick what matters and let the rest wait.", focus: "Small steps, steady month" },
   "January: Month Review": { intro: "Look back kindly, then look ahead.", prompts: "What went well this month?\nWhat did I learn?\nWhat will I change?\nWhat will I keep doing?\nWhat am I grateful for?" },
@@ -40,5 +40,7 @@ const base = { title: "Vision Board Planner 2027", subtitle: "A Cut-and-Paste Vi
   ok((feb.match(/class="mc"/g) ?? []).length === 28 && /repeat\(5,1fr\)/.test(feb), "February 2027 has 28 days over 5 rows (starts Monday)");
   const idx = (h: string) => h.split('class="mc off"').length - 1;
   ok(idx(jan) === 11, "January leading and trailing blanks (5 before + 6 after)");
+  ok((html.match(/class="own"/g) ?? []).length === 4, "habit tracker has a blank write-your-own row in each of 4 weeks");
+  ok(/cross one out and write your own/i.test(html), "habit tracker note is printed");
   console.log("life planner: all checks passed");
 })();
