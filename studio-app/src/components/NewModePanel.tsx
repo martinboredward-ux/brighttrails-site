@@ -1,5 +1,5 @@
 import type { Action, Book, Section } from "../types";
-import { PLANNER_PACK, TEEN_JOURNAL_PACK, MEN_JOURNAL_PACK, TEEN_TONE, MEN_TONE, letterPack, numberPack, warmupPack, namePage, certificatePage, type PackItem } from "../../../netlify/lib/templates";
+import { PLANNER_PACK, LIFE_PLANNER_PACK, TEEN_JOURNAL_PACK, MEN_JOURNAL_PACK, TEEN_TONE, MEN_TONE, letterPack, numberPack, warmupPack, namePage, certificatePage, type PackItem } from "../../../netlify/lib/templates";
 import { TooltipButton, Tip } from "./TooltipButton";
 import JobStatus from "./JobStatus";
 import { pathCheck, fiftyWordCheck, cutOffCheck, linkFixes, type LinkFix } from "../utils/gamebook";
@@ -51,6 +51,7 @@ export default function NewModePanel({ book, update, commit, run }: Props) {
         <>
           <p className="hint">A full-color planner: Studio draws the pages (prompts, checklists, thermometer, funnel, sprints, weekly sheet, KPI table, collage canvas, cut-out quote boxes). AI writes only the words. Cut-out sheets are picture pages with a blank back. Remember: KDP prints every page in color for a color interior (see the calculator in Tab 6).</p>
           <div className="flex flex-wrap gap-2">
+            <TooltipButton className="btn" disabled={running} tip="A personal life planner for a dated year: life wheel, look-back pages, three vision board canvases and four cut-out sheets, goals by pillar, quarterly plans, then for each month a dated calendar, a plan page and a review, with a habit tracker every quarter. Studio draws the pages; AI writes only the words. Pages already in the book are skipped." onClick={() => add(LIFE_PLANNER_PACK)}>Insert the 2027 life planner pack ({LIFE_PLANNER_PACK.length} pages)</TooltipButton>
             <TooltipButton className="btn" disabled={running} onClick={() => add(PLANNER_PACK)}>Insert the full 2027 planner pack ({PLANNER_PACK.length} pages)</TooltipButton>
             <TooltipButton className="btn-alt" disabled={running} tip="For pictures you made in ChatGPT that are already finished pages. Each page with a picture is printed as that picture alone, full page, with no heading or notes. Cut-out sheets and template pages are left alone." engine="$0 Free · Runs in your browser" onClick={() => {
               const hit = book.sections.filter((x) => !x.kind && book.images.some((im) => im.sectionId === x.id));

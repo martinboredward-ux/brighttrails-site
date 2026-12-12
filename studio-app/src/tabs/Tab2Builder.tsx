@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { PAGE_APPEARS, SECTION_ROLES, type Action, type Book, type GeneratedImage, type ImageAspect, type PageAppears, type RefKind, type Section, type WidgetKind } from "../types";
 import { appearsOf } from "../utils/fictionExporter";
+import { TEMPLATES } from "../../../netlify/lib/templates";
 import { startJob } from "../api";
 import { PATTERNS, buildActivityPdf, type ImagePage, type Pattern } from "../activityPdf";
 import { fetchImageBlob, copyLibraryToSection } from "../api";
@@ -425,6 +426,15 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                         {book.mode === "planner" && <><option value="written">Written page + its picture (picture above the text)</option><option value="template">Template page (drawn by Studio)</option><option value="picture">Full-page picture (finished page art, printed alone)</option><option value="cutout">Cut-out sheet (picture only, blank back)</option></>}
                         {book.mode === "gamebook" && <option value="detour">Detour page (caution-tape border)</option>}
                       </select>
+                    </label>
+                  )}
+                  {book.mode === "planner" && s.kind === "template" && (
+                    <label className="text-xs text-muted">Template (the page Studio draws)
+                      <select className="field mt-1 !w-auto" value={s.tpl ?? ""} disabled={running} onChange={(e) => setSection(s.id, { tpl: e.target.value || undefined })}>
+                        <option value="">Choose a template…</option>
+                        {TEMPLATES.filter((t) => t.modes.includes("planner")).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                      </select>
+                      {!s.tpl && <span className="mt-0.5 block">Pick one to see its word boxes. Until you do, this page prints as plain text.</span>}
                     </label>
                   )}
                   {s.tpl && <TemplateSection s={s} locked={running} onChange={(p) => setSection(s.id, p)} onFill={() => void run("fill_template", s.id)} />}

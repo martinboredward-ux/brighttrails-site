@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test:cover": "npx --yes esbuild tests/partCover.test.ts --bundle --platform=node --outfile=/tmp/partCover.test.cjs --log-level=error && node /tmp/partCover.test.cjs",
     "test:chapter": "npx --yes esbuild tests/chapterExport.test.ts --bundle --platform=node --outfile=/tmp/chapterExport.test.cjs --log-level=error && node /tmp/chapterExport.test.cjs",
-    "test:matter": "npx --yes esbuild tests/matterMarkdown.test.ts --bundle --platform=node --outfile=/tmp/matterMarkdown.test.cjs --log-level=error && node /tmp/matterMarkdown.test.cjs"
+    "test:matter": "npx --yes esbuild tests/matterMarkdown.test.ts --bundle --platform=node --outfile=/tmp/matterMarkdown.test.cjs --log-level=error && node /tmp/matterMarkdown.test.cjs",
+    "test:planner": "npx --yes esbuild tests/lifePlanner.test.ts --bundle --platform=node --outfile=/tmp/lifePlanner.test.cjs --log-level=error && node /tmp/lifePlanner.test.cjs"
   },
   "dependencies": {
     "docx": "^9.16.1",

@@ -87,6 +87,63 @@ function quotes(s: Section, jr = false): string[] {
   return out;
 }
 
+
+// ---------- life planner pages (dated month, monthly plan, monthly review, life wheel) ----------
+const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DEFAULT_PILLARS = ["Money and Work", "Health and Energy", "Relationships", "Growth and Learning", "Home and Space"];
+/** Month number 0-11 from data.month, else from a month name in the page title; -1 when unknown. */
+function monthIndex(s: Section): number {
+  const n = parseInt(s.data?.month ?? "", 10);
+  if (n >= 1 && n <= 12) return n - 1;
+  return MONTHS_LONG.findIndex((m) => s.title.toLowerCase().includes(m.toLowerCase()));
+}
+const focusLine = (s: Section) => (s.data?.focus ? `<p class="mfocus"><span class="lbl">Focus</span> &nbsp;${esc(s.data.focus)}</p>` : `<p class="mfocus"><span class="lbl">Focus</span> ______________________________</p>`);
+function monthPage(s: Section): string[] {
+  const mi = monthIndex(s), yr = parseInt(s.data?.year ?? "", 10) || 2027;
+  const first = mi < 0 ? 0 : new Date(Date.UTC(yr, mi, 1)).getUTCDay();
+  const count = mi < 0 ? 31 : new Date(Date.UTC(yr, mi + 1, 0)).getUTCDate();
+  const weeks = Math.ceil((first + count) / 7);
+  const cells = Array.from({ length: weeks * 7 }, (_, k) => { const n = k - first + 1; return n >= 1 && n <= count ? `<div class="mc"><b>${mi < 0 ? "" : n}</b></div>` : `<div class="mc off"></div>`; }).join("");
+  const heads = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => `<div>${d}</div>`).join("");
+  const kick = mi < 0 ? undefined : `${yr}`;
+  return [page("pl", `${head(s, kick)}${intro(s)}${focusLine(s)}<div class="mgrid h">${heads}</div><div class="mgrid d" style="grid-template-rows:repeat(${weeks},1fr)">${cells}</div><div class="lbl">Top 3 goals this month</div>${[1, 2, 3].map((n) => `<div class="pri"><span class="box"></span>${n}.</div>`).join("")}`)];
+}
+function monthlyPlan(s: Section): string[] {
+  const todo = Array.from({ length: 12 }, () => `<li><span class="box"></span><span class="wl" style="flex:1"></span></li>`).join("");
+  return [page("pl", `${head(s)}${intro(s)}${focusLine(s)}<div class="lbl">My top 3 goals</div>${[1, 2, 3].map((n) => `<div class="pri"><span class="box"></span>${n}.</div>`).join("")}<div class="lbl big">To do this month</div><ul class="checks">${todo}</ul><div class="two"><div><div class="lbl">I will say yes to</div>${rule(3)}</div><div><div class="lbl">I will say no to</div>${rule(3)}</div></div><div class="lbl">Notes</div>${rule(2)}`)];
+}
+function monthlyReview(s: Section): string[] {
+  const pillars = lines(s.data?.pillars).length ? lines(s.data?.pillars) : DEFAULT_PILLARS;
+  const prompts = lines(s.data?.prompts);
+  const rows = pillars.map((p) => `<tr><td>${esc(p)}</td><td class="rts">${[1, 2, 3, 4, 5].map((n) => `<span class="rt">${n}</span>`).join("")}</td></tr>`).join("");
+  return [page("pl", `${head(s)}${intro(s)}<ol class="prompts">${prompts.map((p) => `<li><b>${esc(p)}</b>${rule(2)}</li>`).join("")}</ol><div class="lbl big">How did each pillar feel this month? Circle 1 (low) to 5 (full)</div><table class="mdt"><tbody>${rows}</tbody></table><div class="lbl">One thing to carry into next month</div>${rule(2)}`)];
+}
+function lifeWheel(s: Section): string[] {
+  const names = (lines(s.data?.pillars).length ? lines(s.data?.pillars) : DEFAULT_PILLARS).slice(0, 8);
+  const n = names.length, cx = 500, cy = 340, R = 300;
+  const fills = ["#f6e3df", "#e3ecd9", "#efe6cf", "#dfe8ee", "#ece1ee", "#f1e4d2", "#e0ebe3", "#eadfe6"];
+  const pt = (a: number, r: number) => [cx + r * Math.cos(a), cy + r * Math.sin(a)] as const;
+  /** Long names break onto two lines so the labels stay inside the page. */
+  const split = (nm: string) => {
+    if (nm.length <= 14 || !nm.includes(" ")) return [nm];
+    const words = nm.split(" "); let best = 1, diff = 1e9;
+    for (let k = 1; k < words.length; k++) { const d = Math.abs(words.slice(0, k).join(" ").length - words.slice(k).join(" ").length); if (d < diff) { diff = d; best = k; } }
+    return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
+  };
+  let svg = "";
+  names.forEach((nm, i) => {
+    const a0 = -Math.PI / 2 + (i / n) * 2 * Math.PI, a1 = -Math.PI / 2 + ((i + 1) / n) * 2 * Math.PI, mid = (a0 + a1) / 2;
+    const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R);
+    svg += `<path d="M${cx} ${cy} L${x0.toFixed(1)} ${y0.toFixed(1)} A${R} ${R} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)} Z" fill="${fills[i % fills.length]}" stroke="#2c3a33" stroke-width="3"/>`;
+    const [lx, ly] = pt(mid, R + 18), c = Math.cos(mid), sn = Math.sin(mid);
+    const anchor = Math.abs(c) < 0.25 ? "middle" : c > 0 ? "start" : "end";
+    const ls = split(nm), y0t = sn > 0.6 ? ly + 14 : sn < -0.6 ? ly - 8 - (ls.length - 1) * 26 : ly - (ls.length - 1) * 13 + 6;
+    svg += `<text text-anchor="${anchor}" class="tt">${ls.map((t, k) => `<tspan x="${lx.toFixed(1)}" y="${(y0t + k * 26).toFixed(1)}">${esc(t)}</tspan>`).join("")}</text>`;
+  });
+  for (let k = 1; k <= 5; k++) svg += `<circle cx="${cx}" cy="${cy}" r="${(R * k) / 5}" fill="none" stroke="#9db4a0" stroke-width="2" stroke-dasharray="6 6"/>` + `<text x="${cx + 5}" y="${(cy - (R * k) / 5 + 16).toFixed(0)}" class="ts">${k * 2}</text>`;
+  return [page("pl", `${head(s)}${intro(s)}<div class="wheel"><svg viewBox="0 0 1000 700" width="100%" style="max-height:5.8in">${svg}</svg></div><p class="hint">Shade each slice from the center out: 2 is nearly empty, 10 is full.</p><div class="lbl big">Which slice needs the most care in 2027?</div>${rule(2)}`)];
+}
+
 // ---------- preschool letter spreads ----------
 const INK = "#2c3a33";
 const ARROW = (x: number, y: number, ang: number, k = 1) => `<polygon points="0,${-7 * k} ${14 * k},0 0,${7 * k}" transform="translate(${x.toFixed(0)} ${y.toFixed(0)}) rotate(${ang.toFixed(0)})" fill="#e2603c"/>`;
@@ -326,6 +383,9 @@ h1,h2,h3,.kick,.lbl,.mh,.bigl,.trcue { font-family: 'Fredoka','Nunito',sans-seri
 .hdrpic { max-width: 100%; max-height: 3.2in; width: auto; height: auto; object-fit: contain; align-self: center; border-radius: 0.2in; flex: 0 0 auto; }
 .canvas { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 0.14in; border: 3px dashed #c9a24b; border-radius: 0.2in; padding: 0.14in; background: #fff; }
 .zone { border: 2px dotted #b9c9b5; border-radius: 0.14in; padding: 0.08in; } .zone span { font: 600 12pt Fredoka, sans-serif; color: #8a6d1f; }
+.mfocus { font-size: 12.5pt; margin: 0; } .mgrid { display: grid; grid-template-columns: repeat(7,1fr); gap: 0.04in; } .mgrid.h div { background: #b9c9b5; text-align: center; font: 600 10.5pt Fredoka, sans-serif; padding: 0.04in; border-radius: 0.06in; } .mgrid.d { flex: 1; } .mc { background: #fff; border: 1.5px solid #b9c9b5; border-radius: 0.06in; padding: 0.04in 0.06in; font: 700 11pt Nunito, sans-serif; color: #55645b; } .mc.off { background: transparent; border-color: transparent; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25in; } .wheel { flex: 1; display: flex; justify-content: center; align-items: center; }
+.rts { white-space: nowrap; } .rt { display: inline-flex; align-items: center; justify-content: center; width: 0.3in; height: 0.3in; border: 1.5px solid #c9a24b; border-radius: 50%; line-height: 1; margin: 0 0.06in; vertical-align: middle; font: 600 10.5pt Fredoka, sans-serif; color: #8a6d1f; background: #fff; }
 .qboxes { column-count: 2; column-gap: 0.28in; flex: 1; }
 .qb { break-inside: avoid; margin: 0 0 0.26in; border-radius: 0.2in; padding: 0.16in 0.2in; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15; position: relative; box-shadow: inset 0 0 0 3px rgba(255,255,255,.6); outline: 1.2px dashed #b9a98a; outline-offset: 5px; }
 .qg { font-size: 12pt; opacity: .7; margin-bottom: 0.04in; }
@@ -401,6 +461,10 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
     }
     switch (baseTpl(s.tpl)) {
       case "jhabit": body.push(...habit(s)); break;
+      case "month": body.push(...monthPage(s)); break;
+      case "mplan": body.push(...monthlyPlan(s)); break;
+      case "mreview": body.push(...monthlyReview(s)); break;
+      case "wheel": body.push(...lifeWheel(s)); break;
       case "guided": body.push(...guided(s)); break;
       case "checklist": body.push(...checklist(s)); break;
       case "thermometer": body.push(...thermometer(s)); break;

@@ -36,6 +36,16 @@ export const TEMPLATES: TplDef[] = [
     fields: [{ key: "intro", label: "Instruction (1-2 sentences)", lines: 2, hint: "Glue your cut-outs here" }, { key: "zones", label: "Zone labels (one per line, up to 6)", lines: 5, hint: "Health" }] },
   { id: "jquotes", label: "Affirmation boxes (cut-out)", modes: ["planner"], ai: "12 short affirmation lines for cut-out boxes, one per line. Mix 1-3 word labels with short phrases under 9 words. Match the reader and voice in the Style Bible: real and grounded, never cheesy, never childish, no clinical claims.",
     fields: [{ key: "lines", label: "Affirmations (one per line)", lines: 8, hint: "I keep my word." }] },
+  { id: "jthermo", label: "Goal thermometer (personal)", modes: ["planner"], ai: "A personal goal thermometer: 5 milestones from small to big, each formatted as 'milestone | what it means', for example 'Month 3 | First savings goal reached'. Plain, real and encouraging. Match the reader and voice in the Style Bible.",
+    fields: [{ key: "intro", label: "Intro (1 sentence)", lines: 2, hint: "Short intro" }, { key: "goals", label: "Milestones (milestone | meaning, one per line)", lines: 6, hint: "Month 3 | First savings goal reached" }] },
+  { id: "month", label: "Month at a glance (dated calendar)", modes: ["planner"], ai: "A month planning page: a one-sentence intro for the month named in the page title, and a short monthly focus phrase (2 to 5 words). Match the reader and voice in the Style Bible.",
+    fields: [{ key: "intro", label: "Intro (1 sentence)", lines: 2, hint: "Short intro under the month" }, { key: "focus", label: "Focus for the month (2 to 5 words)", lines: 1, hint: "Small steps, steady month" }] },
+  { id: "mplan", label: "Monthly plan page (goals, to-dos, yes and no)", modes: ["planner"], ai: "A monthly plan page for the month named in the page title: a one-sentence intro and a short monthly focus phrase (2 to 5 words). The page itself is blank fill-in lines. Match the reader and voice in the Style Bible.",
+    fields: [{ key: "intro", label: "Intro (1 sentence)", lines: 2, hint: "Short intro" }, { key: "focus", label: "Focus for the month (2 to 5 words)", lines: 1, hint: "Finish what I start" }] },
+  { id: "mreview", label: "Monthly review (pillar check-in)", modes: ["planner"], ai: "A monthly review page: a one-sentence intro and 5 short reflection prompts, one per line (wins, lessons, what to change, what to keep, what I am grateful for), each under 12 words. Match the reader and voice in the Style Bible.",
+    fields: [{ key: "intro", label: "Intro (1 sentence)", lines: 2, hint: "Short intro" }, { key: "prompts", label: "Prompts (one per line, 5 lines)", lines: 6, hint: "What went well this month?" }] },
+  { id: "wheel", label: "Life wheel (five pillars)", modes: ["planner"], ai: "A life wheel page: a one-sentence instruction for shading each slice of the wheel from the center (1) to the edge (10) to show how full that part of life feels right now. Match the reader and voice in the Style Bible.",
+    fields: [{ key: "intro", label: "Instruction (1-2 sentences)", lines: 2, hint: "Shade each slice from the center to show how full it feels." }] },
   { id: "letter", label: "Letter spread (A + B)", modes: ["tracing"], ai: "For one letter of a preschool tracing book (ages 4-6): a one-sentence story cue (under 14 words) about the book's mascot (named in the Style Bible) acting out the letter, and a calm parent prompt of at most 2 sentences (under 30 words). The page already lists the numbered stroke steps next to the picture, so do not list them again; the cue is just a friendly line. If you mention a direction, use ONLY these phrases: Pull down, Slide right, Hop over, Loop around.",
     fields: [{ key: "cue", label: "Story cue (1 sentence)", lines: 2, hint: "The mascot pulls down a long line for the letter." }, { key: "parent", label: "Parent prompt (max 2 sentences)", lines: 2, hint: "Trace with your finger first." }] },
   { id: "number", label: "Number spread (1-10)", modes: ["tracing"], ai: "For one number (1 to 10) of a preschool tracing book (ages 4-6): a one-sentence story cue (under 14 words) about the book's mascot counting that many small things, and a calm parent prompt of at most 2 sentences (under 30 words). The page already lists the numbered stroke steps and a counting box, so do not list the steps again. If you mention a direction, use ONLY: Pull down, Slide right, Hop over, Loop around.",
@@ -48,7 +58,7 @@ export const TEMPLATES: TplDef[] = [
     fields: [{ key: "cue", label: "Congratulation line (1 sentence)", lines: 2, hint: "You traced every letter and number. Hooray!" }] },
 ];
 /** Journal template ids that reuse a planner layout (only the AI wording differs). */
-export const TPL_ALIAS: Record<string, string> = { jprompt: "guided", jchecklist: "checklist", jweekly: "weekly", jsprint: "sprint", jcollage: "collage", jquotes: "quotes" };
+export const TPL_ALIAS: Record<string, string> = { jprompt: "guided", jchecklist: "checklist", jweekly: "weekly", jsprint: "sprint", jcollage: "collage", jquotes: "quotes", jthermo: "thermometer" };
 export const baseTpl = (id?: string) => (id ? TPL_ALIAS[id] ?? id : id);
 export const tplDef = (id?: string) => TEMPLATES.find((t) => t.id === id);
 /** Template pages that carry a mascot picture (Art pack, checks). */
@@ -76,6 +86,53 @@ export const PLANNER_PACK: PackItem[] = [
   { title: "Cut-Out Sheet 3: Quote Boxes", tpl: "quotes", kind: "template", summary: "Affirmation boxes to cut out." },
   { title: "Cut-Out Sheet 4: Photo Tiles", kind: "cutout", summary: "Full-color cut-out photo tiles for the vision board, single-sided." },
 ];
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** The five life pillars used by the life wheel, the vision canvases and the monthly review. */
+export const LIFE_PILLARS = ["Money and Work", "Health and Energy", "Relationships", "Growth and Learning", "Home and Space"];
+
+/** Personal "life planner" pack for a dated 2027 planner: look back, vision board, goals, then 12 months (calendar, plan, review) and four habit trackers. Words are filled by AI afterwards; Studio draws every page. */
+export const LIFE_PLANNER_PACK: PackItem[] = (() => {
+  const t = (title: string, tpl: string, summary: string, data?: Record<string, string>): PackItem => ({ title, tpl, kind: "template", summary, ...(data ? { data } : {}) });
+  const out: PackItem[] = [
+    // Part 1: look back and see clearly
+    t("Start Here: My 2027", "jprompt", "A welcome from Maya and a few quick questions to set the year in motion."),
+    t("My Life Wheel", "wheel", "Shade each of the five pillars to see how full life feels right now.", { pillars: LIFE_PILLARS.join("\n") }),
+    t("2026: Wins and Lessons", "jprompt", "Look back at 2026: what worked, what to carry forward."),
+    t("What Matters Most to Me", "jprompt", "Name the values that guide 2027."),
+    t("My Ideal Day", "jprompt", "Describe an ordinary good day one year from now."),
+    t("Three Years From Now", "jprompt", "A simple picture of where life is heading."),
+    t("My Word for 2027", "jprompt", "Choose one word to guide the year."),
+    // Part 2: vision board
+    t("Vision Board Canvas 1", "jcollage", "Glue your cut-outs here: the year ahead.", { intro: "Cut out the pictures and words that feel like your year, then glue them into each part of the board.", zones: [...LIFE_PILLARS, "Joy and Fun"].join("\n") }),
+    t("Vision Board Canvas 2", "jcollage", "Glue your cut-outs here: how I want to feel.", { intro: "Choose pictures and words that show how you want to feel this year, and glue them in.", zones: "Joy\nCalm\nStrength\nConfidence\nRest" }),
+    t("Vision Board Canvas 3", "jcollage", "Glue your cut-outs here: places, people and moments.", { intro: "Add the places, people and moments you want more of in 2027.", zones: "Places\nPeople\nMoments\nThings I will try" }),
+    { title: "Cut-Out Sheet 1: Icons & Badges", kind: "cutout", summary: "Full-color cut-out icons and badges, single-sided." },
+    { title: "Cut-Out Sheet 2: Thermometers & Banners", kind: "cutout", summary: "Full-color cut-out progress thermometers and banners, single-sided." },
+    t("Cut-Out Sheet 3: Quote Boxes", "jquotes", "Affirmation boxes to cut out."),
+    { title: "Cut-Out Sheet 4: Photo Tiles", kind: "cutout", summary: "Full-color cut-out photo tiles for the vision board, single-sided." },
+    // Part 3: goals
+    ...LIFE_PILLARS.map((p) => t(`Goals: ${p}`, "jprompt", `Set two or three goals for ${p.toLowerCase()} in 2027.`)),
+    t("My 2027 Goals at a Glance", "jchecklist", "The year's goals in one place."),
+    t("Goal Thermometer", "jthermo", "Color it in as you reach each milestone."),
+    t("Quarter 1 Plan: January to March", "jsprint", "Quarter one focus."),
+    t("Quarter 2 Plan: April to June", "jsprint", "Quarter two focus."),
+    t("Quarter 3 Plan: July to September", "jsprint", "Quarter three focus."),
+    t("Quarter 4 Plan: October to December", "jsprint", "Quarter four focus."),
+    t("Milestone Checklist 1", "jchecklist", "First half of the year's milestones."),
+    t("Milestone Checklist 2", "jchecklist", "Second half of the year's milestones."),
+  ];
+  // Part 4: month by month, with a habit tracker after each quarter
+  MONTH_NAMES.forEach((m, i) => {
+    out.push(
+      t(`${m}: Month at a Glance`, "month", `Dated 2027 calendar for ${m}.`, { month: String(i + 1), year: "2027" }),
+      t(`${m}: My Plan`, "mplan", `Goals, to-dos and what I say yes and no to in ${m}.`, { month: String(i + 1), year: "2027" }),
+      t(`${m}: Month Review`, "mreview", `Look back on ${m}.`, { month: String(i + 1), year: "2027" }),
+    );
+    if (i % 3 === 2) out.push(t(`Habit Tracker: Quarter ${(i + 1) / 3}`, "jhabit", `Track small daily habits for four weeks, quarter ${(i + 1) / 3}.`));
+  });
+  return out;
+})();
 
 
 /** Journal packs. Studio draws the pages; Fill the words writes them in the voice of the tone notes (copied into the Style Bible when it is empty). */
