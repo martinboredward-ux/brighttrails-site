@@ -1,5 +1,12 @@
 import type { WidgetKind } from "../types";
 
+/** Which settings each widget offers on the page. */
+export const WIDGET_SETTINGS: Partial<Record<WidgetKind, { count?: { label: string; min: number; max: number }; seed: boolean }>> = {
+  tracing: { count: { label: "Stars to count", min: 1, max: 10 }, seed: true },
+  dots: { count: { label: "Number of dots", min: 8, max: 60 }, seed: true },
+  mapgrid: { seed: true }, steps: { seed: true }, dotmarker: { seed: true },
+};
+
 export const WIDGETS: { id: WidgetKind; label: string }[] = [
   { id: "wordbank", label: "Word Bank (default)" },
   { id: "compass", label: "Compass Rose Labeling (N/E/S/W)" },
@@ -29,7 +36,7 @@ ${box(cx, 28)}${box(cx + 168, cy)}${box(cx, 316)}${box(cx - 168, cy)}
 <text x="10" y="42" font-size="12" ${F}>Hint: N is up. E is on the right.</text>`, 345);
 }
 
-function mapgrid(seed: number): string {
+function mapgrid(seed: number): { svg: string; answer: string } {
   const r = rnd(seed + 1);
   const x0 = 50, y0 = 40, cell = 58;
   const symbols = [
@@ -46,10 +53,11 @@ function mapgrid(seed: number): string {
   g += [1, 2, 3, 4].map((n, i) => `<text x="${x0 - 14}" y="${y0 + i * cell + cell / 2 + 6}" text-anchor="middle" font-size="17" font-weight="600" ${F}>${n}</text>`).join("");
   g += at.map((p, i) => symbols[i](x0 + p.c * cell + cell / 2, y0 + p.rw * cell + cell / 2)).join("");
   const key = symbols.map((s, i) => `<g>${s(318, 66 + i * 52)}<text x="350" y="${72 + i * 52}" font-size="14" ${F}>= </text><line x1="372" y1="${74 + i * 52}" x2="570" y2="${74 + i * 52}" stroke="#000" stroke-width="2"/></g>`).join("");
-  return wrap(`${g}<text x="318" y="30" font-size="16" font-weight="600" ${F}>MAP KEY: name each symbol</text>${key}<text x="50" y="305" font-size="14" ${F}>Which square has the star? ______</text>`);
+  const svg = wrap(`${g}<text x="318" y="30" font-size="16" font-weight="600" ${F}>MAP KEY: name each symbol</text>${key}<text x="50" y="305" font-size="14" ${F}>Which square has the star? ______</text>`);
+  return { svg, answer: `Square with the star: ${"ABCD"[at[0].c]}${at[0].rw + 1}` };
 }
 
-function steps(seed: number): string {
+function steps(seed: number): { svg: string; answer: string } {
   const r = rnd(seed + 7);
   const n = 5, x0 = 40, y0 = 30, cell = 52;
   let cx = 0, cy = 0; const seq: string[] = [];
@@ -65,11 +73,12 @@ function steps(seed: number): string {
   const start = `<circle cx="${x0 + cell / 2}" cy="${y0 + cell / 2}" r="16" fill="#000"/><text x="${x0 + cell / 2}" y="${y0 + cell / 2 + 6}" text-anchor="middle" font-size="16" font-weight="700" fill="#fff" ${F}>S</text>`;
   const gx = x0 + cx * cell + cell / 2, gy = y0 + cy * cell + cell / 2;
   const goal = `<polygon points="${gx},${gy - 18} ${gx + 5},${gy - 6} ${gx + 18},${gy - 6} ${gx + 8},${gy + 3} ${gx + 12},${gy + 16} ${gx},${gy + 8} ${gx - 12},${gy + 16} ${gx - 8},${gy + 3} ${gx - 18},${gy - 6} ${gx - 5},${gy - 6}" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
-  return wrap(`${g}${start}${goal}<text x="330" y="52" font-size="16" font-weight="600" ${F}>Follow the steps:</text><text x="330" y="104" font-size="30" letter-spacing="4" ${F}>${seq.join(" ")}</text><text x="330" y="150" font-size="15" ${F}>Start at S. One box per arrow.</text><text x="330" y="176" font-size="15" ${F}>Draw your path.</text><text x="330" y="222" font-size="15" ${F}>Do you end on the star?</text>`, 300);
+  const svg = wrap(`${g}${start}${goal}<text x="330" y="52" font-size="16" font-weight="600" ${F}>Follow the steps:</text><text x="330" y="104" font-size="30" letter-spacing="4" ${F}>${seq.join(" ")}</text><text x="330" y="150" font-size="15" ${F}>Start at S. One box per arrow.</text><text x="330" y="176" font-size="15" ${F}>Draw your path.</text><text x="330" y="222" font-size="15" ${F}>Do you end on the star?</text>`, 300);
+  return { svg, answer: `The path ends on the star: ${cx} across and ${cy} down from S` };
 }
 
-function dots(seed: number): string {
-  const N = 30, cx = 300, cy = 165, ph = seed * 1.3;
+function dots(seed: number, count?: number): string {
+  const N = count && count >= 8 ? Math.min(60, Math.round(count)) : 30, cx = 300, cy = 165, ph = seed * 1.3;
   const pts = Array.from({ length: N }, (_, i) => {
     const t = (i / N) * Math.PI * 2;
     const rad = 1 + 0.28 * Math.sin(3 * t + ph) + 0.12 * Math.sin(5 * t);
@@ -79,7 +88,7 @@ function dots(seed: number): string {
     const dx = p.x - cx, dy = p.y - cy, l = Math.hypot(dx, dy) || 1;
     return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="#000"/><text x="${(p.x + (dx / l) * 16).toFixed(1)}" y="${(p.y + (dy / l) * 16 + 5).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="600" ${F}>${i + 1}</text>`;
   }).join("");
-  return wrap(`${el}<text x="10" y="22" font-size="14" ${F}>Connect the dots from 1 to 30.</text>`, 330);
+  return wrap(`${el}<text x="10" y="22" font-size="14" ${F}>Connect the dots from 1 to ${N}.</text>`, 330);
 }
 
 export const tracingCount = (seed: number, count?: number): number => (count && count >= 1 ? Math.min(10, Math.round(count)) : 3 + Math.floor(rnd(seed + 3)() * 6));
@@ -127,9 +136,9 @@ export function suggestWidget(s: { title: string; summary: string; draft: string
 export function widgetSvg(kind: WidgetKind | undefined, seed: number, count?: number): string {
   switch (kind) {
     case "compass": return compass();
-    case "mapgrid": return mapgrid(seed);
-    case "steps": return steps(seed);
-    case "dots": return dots(seed);
+    case "mapgrid": return mapgrid(seed).svg;
+    case "steps": return steps(seed).svg;
+    case "dots": return dots(seed, count);
     case "tracing": return tracing(seed, count);
     case "dotmarker": return dotmarker(seed);
     default: return "";
@@ -138,7 +147,10 @@ export function widgetSvg(kind: WidgetKind | undefined, seed: number, count?: nu
 
 /** The answer a widget needs in the Answer Key, or "" when it has none. */
 export function widgetAnswer(kind: WidgetKind | undefined, seed: number, count?: number): string {
-  return kind === "tracing" ? `Count the stars: ${tracingCount(seed, count)}` : "";
+  if (kind === "tracing") return `Count the stars: ${tracingCount(seed, count)}`;
+  if (kind === "mapgrid") return mapgrid(seed).answer;
+  if (kind === "steps") return steps(seed).answer;
+  return "";
 }
 
 export const RANKS: { id: 0 | 1 | 2 | 3; label: string }[] = [

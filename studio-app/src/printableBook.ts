@@ -533,7 +533,13 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   }
 
   // Answer key, six sections to a page.
-  const keyed = book.sections.map((s, i) => ({ s, i, key: [parts[i].ANSWER_KEY, (!puzzles.get(s.id) && !/\bstars?\b/i.test(parts[i].ANSWER_KEY || "")) ? widgetAnswer(s.widget, s.widgetSeed ?? i, s.widgetCount) : "", s.doodleAnswer?.trim() ? `**Bonus doodle:** ${s.doodleAnswer.trim()}` : ""].filter(Boolean).join("\n\n") })).filter((x) => x.key && !x.s.skipPassport);
+  const widgetKey = (s: Section, i: number) => {
+    const have = parts[i].ANSWER_KEY || "";
+    const ans = puzzles.get(s.id) ? "" : widgetAnswer(s.widget, s.widgetSeed ?? i, s.widgetCount);
+    if (!ans || have.toLowerCase().includes(ans.toLowerCase()) || (s.widget === "tracing" && /\bstars?\b/i.test(have))) return "";
+    return ans;
+  };
+  const keyed = book.sections.map((s, i) => ({ s, i, key: [parts[i].ANSWER_KEY, widgetKey(s, i), s.doodleAnswer?.trim() ? `**Bonus doodle:** ${s.doodleAnswer.trim()}` : ""].filter(Boolean).join("\n\n") })).filter((x) => x.key && !x.s.skipPassport);
   for (let c = 0; c < keyed.length; c += 6) {
     const chunk = keyed.slice(c, c + 6);
     add(`<section class="page">

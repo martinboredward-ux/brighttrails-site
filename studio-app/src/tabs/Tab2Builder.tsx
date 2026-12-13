@@ -9,7 +9,7 @@ import { blobToImage } from "../imageTools";
 import { buildPrintableBook, parseTagged } from "../printableBook";
 import { defaultScenePrompt, mascotName } from "../imagePrompts";
 import { CLEAN_RULES, formatFor, isTaggedMode } from "../draftFormat";
-import { WIDGETS, RANKS, suggestWidget } from "../utils/activitySvgWidgets";
+import { WIDGETS, WIDGET_SETTINGS, RANKS, suggestWidget } from "../utils/activitySvgWidgets";
 import { buildDocx, buildPrintInterior } from "../utils/nonfictionExporter";
 import DraftEditor from "../components/DraftEditor";
 import ChapterWorkbench, { type SaveStatus } from "../components/ChapterWorkbench";
@@ -477,13 +477,21 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                         <select className="field mt-1" value={s.widget ?? "wordbank"} onChange={(e) => setSection(s.id, { widget: e.target.value as WidgetKind })}>
                           {WIDGETS.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
                         </select>
-                        {(s.widget ?? "wordbank") === "tracing" && (
-                          <span className="mt-1 flex flex-wrap items-center gap-2">
-                            Stars to count
-                            <input type="number" min={1} max={10} className="field !w-20" value={s.widgetCount ?? ""} placeholder="auto" onChange={(e) => setSection(s.id, { widgetCount: e.target.value ? Math.max(1, Math.min(10, Number(e.target.value))) : undefined })} />
-                            <span>Blank = chosen for you. The count is added to the Answer Key.</span>
-                          </span>
-                        )}
+                        {(() => {
+                          const cfg = WIDGET_SETTINGS[s.widget ?? "wordbank"];
+                          if (!cfg) return null;
+                          const idx = book.sections.findIndex((x) => x.id === s.id);
+                          return (
+                            <span className="mt-1 flex flex-wrap items-center gap-2">
+                              {cfg.count && <>{cfg.count.label}
+                                <input type="number" min={cfg.count.min} max={cfg.count.max} className="field !w-20" title="Leave blank and Studio chooses the number for you." value={s.widgetCount ?? ""} placeholder="auto" onChange={(e) => setSection(s.id, { widgetCount: e.target.value ? Math.max(cfg.count!.min, Math.min(cfg.count!.max, Number(e.target.value))) : undefined })} /></>}
+                              {cfg.seed && <>Drawing number
+                                <input type="number" min={0} max={999} className="field !w-20" title="Each number gives a different drawing. Blank keeps the one chosen from the page position. Once you pick a number, this page keeps its drawing even if pages move." value={s.widgetSeed ?? ""} placeholder={String(idx)} onChange={(e) => setSection(s.id, { widgetSeed: e.target.value === "" ? undefined : Math.max(0, Math.min(999, Math.round(Number(e.target.value)))) })} />
+                                <button type="button" className="underline" title="Try the next drawing" onClick={() => setSection(s.id, { widgetSeed: ((s.widgetSeed ?? idx) + 1) % 1000 })}>Different drawing</button></>}
+                              {["tracing", "mapgrid", "steps"].includes(s.widget ?? "") && <span>The answer goes into the Answer Key.</span>}
+                            </span>
+                          );
+                        })()}
                         {(() => {
                           const sug = suggestWidget(s);
                           if (!sug || (s.widget ?? "wordbank") === sug) return null;
