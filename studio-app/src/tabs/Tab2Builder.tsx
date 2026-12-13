@@ -477,6 +477,13 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                         <select className="field mt-1" value={s.widget ?? "wordbank"} onChange={(e) => setSection(s.id, { widget: e.target.value as WidgetKind })}>
                           {WIDGETS.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
                         </select>
+                        {(s.widget ?? "wordbank") === "tracing" && (
+                          <span className="mt-1 flex flex-wrap items-center gap-2">
+                            Stars to count
+                            <input type="number" min={1} max={10} className="field !w-20" value={s.widgetCount ?? ""} placeholder="auto" onChange={(e) => setSection(s.id, { widgetCount: e.target.value ? Math.max(1, Math.min(10, Number(e.target.value))) : undefined })} />
+                            <span>Blank = chosen for you. The count is added to the Answer Key.</span>
+                          </span>
+                        )}
                         {(() => {
                           const sug = suggestWidget(s);
                           if (!sug || (s.widget ?? "wordbank") === sug) return null;

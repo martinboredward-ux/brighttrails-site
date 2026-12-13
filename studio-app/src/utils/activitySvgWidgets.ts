@@ -82,8 +82,9 @@ function dots(seed: number): string {
   return wrap(`${el}<text x="10" y="22" font-size="14" ${F}>Connect the dots from 1 to 30.</text>`, 330);
 }
 
-function tracing(seed: number): string {
-  const r = rnd(seed + 3);
+export const tracingCount = (seed: number, count?: number): number => (count && count >= 1 ? Math.min(10, Math.round(count)) : 3 + Math.floor(rnd(seed + 3)() * 6));
+
+function tracing(seed: number, countOverride?: number): string {
   let rows = "";
   for (let i = 0; i < 3; i++) {
     const y = 42 + i * 52, amp = i === 0 ? 0 : 14 + i * 3;
@@ -91,7 +92,7 @@ function tracing(seed: number): string {
     for (let x = 50; x < 550; x += 50) d += amp ? ` q 12.5 ${-amp} 25 0 t 25 0` : ` L ${x + 50} ${y}`;
     rows += `<circle cx="50" cy="${y}" r="7" fill="#000"/><path d="${d}" fill="none" stroke="#000" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round"/><text x="570" y="${y + 6}" font-size="22" ${F}>→</text>`;
   }
-  const count = 3 + Math.floor(r() * 6);
+  const count = tracingCount(seed, countOverride);
   const star = (x: number, y: number) => `<polygon points="${x},${y - 14} ${x + 4},${y - 4} ${x + 14},${y - 4} ${x + 6},${y + 3} ${x + 9},${y + 13} ${x},${y + 7} ${x - 9},${y + 13} ${x - 6},${y + 3} ${x - 14},${y - 4} ${x - 4},${y - 4}" fill="#fff" stroke="#000" stroke-width="2.5"/>`;
   const stars = Array.from({ length: count }, (_, i) => star(60 + i * 42, 238)).join("");
   return wrap(`${rows}<text x="10" y="205" font-size="15" font-weight="600" ${F}>Count the stars:</text>${stars}<text x="400" y="244" font-size="16" ${F}>How many?</text><rect x="490" y="218" width="70" height="40" rx="10" fill="#fff" stroke="#000" stroke-width="3"/>`, 280);
@@ -123,16 +124,21 @@ export function suggestWidget(s: { title: string; summary: string; draft: string
 }
 
 /** Crisp inline SVG puzzle for one worksheet. Black on white, so it prints cleanly. Returns "" for the word bank. */
-export function widgetSvg(kind: WidgetKind | undefined, seed: number): string {
+export function widgetSvg(kind: WidgetKind | undefined, seed: number, count?: number): string {
   switch (kind) {
     case "compass": return compass();
     case "mapgrid": return mapgrid(seed);
     case "steps": return steps(seed);
     case "dots": return dots(seed);
-    case "tracing": return tracing(seed);
+    case "tracing": return tracing(seed, count);
     case "dotmarker": return dotmarker(seed);
     default: return "";
   }
+}
+
+/** The answer a widget needs in the Answer Key, or "" when it has none. */
+export function widgetAnswer(kind: WidgetKind | undefined, seed: number, count?: number): string {
+  return kind === "tracing" ? `Count the stars: ${tracingCount(seed, count)}` : "";
 }
 
 export const RANKS: { id: 0 | 1 | 2 | 3; label: string }[] = [

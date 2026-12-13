@@ -2,7 +2,7 @@ import { customCopyright } from "./utils/copyrightText";
 import type { Book, Section } from "./types";
 import { fetchImageBlob } from "./api";
 import { trimDims, trimLabel } from "./utils/trims";
-import { rankText, widgetSvg } from "./utils/activitySvgWidgets";
+import { rankText, widgetSvg, widgetAnswer } from "./utils/activitySvgWidgets";
 import { MATTER_CSS, matterPages } from "./utils/matter";
 
 export interface PrintableOptions {
@@ -482,7 +482,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
 
     // Page 3: the child's explorer worksheet.
     const pz = puzzles.get(s.id);
-    const svg = pz ? "" : widgetSvg(s.widget, i);
+    const svg = pz ? "" : widgetSvg(s.widget, s.widgetSeed ?? i, s.widgetCount);
     const bank = wordList(p.WORD_BANK);
     const hasPic = !!(svg || pz);
     if (p.WORKSHEET_BODY || p.WORKSHEET_INSTRUCTIONS || bank.length || svg || pz || p.BONUS_DOODLE) {
@@ -533,7 +533,7 @@ export async function buildPrintableBook(book: Book, opts: PrintableOptions): Pr
   }
 
   // Answer key, six sections to a page.
-  const keyed = book.sections.map((s, i) => ({ s, i, key: [parts[i].ANSWER_KEY, s.doodleAnswer?.trim() ? `**Bonus doodle:** ${s.doodleAnswer.trim()}` : ""].filter(Boolean).join("\n\n") })).filter((x) => x.key && !x.s.skipPassport);
+  const keyed = book.sections.map((s, i) => ({ s, i, key: [parts[i].ANSWER_KEY, (!puzzles.get(s.id) && !/\bstars?\b/i.test(parts[i].ANSWER_KEY || "")) ? widgetAnswer(s.widget, s.widgetSeed ?? i, s.widgetCount) : "", s.doodleAnswer?.trim() ? `**Bonus doodle:** ${s.doodleAnswer.trim()}` : ""].filter(Boolean).join("\n\n") })).filter((x) => x.key && !x.s.skipPassport);
   for (let c = 0; c < keyed.length; c += 6) {
     const chunk = keyed.slice(c, c + 6);
     add(`<section class="page">
