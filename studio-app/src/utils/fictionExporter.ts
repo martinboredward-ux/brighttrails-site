@@ -27,14 +27,18 @@ const inlineHtml = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, "$1").replace
 /** Matter pages keep **bold** (island facts, glossary terms) and *italics*. */
 const bareTitle = (t: string) => t.replace(/^(chapter|scene)\s*\d+\s*[:.\-—–]\s*/i, "").trim();
 
-/** Reads prose: a blank line starts a new paragraph, a line of * * * (or --- or #) is a scene break. Headings are dropped. */
+/** Reads prose: a blank line starts a new paragraph (and so does every line break when the text was pasted one paragraph per line), a line of * * * (or --- or #) is a scene break. Headings are dropped. */
 export function parseFiction(text: string): Piece[] {
   const out: Piece[] = [];
   let para: string[] = [];
   const flush = () => { if (para.length) { out.push({ t: "p", text: para.join(" ") }); para = []; } };
-  for (const raw of (text || "").split("\n")) {
+  const lines = (text || "").split("\n");
+  // Text copied from a document often has one paragraph per line with no blank lines between. A hard-wrapped draft never has a line this long, so a long line means every line break is a paragraph break.
+  const oneLinePerParagraph = lines.some((x) => x.trim().length > 160);
+  for (const raw of lines) {
     const l = raw.trim();
     if (!l) { flush(); continue; }
+    if (oneLinePerParagraph && !/^((\*|-|_|#|•)\s*){3,}$|^#$/.test(l) && !/^#{1,6}\s/.test(l)) flush();
     if (/^((\*|-|_|#|•)\s*){3,}$|^#$/.test(l)) { flush(); if (out.length && out[out.length - 1].t !== "break") out.push({ t: "break" }); continue; }
     if (/^#{1,6}\s/.test(l)) { flush(); continue; }
     para.push(l.replace(/^>\s?/, ""));
