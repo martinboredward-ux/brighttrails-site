@@ -48,6 +48,9 @@ export function parseFiction(text: string): Piece[] {
   return out;
 }
 
+/** A first line of a chapter written wholly in *asterisks* is an epigraph: it prints centred in italics and the story's first paragraph keeps its drop cap. */
+const isEpigraph = (t: string) => /^\*[^*\s][^*]*\*$/.test(t.trim());
+
 /** Unnumbered front or back matter: a section titled "Front: Map of Hollin" or "Back: Glossary". */
 const MATTER = /^(front|back)\s*:\s*\S/i;
 /** Set by novelLayout.ts (which measures text in the browser): how many blank pages the right-hand-start option must add before the contents and before the story. */
@@ -198,6 +201,7 @@ export function buildFictionInterior(master: Book, part?: PartKey): string {
     let html = "", fresh = true;
     for (const p of pieces) {
       if (p.t === "break") { html += `<p class="sb">*&nbsp;&nbsp;*&nbsp;&nbsp;*</p>`; fresh = true; continue; }
+      if (fresh && isEpigraph(p.text)) { html += `<p class="epl">${inlineHtml(p.text)}</p>`; continue; }
       html += `<p${fresh ? ' class="first"' : ""}>${inlineHtml(p.text)}</p>`;
       fresh = false;
     }
@@ -289,6 +293,7 @@ p { margin: 0; text-indent: 0.28in; text-align: justify; hyphens: auto; orphans:
 p.first, p.sb + p { text-indent: 0; }
 p.first::first-letter { initial-letter: 2; }
 p.sb { text-indent: 0; text-align: center; margin: 0.18in 0; letter-spacing: 2px; break-after: avoid; }
+p.epl { text-indent: 0; text-align: center; font-style: italic; margin: 0 0 0.22in; }
 .end { text-align: center; margin-top: 0.4in; font-style: italic; }
 @media screen { body { background: #e9e9e9; } section { background: #fff; max-width: ${w}in; margin: 12px auto; padding: 0.8in; } }
 @media print { .tip { display: none; } }
@@ -389,6 +394,7 @@ export async function buildFictionDocx(master: Book, part?: PartKey): Promise<Bl
     let fresh = true;
     for (const p of c.pieces) {
       if (p.t === "break") { out.push(center("*   *   *", 24, { before: 200, after: 200 })); fresh = true; continue; }
+      if (fresh && isEpigraph(p.text)) { out.push(center(p.text.replace(/\*/g, ""), 22, { italics: true, after: 200 })); continue; }
       out.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { after: 0, line: 330 }, indent: fresh ? undefined : { firstLine: 400 }, children: runs(p.text) }));
       fresh = false;
     }
