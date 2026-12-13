@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Book, WidgetKind } from "../types";
-import { WIDGETS, widgetSvg } from "../utils/activitySvgWidgets";
+import { WIDGETS, WIDGET_SETTINGS, widgetSvg, widgetAnswer } from "../utils/activitySvgWidgets";
 import { TooltipButton } from "./TooltipButton";
 
 /** The contract a new widget must follow, so a function written in ChatGPT drops straight into Studio. */
@@ -42,15 +42,18 @@ export default function WidgetLibrary({ book }: { book: Book }) {
     <section className="card space-y-3">
       <details>
         <summary className="cursor-pointer text-base font-bold text-forest">Page widgets ({WIDGETS.length - 1} puzzle types) and how to add a new one</summary>
-        <p className="hint mt-2">A widget is a puzzle or map that Studio draws in code, so letters, numbers and grids are always exact. Pick one per page under each section. Free: runs in your browser.</p>
+        <p className="hint mt-2">A widget is a puzzle or map that Studio draws in code, so letters, numbers and grids are always exact. Pick one per page under each section. Each sample below shows its drawing number: type that number under the page\u2019s widget to get this exact drawing, and the answer goes into the Answer Key. Free: runs in your browser.</p>
         <div className="mt-2 flex items-center gap-2">
-          <TooltipButton type="button" className="btn-alt" tip="Shows a different random sample of every widget." engine="$0 Free · Runs in your browser" onClick={() => setSeed((n) => n + 1)}>New samples</TooltipButton>
+          <TooltipButton type="button" className="btn-alt" tip="Shows the previous drawing number of every widget." engine="$0 Free · Runs in your browser" onClick={() => setSeed((n) => Math.max(0, n - 1))}>Previous</TooltipButton>
+          <TooltipButton type="button" className="btn-alt" tip="Shows the next drawing number of every widget." engine="$0 Free · Runs in your browser" onClick={() => setSeed((n) => (n + 1) % 1000)}>New samples</TooltipButton>
+          <span className="text-xs text-muted">Drawing number {seed}</span>
         </div>
         <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {WIDGETS.filter((w) => w.id !== "wordbank").map((w) => (
             <li key={w.id} className="space-y-1 rounded-lg border border-line bg-surface p-2">
               <div className="max-h-44 overflow-hidden" dangerouslySetInnerHTML={{ __html: widgetSvg(w.id, seed) }} />
               <p className="text-xs font-semibold text-forest">{w.label}</p>
+              {WIDGET_SETTINGS[w.id]?.seed && <p className="text-[11px] text-muted">Drawing number {seed}{widgetAnswer(w.id, seed) ? ` · Answer: ${widgetAnswer(w.id, seed)}` : ""}</p>}
               <p className="text-[11px] text-muted">Used on {used(w.id)} page{used(w.id) === 1 ? "" : "s"} in this book</p>
             </li>
           ))}
