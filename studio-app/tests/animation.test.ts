@@ -1,7 +1,7 @@
 // Tests for Animation Studio: cleaning a saved project, splitting a script, building prompts, caps, costs and exports. Run: npm run test:animation
 import assert from "node:assert/strict";
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
-import { CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
+import { OPENART_DRAFT_INSTRUCTION, CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
 
 // ---- cleanProject: safe defaults and clamping ----
 const blank = newProject({ title: "Test" });
@@ -173,5 +173,7 @@ assert.ok(scenePrompts(q, "Opening").includes("SHOT 2 - Sea") && scenePrompts(q,
   assert.equal(kept.characters[0].look, CHARACTER_SAMPLE.look);
   assert.ok(composeCastPrompt(blank, "character", CHARACTER_SAMPLE.name, CHARACTER_SAMPLE.look).includes("brass pocket compass"));
 }
+
+assert.ok(/480p/.test(OPENART_DRAFT_INSTRUCTION) && /FINAL/.test(OPENART_DRAFT_INSTRUCTION));
 
 console.log("animation tests passed");

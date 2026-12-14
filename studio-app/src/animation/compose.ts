@@ -46,6 +46,13 @@ export const CHARACTER_SAMPLE = {
   look: "Mara, 34, slim and tall, shoulder-length black hair tied back, a small scar over the left eyebrow, wearing a faded red canvas jacket over a grey shirt, dark green trousers and worn brown boots, carrying a brass pocket compass on a cord around her neck.",
 };
 
+/** Paste once at the start of an OpenArt chat (Claude or ChatGPT with the OpenArt connector) so drafts stay cheap. */
+export const OPENART_DRAFT_INSTRUCTION = [
+  "For every image I ask for in this chat, use OpenArt with the lowest resolution available (about 480p, the smallest size that still shows the composition) and the cheapest suitable model.",
+  "Make 1 image per request, never a batch, and do not retry on your own: if a result is wrong, tell me and wait.",
+  "Only use a higher resolution or a better model for a request where I write the word FINAL.",
+].join(" ");
+
 // ---- attempts and money ----
 export const imageCap = (p: AnimProject, s: Shot) => p.budget.maxImageAttempts + s.extraImageAttempts;
 export const videoCap = (p: AnimProject, s: Shot) => p.budget.maxVideoAttempts + s.extraVideoAttempts;

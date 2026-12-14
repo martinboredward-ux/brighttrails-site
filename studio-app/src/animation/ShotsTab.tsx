@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { LIMITS, newShot, SHOT_STATUSES, type Shot, type ShotStatus } from "./model";
-import { composeImagePrompt, composeMotionPrompt, imageCap, money, scenePrompts, shotCost, videoCap } from "./compose";
+import { OPENART_DRAFT_INSTRUCTION, composeImagePrompt, composeMotionPrompt, imageCap, money, scenePrompts, shotCost, videoCap } from "./compose";
 import { Chip, useCopy, type TabProps } from "./ui";
 
 const STATUS_LABEL: Record<ShotStatus, string> = { todo: "To do", drafting: "In progress", approved: "Approved", locked: "Locked" };
@@ -61,6 +61,20 @@ export default function ShotsTab({ p, mutate, focus, onFocused }: Props) {
 
   return (
     <div className="space-y-3">
+      <details className="card !p-3">
+        <summary className="cursor-pointer text-sm font-extrabold text-forest">Using OpenArt for drafts (keep it small and cheap)</summary>
+        <div className="mt-3 space-y-2 text-sm">
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Connect OpenArt once: in Claude go to Settings, Connectors, Add custom connector, name it OpenArt and paste <code className="rounded bg-forest/10 px-1">https://mcp.openart.ai/mcp</code>. Sign in with your own OpenArt account. (ChatGPT works too, through its developer mode.)</li>
+            <li>Start a chat and paste the instruction below once. It asks for the lowest resolution, one image per request and no automatic retries.</li>
+            <li>Then paste each shot's picture prompt from this tab. Count every attempt here so the caps still work.</li>
+            <li>Re-do an approved hero shot at full quality only by writing FINAL in that request.</li>
+          </ol>
+          <p className="rounded-lg border border-line bg-forest/5 p-2">{OPENART_DRAFT_INSTRUCTION}</p>
+          <button type="button" className="btn-alt text-xs" onClick={() => void copy("openart", OPENART_DRAFT_INSTRUCTION)}>{copied === "openart" ? "Copied ✓" : "Copy draft-quality instruction"}</button>
+          <p className="hint">Studio cannot set the resolution itself. The instruction asks OpenArt to, so check the first result and the credits used, and use OpenArt's own size setting if it ignores the request.</p>
+        </div>
+      </details>
       <div className="card flex flex-wrap items-center gap-2 !p-3">
         <div className="flex flex-wrap gap-1" role="group" aria-label="Filter by status">
           <button type="button" className={`rounded-lg px-3 py-1 text-sm font-semibold ${status === "all" ? "bg-sun text-onsun" : "hover:bg-forest/10"}`} onClick={() => setStatus("all")}>All {p.shots.length}</button>
