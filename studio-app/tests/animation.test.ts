@@ -1,7 +1,7 @@
 // Tests for Animation Studio: cleaning a saved project, splitting a script, building prompts, caps, costs and exports. Run: npm run test:animation
 import assert from "node:assert/strict";
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
-import { composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
+import { CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
 
 // ---- cleanProject: safe defaults and clamping ----
 const blank = newProject({ title: "Test" });
@@ -165,5 +165,13 @@ assert.ok(sheet.includes("## Scene: Opening") && sheet.includes("### Shot 1: Lam
 assert.equal(sheet.split("Video prompt").length - 1, 1, "only hero shots get a video prompt");
 assert.ok(!promptSheet(q, new Set(["b"])).includes("Mara winds"), "sheet can be limited to some shots");
 assert.ok(scenePrompts(q, "Opening").includes("SHOT 2 - Sea") && scenePrompts(q, "Nowhere") === "");
+
+// ---- character help: the sample is a valid look and feeds the cast prompt ----
+{
+  assert.ok(CHARACTER_SAMPLE.look.length < 1200 && CHARACTER_TEMPLATE.includes("[Name]"));
+  const kept = cleanProject({ characters: [CHARACTER_SAMPLE] });
+  assert.equal(kept.characters[0].look, CHARACTER_SAMPLE.look);
+  assert.ok(composeCastPrompt(blank, "character", CHARACTER_SAMPLE.name, CHARACTER_SAMPLE.look).includes("brass pocket compass"));
+}
 
 console.log("animation tests passed");

@@ -1,5 +1,5 @@
 import { ASPECTS, LIMITS, type Aspect } from "./model";
-import { composeCastPrompt } from "./compose";
+import { CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt } from "./compose";
 import { useCopy, type TabProps } from "./ui";
 
 type ListKey = "characters" | "locations";
@@ -69,6 +69,32 @@ export default function CastTab({ p, mutate }: TabProps) {
           </div>
         </div>
       </div>
+      <details className="card">
+        <summary className="cursor-pointer text-sm font-extrabold text-forest">How to write a character (template, sample and steps)</summary>
+        <div className="mt-3 space-y-3 text-sm">
+          <div>
+            <p className="label">Fill-in template</p>
+            <p className="rounded-lg border border-line bg-forest/5 p-2">{CHARACTER_TEMPLATE}</p>
+            <button type="button" className="btn-alt mt-2 text-xs" onClick={() => void copy("tpl", CHARACTER_TEMPLATE)}>{copied === "tpl" ? "Copied ✓" : "Copy template"}</button>
+          </div>
+          <div>
+            <p className="label">Sample (what a good one reads like)</p>
+            <p className="rounded-lg border border-line bg-forest/5 p-2">{CHARACTER_SAMPLE.look}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" className="btn-alt text-xs" onClick={() => void copy("sample", CHARACTER_SAMPLE.look)}>{copied === "sample" ? "Copied ✓" : "Copy sample"}</button>
+              <button type="button" className="btn-alt text-xs" disabled={p.characters.length >= LIMITS.characters}
+                onClick={() => mutate((c) => ({ ...c, characters: [...c.characters, { id: crypto.randomUUID(), ...CHARACTER_SAMPLE }] }))}>Add the sample as a character to edit</button>
+            </div>
+          </div>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Write the look in one or two sentences using the template. Keep to things you can see.</li>
+            <li>Leave out mood and action (angry, running). Those belong in the shot, not the character.</li>
+            <li>Use the same words every time. Do not reword the look between shots.</li>
+            <li>Press <b>Copy reference-sheet prompt</b> and paste it into ChatGPT. Make the sheet once and pick the best result.</li>
+            <li>Attach that picture whenever you generate a shot with this character.</li>
+          </ol>
+        </div>
+      </details>
       {block("characters", "Cast", "Describe each person once, in the same words every time. This is the main defence against faces drifting from shot to shot.", LIMITS.characters)}
       {block("locations", "Places", "Recurring locations get the same treatment.", LIMITS.locations)}
     </div>

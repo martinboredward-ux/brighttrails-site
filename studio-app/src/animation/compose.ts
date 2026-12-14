@@ -39,6 +39,13 @@ export function composeCastPrompt(p: AnimProject, kind: "character" | "place", n
     : `Establishing picture of the location "${name}"${clean(look) ? `: ${clean(look)}` : ""}. Empty of people, wide view, clear lighting. No text or labels.${style}`;
 }
 
+/** Fill-in template and a worked sample for writing a character's look (shown as help in the Cast tab). */
+export const CHARACTER_TEMPLATE = "[Name], [age], [build], [hair: colour and style], [face: one or two marks], wearing [outfit with colours], [one distinctive prop or mark].";
+export const CHARACTER_SAMPLE = {
+  name: "Mara",
+  look: "Mara, 34, slim and tall, shoulder-length black hair tied back, a small scar over the left eyebrow, wearing a faded red canvas jacket over a grey shirt, dark green trousers and worn brown boots, carrying a brass pocket compass on a cord around her neck.",
+};
+
 // ---- attempts and money ----
 export const imageCap = (p: AnimProject, s: Shot) => p.budget.maxImageAttempts + s.extraImageAttempts;
 export const videoCap = (p: AnimProject, s: Shot) => p.budget.maxVideoAttempts + s.extraVideoAttempts;
