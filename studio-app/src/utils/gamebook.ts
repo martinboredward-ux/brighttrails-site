@@ -71,7 +71,7 @@ export function pathCheck(book: Book): Finding[] {
 
 /** The "Field Fact" text of a page draft (empty when there is none). */
 export function fieldFactOf(draft: string): string {
-  const blocks = draft.split(/\n\s*(?:[-*_]{3,})\s*\n/);
+  const blocks = splitDividers(draft);
   for (const b of blocks) {
     const lines = b.split("\n");
     const i = lines.findIndex((l) => l.trim());
@@ -109,6 +109,17 @@ export function pageNumbers(book: Book, frontPages: number): Map<string, number>
   return m;
 }
 
+/** Split a draft at divider lines (---, ***, ___ on their own line). Back-to-back dividers and a divider at the very start or end are fine: empty blocks are dropped by the callers. */
+export function splitDividers(draft: string): string[] {
+  const blocks: string[] = [];
+  let cur: string[] = [];
+  for (const line of draft.split("\n")) {
+    if (/^\s*(?:[-*_]{3,})\s*$/.test(line)) { blocks.push(cur.join("\n")); cur = []; } else cur.push(line);
+  }
+  blocks.push(cur.join("\n"));
+  return blocks;
+}
+
 const plain = (s: string) => s.replace(/[#*_`>]/g, "").replace(/\s+/g, " ").trim();
 
 /**
@@ -117,7 +128,7 @@ const plain = (s: string) => s.replace(/[#*_`>]/g, "").replace(/\s+/g, " ").trim
  */
 export function readerText(draft: string): string {
   if (!/^\s*(?:[-*_]{3,})\s*$/m.test(draft)) return draft;
-  const blocks = draft.split(/\n\s*(?:[-*_]{3,})\s*\n/);
+  const blocks = splitDividers(draft);
   const keep: string[] = [];
   for (const b of blocks) {
     const lines = b.split("\n");
@@ -125,7 +136,8 @@ export function readerText(draft: string): string {
     if (!first) continue;
     if (/page id\b|page type\b/i.test(b) && !/\bchoice\b/i.test(first)) continue; // title + meta block
     if (/^(visual progress map|illustration|art notes?|image prompt|artist|map notes?|destination feedback|feedback)\b/.test(first)) continue;
-    const labelled = /^(page text|story|text|field fact|[a-z' ]*field fact|[a-z' ]*micro-explanation|choices?|your choice|question|trivia|gate|checkpoint|clue)\b/.test(first) && plain(lines.find((l) => l.trim()) ?? "").length < 80;
+    const firstIsChoiceLine = /^choices?\s*[A-Da-d1-4]\b/i.test(first) || /\[go:/i.test(first); // a real choice, not a heading: keep it
+    const labelled = !firstIsChoiceLine && /^(page text|story|text|field fact|[a-z' ]*field fact|[a-z' ]*micro-explanation|choices?|your choice|question|trivia|gate|checkpoint|clue)\b/.test(first) && plain(lines.find((l) => l.trim()) ?? "").length < 80;
     let body = lines.slice(lines.findIndex((l) => l.trim()) + (labelled ? 1 : 0)).join("\n");
     body = body.replace(/^[\s*_]*\(?\s*word count:?\s*\d+\s*\)?[\s*_]*$/gim, "").replace(/[*_]*\(\s*word count:?\s*\d+\s*\)[*_]*/gi, "").trim();
     if (!body) continue;
@@ -139,7 +151,8 @@ export function readerText(draft: string): string {
   }
   const out = keep.join("\n\n");
   // A "Choices (...)" line inside the page text starts the choice box.
-  return out ? out.replace(/^[ \t]*[*_]*(?:choices?|your choice)\b[^\n]{0,70}$/im, "@@CHOICES@@") : draft;
+  // Only a heading line starts the box: never a real choice such as "**Choice A:** ... [GO: id]" (a short one used to be swallowed).
+  return out ? out.replace(/^[ \t]*[*_]*(?:choices?|your choice)\b(?![ \t]*[*_]*[A-Da-d1-4]\b)(?![^\n]*\[GO:)[^\n]{0,70}$/im, "@@CHOICES@@") : draft;
 }
 
 /**
@@ -147,7 +160,7 @@ export function readerText(draft: string): string {
  * ("<page id> (<title>), Correct:" then the text). Printed at the top of that destination page, never on the question page (it would give the answer away).
  */
 export function feedbackOf(draft: string): { id: string; ok: boolean; text: string }[] {
-  const blocks = draft.split(/\n\s*(?:[-*_]{3,})\s*\n/);
+  const blocks = splitDividers(draft);
   const b = blocks.find((x) => /^\s*[#*_ ]*(destination )?feedback/i.test(x.trim()));
   if (!b) return [];
   const out: { id: string; ok: boolean; text: string }[] = [];
@@ -167,7 +180,8 @@ export function cutOffCheck(book: Book): Finding[] {
   book.sections.forEach((s, i) => {
     const d = s.draft.trim();
     if (d.length < 200) return;
-    const last = d.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
+    // Judge only what the reader sees: the trailing Illustration / Visual Progress Map notes never print and often have no final period.
+    const last = readerText(d).replace(/@@CHOICES@@/g, "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
     if (!/[.!?:"”)\]*_>-]$/.test(last)) out.push({ sectionId: s.id, where: `Page ${i + 1}: ${s.title}`, level: "fix", text: "This page ends mid-sentence (the AI ran out of room). Redraft it or finish it by hand." });
   });
   return out;

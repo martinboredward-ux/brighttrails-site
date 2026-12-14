@@ -114,6 +114,13 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
   const setCopyrightPage = (v: boolean) => setEo({ copyrightPage: v });
   const setEvenPages = (v: boolean) => setEo({ evenPages: v });
   const [htmlMsg, setHtmlMsg] = useState("");
+  const [preview, setPreview] = useState<{ title: string; html: string } | null>(null);
+  const [previewBusy, setPreviewBusy] = useState("");
+  /** Shows one page exactly as the printed book will, from the text as it is right now (no save, no export). */
+  const previewPage = async (id: string, title: string) => {
+    setPreviewBusy(id);
+    try { setPreview({ title, html: await buildTemplateBook(book, { onlySectionId: id, copyrightPage, evenPages }) }); } catch (e) { fail(e); } finally { setPreviewBusy(""); }
+  };
   const doodleLayout = eo.doodleLayout ?? "inline";
   const picLayout = eo.pictureLayout ?? (book.mode === "storybook" ? "inline" : "page");
   const setDoodleLayout = (v: "inline" | "page") => setEo({ doodleLayout: v });
@@ -196,13 +203,17 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
   const draftAll = () => {
     if (!book.sections.length) return;
     let onlyEmpty = true;
-    if (empty === 0 || untagged > 0 || book.sections.some((s) => s.draft.trim())) {
-      if (empty === book.sections.length) onlyEmpty = true;
-      else {
-        const redo = confirm(`${book.sections.length - empty} section${book.sections.length - empty === 1 ? " already has" : "s already have"} a draft${untagged ? ` (${untagged} in the older format that the printable book cannot fill in)` : ""}.\n\nOK = redraft ALL sections now (replaces existing drafts).\nCancel = only draft the ${empty} empty section${empty === 1 ? "" : "s"}.`);
-        onlyEmpty = !redo;
-        if (onlyEmpty && empty === 0) return;
+    const done = book.sections.length - empty;
+    // The safe choice comes first: with some pages already drafted, OK only fills the empty ones. Redrafting everything is a separate, explicit question.
+    if (empty > 0 && empty < book.sections.length) {
+      const fillEmpty = confirm(`${done} section${done === 1 ? " is" : "s are"} already drafted and ${empty} ${empty === 1 ? "is" : "are"} still empty.\n\nOK = draft only the ${empty} empty section${empty === 1 ? "" : "s"} (your existing drafts are not touched).\nCancel = choose something else.`);
+      if (!fillEmpty) {
+        if (!confirm(`Redraft ALL ${book.sections.length} sections?\n\nThis REPLACES every existing draft, including ones you edited by hand. A restore point is saved first (Tools > Restore points).\n\nOK = redraft everything. Cancel = do nothing.`)) return;
+        onlyEmpty = false;
       }
+    } else if (empty === 0) {
+      if (!confirm(`Every section already has a draft${untagged ? ` (${untagged} in the older format that the printable book cannot fill in)` : ""}.\n\nRedraft ALL ${book.sections.length} sections? This REPLACES every existing draft, including ones you edited by hand. A restore point is saved first.\n\nOK = redraft everything. Cancel = do nothing.`)) return;
+      onlyEmpty = false;
     }
     void run("draft_all", undefined, onlyEmpty);
   };
@@ -289,6 +300,18 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
 
   return (
     <div className="space-y-4">
+      {preview && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/70 p-4" role="dialog" aria-modal="true" aria-label={`Preview: ${preview.title}`} onClick={() => setPreview(null)}>
+          <div className="w-full max-w-[880px] rounded-lg bg-white p-3" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between gap-2 text-sm">
+              <b className="text-forest">Preview: {preview.title}</b>
+              <button type="button" className="btn-alt !px-3 !py-1" autoFocus onClick={() => setPreview(null)}>Close</button>
+            </div>
+            <iframe title={`Preview of ${preview.title}`} srcDoc={preview.html} className="block w-full border border-line" style={{ height: "11.4in" }} />
+            <p className="mt-2 text-xs text-muted">This is how the page prints, from the text as it is now. Hidden notes (title, ids, illustration, map notes) should not appear here.</p>
+          </div>
+        </div>
+      )}
       {groupProp === undefined && (
         <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Book Builder sections">
           {BUILDER_GROUPS.map((x) => <TooltipButton key={x.id} onClick={() => setGroupState(x.id)} title={x.hint} className={`whitespace-nowrap rounded-lg px-3 py-1 text-sm font-semibold ${g === x.id ? "bg-forest/15" : "hover:bg-forest/10"}`}>{x.label}</TooltipButton>)}
@@ -450,6 +473,7 @@ export default function Tab2Builder({ book, update, commit, save, setBook, asset
                       )}
                     </div>
                   )}
+                  {newMode && <button type="button" className="btn-alt !px-3 !py-1 text-sm" disabled={previewBusy === s.id} onClick={() => void previewPage(s.id, s.title)}>{previewBusy === s.id ? "Building preview…" : "Preview this page"}</button>}
                   {book.mode === "gamebook" && <p className="text-xs text-muted">Page id for links: <code className="rounded bg-forest/10 px-1">{s.id}</code> (or write [GO: {s.title}] in another page to send the reader here).</p>}
                   {(book.mode === "planner" || book.mode === "gamebook") && (
                     <label className="text-xs text-muted">Page type

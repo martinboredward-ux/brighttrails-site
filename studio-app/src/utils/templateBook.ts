@@ -432,14 +432,15 @@ ${MATTER_CSS}
 @media print { html, body { background: #fff; } .page { margin: 0; } .tip { display: none; } }
 `;
 
-export interface TemplateBookOptions { copyrightPage?: boolean; evenPages?: boolean; /** Count the pages only: no pictures are fetched. */ countOnly?: boolean }
+/** onlySectionId: build just that one page (page numbers and links still come from the whole book), for the "Preview this page" button. */
+export interface TemplateBookOptions { copyrightPage?: boolean; evenPages?: boolean; onlySectionId?: string; /** Count the pages only: no pictures are fetched. */ countOnly?: boolean }
 
 /** Printable HTML for planner, preschool tracing and gamebook books (full color, built from the section templates). */
 export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = {}): Promise<string> {
   const imgData = async (id: string) => (opts.countOnly ? "data:," : blobToDataUrl(await fetchImageBlob(id)));
   const { w, h } = trimDims(book.trim);
   const imgs = new Map<string, string>();
-  for (const s of book.sections) { const p = pagePicture(book, s); if (p) { try { imgs.set(s.id, await imgData(p.id)); } catch { /* skip */ } } }
+  for (const s of book.sections) { if (opts.onlySectionId && s.id !== opts.onlySectionId) continue; const p = pagePicture(book, s); if (p) { try { imgs.set(s.id, await imgData(p.id)); } catch { /* skip */ } } }
   const mat = matterPages(book);
   const who = ((book.cover as { author?: string } | undefined)?.author ?? "").trim() || "Bright Trails Publishing";
   const front: string[] = [
@@ -458,6 +459,7 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
   REF = (r) => resolveRef(book, r);
   const body: string[] = [];
   for (const s of book.sections) {
+    if (opts.onlySectionId && s.id !== opts.onlySectionId) continue;
     const pic = imgs.get(s.id);
     PIC = pic ?? "";
     // A page prints as a picture alone only when it is marked a full-page picture (Tab 2 button). A written page with a picture keeps its text and shows the picture on it.
@@ -495,13 +497,14 @@ export async function buildTemplateBook(book: Book, opts: TemplateBookOptions = 
   PIC = "";
   REF = (r) => r;
   const extra: string[] = book.mode === "gamebook" ? gamebookBackPages(book, nums) : [];
-  const all = [...front, ...body, ...extra, ...mat.back];
-  if (opts.evenPages !== false && all.length % 2) all.push(`<section class="page blank" aria-label="Blank page to make the page count even"></section>`);
+  const single = !!opts.onlySectionId;
+  const all = single ? body : [...front, ...body, ...extra, ...mat.back];
+  if (!single && opts.evenPages !== false && all.length % 2) all.push(`<section class="page blank" aria-label="Blank page to make the page count even"></section>`);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(book.title)} (${w} x ${h} in interior)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Nunito:wght@400;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Caveat:wght@700&display=swap" rel="stylesheet">
 <style>${CSS(w, h)}</style></head><body>
-<div class="tip" id="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, paper size ${w} × ${h} in, Margins None, Background graphics ON. ${all.length} pages. This note does not print.</div>
+${single ? "" : `<div class="tip" id="tip">Press Ctrl+P (Cmd+P on Mac), choose Save as PDF, paper size ${w} × ${h} in, Margins None, Background graphics ON. ${all.length} pages. This note does not print.</div>`}
 ${all.join("\n")}
 <script>(function(){var bad=[];document.querySelectorAll("section.page").forEach(function(e,i){if(e.scrollHeight>e.clientHeight+3)bad.push(i+1)});if(bad.length){var t=document.getElementById("tip");if(t){t.style.background="#ffe3dc";t.style.borderColor="#b4411f";t.insertAdjacentHTML("beforeend","<br><b>Warning: "+bad.length+" page(s) run off the bottom and would be cut off when printed: "+bad.join(", ")+". Shorten the text on those pages, or split them in two.</b>")}}})();</script>
 </body></html>`;
