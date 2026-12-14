@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { parsePack, applyPack, describePack } from "../src/animation/importPack";
 import { classifyAsset, sheetsForShot } from "../src/animation/assets";
 import { opaqueBox, cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
-import { addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
+import { backupBlob, readBackup } from "../src/animation/filmBackup";
+import { cleanLayer, addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
 import { readFileSync, existsSync } from "node:fs";
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
 import { OPENART_DRAFT_INSTRUCTION, CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
@@ -295,4 +296,31 @@ assert.ok(/480p/.test(OPENART_DRAFT_INSTRUCTION) && /FINAL/.test(OPENART_DRAFT_I
   assert.equal(emptyBook().scenes[0].settings.seconds, 5);
 }
 
-console.log("animation tests passed");
+// ---- film foreground, layer cleaning, and backup file round trip ----
+const filmAsync = (async () => {
+  const png = (n: string, b: number) => new File([new Uint8Array([137, 80, 78, 71, b])], n, { type: "image/png" });
+  assert.equal(cleanLayer({ name: "" }, 0), null, "layer without a name dropped");
+  const bad = cleanLayer({ id: 5, name: "a.png", x: 9, y: "no", height: -4, sway: 99, slideTo: "x", flip: "yes", altName: 7, blinkEvery: 1e9 }, 3)!;
+  assert.equal(bad.x, 1); assert.equal(bad.y, 0.85); assert.equal(bad.height, 0.01); assert.equal(bad.sway, 12); assert.equal(bad.slideTo, null); assert.equal(bad.flip, false); assert.equal(bad.altName, ""); assert.equal(bad.blinkEvery, 60); assert.equal(bad.id, "l3");
+  let b = emptyBook();
+  b = { ...b, sprites: [png("mika.png", 1), png("mika_closed.png", 2)] };
+  b = applyView(b, { ...viewOf(b), plate: png("room.png", 3), foreground: png("table_front.png", 4), layers: [{ ...newLayer("l1", "mika.png"), x: 0.31, altName: "mika_closed.png", blinkEvery: 3, flip: true }], settings: { ...viewOf(b).settings, seconds: 9 } });
+  assert.equal(viewOf(b).foreground?.name, "table_front.png", "foreground is part of the scene");
+  b = addScene(b); assert.equal(viewOf(b).foreground, null, "a new scene has no foreground");
+  b = applyView(b, { ...viewOf(b), plate: png("room.png", 3), layers: [] });
+  const blob = await backupBlob(b, "Test");
+  const back = await readBackup(blob);
+  assert.equal(back.scenes.length, 2, "backup keeps both scenes");
+  assert.equal(back.sprites.map((f) => f.name).join(), "mika.png,mika_closed.png", "backup keeps cut-outs in order");
+  assert.equal(back.scenes[0].foreground?.name, "table_front.png"); assert.equal(back.scenes[1].foreground, null);
+  assert.equal(back.scenes[0].layers[0].x, 0.31); assert.equal(back.scenes[0].layers[0].flip, true); assert.equal(back.scenes[0].settings.seconds, 9);
+  assert.equal(back.current, b.current, "backup keeps the current scene");
+  assert.deepEqual(new Uint8Array(await back.sprites[0].arrayBuffer()), new Uint8Array([137, 80, 78, 71, 1]), "picture bytes survive the backup");
+  assert.equal(back.scenes[0].plate?.type, "image/png");
+  await assert.rejects(() => readBackup(new Blob(["not a zip"])), /not a film backup/, "a non-zip is refused with a plain message");
+  const { default: JSZip } = await import("jszip");
+  const z = new JSZip(); z.file("film.json", JSON.stringify({ app: "other", scenes: [] }));
+  await assert.rejects(async () => readBackup(await z.generateAsync({ type: "uint8array" })), /not a film backup/, "a zip from something else is refused");
+})();
+
+filmAsync.then(() => console.log("animation tests passed"));

@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     pg.get_by_label("Choose cut-outs").set_input_files([f"{d}/girl.png", f"{d}/girl_closed.png"]); pg.wait_for_timeout(600)
     pg.get_by_role("button", name="+ Put girl.png in the scene").click(); pg.wait_for_timeout(300)
     ok("layer added", pg.get_by_role("button", name="girl.png", exact=True).count() == 1)
-    box = pg.get_by_label("Film preview").bounding_box()
+    pg.get_by_label("Film preview").scroll_into_view_if_needed(); box = pg.get_by_label("Film preview").bounding_box()
     pg.mouse.click(box["x"] + box["width"] * 0.7, box["y"] + box["height"] * 0.8); pg.wait_for_timeout(200)
     ok("click placed her", pg.get_by_text("Left to right: 0.7").count() > 0)
     px = pg.evaluate("""() => { const c = document.querySelector('canvas[aria-label="Film preview"]'); const x = c.getContext('2d'); const d = x.getImageData(c.width*0.7, c.height*0.6, 1, 1).data; return [d[0],d[1],d[2]]; }""")

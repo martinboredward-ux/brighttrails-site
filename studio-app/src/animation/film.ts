@@ -70,6 +70,8 @@ export const frameCount = (f: FilmSettings) => Math.max(1, Math.round(f.seconds 
 
 export interface FilmImages {
   plate: CanvasImageSource | null;
+  /** A see-through picture the same shape as the room, drawn over the characters (a table edge, a plant), so they can stand behind things. */
+  foreground?: CanvasImageSource | null;
   sprites: Record<string, CanvasImageSource & { width: number; height: number }>;
   /** The box (in the picture's own pixels) that holds the visible, non-transparent part of each sprite. Used to line up a second picture exactly over the first. */
   boxes?: Record<string, { x: number; y: number; w: number; h: number }>;
@@ -97,11 +99,13 @@ export function drawFrame(ctx: CanvasRenderingContext2D, W: number, H: number, l
   ctx.fillRect(0, 0, W, H);
   const cam = cameraAt(film, t);
   ctx.translate(W / 2, H / 2); ctx.scale(cam, cam); ctx.translate(-W / 2, -H / 2);
-  if (imgs.plate) {
-    const { w, h } = sizeOf(imgs.plate);
+  // The room and the foreground use the same fit, zoom and look-around, so the foreground stays glued to the room.
+  const room = (im: CanvasImageSource) => {
+    const { w, h } = sizeOf(im);
     const s = Math.max(W / w, H / h) * (film.plateZoom ?? 1);
-    ctx.drawImage(imgs.plate, (W - w * s) * (film.plateX ?? 0.5), (H - h * s) * (film.plateY ?? 0.5), w * s, h * s);
-  }
+    ctx.drawImage(im, (W - w * s) * (film.plateX ?? 0.5), (H - h * s) * (film.plateY ?? 0.5), w * s, h * s);
+  };
+  if (imgs.plate) room(imgs.plate);
   for (const l of layers) {
     const st = layerAt(l, t, film.seconds);
     const img = (st.useAlt && imgs.sprites[l.altName]) || imgs.sprites[l.name];
@@ -135,5 +139,6 @@ export function drawFrame(ctx: CanvasRenderingContext2D, W: number, H: number, l
     } else ctx.drawImage(img, -dw / 2, -dh, dw, dh);
     ctx.restore();
   }
+  if (imgs.foreground) room(imgs.foreground);
   ctx.restore();
 }

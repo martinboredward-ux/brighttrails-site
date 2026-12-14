@@ -3,7 +3,8 @@ import { cleanFilm, drawFrame, opaqueBox, FILM_H, FILM_LIMITS, FILM_W, frameCoun
 import { fileStem } from "./ui";
 import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
-import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, pickScene, renameScene, viewOf, type FilmBook, type FilmState } from "./filmBook";
+import { backupBlob, readBackup } from "./filmBackup";
+import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, pickScene, renameScene, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
 
 type Bmp = ImageBitmap;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -26,17 +27,17 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
   const scene = currentScene(book);
   const setState = (fn: (s: FilmState) => FilmState) => setBook((b) => applyView(b, fn(viewOf(b))));
   const canvas = useRef<HTMLCanvasElement>(null);
-  const bitmaps = useRef<{ plate: Bmp | null; sprites: Record<string, Bmp>; boxes: Record<string, { x: number; y: number; w: number; h: number }> }>({ plate: null, sprites: {}, boxes: {} });
+  const bitmaps = useRef<{ plate: Bmp | null; foreground: Bmp | null; sprites: Record<string, Bmp>; boxes: Record<string, { x: number; y: number; w: number; h: number }> }>({ plate: null, foreground: null, sprites: {}, boxes: {} });
   const [ready, setReady] = useState(0);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  const { plate, sprites, layers, settings, selected } = state;
+  const { plate, foreground, sprites, layers, settings, selected } = state;
   const film = cleanFilm(settings);
   const sel = layers.find((l) => l.id === selected) ?? null;
 
-  const images = useCallback((): FilmImages => ({ plate: bitmaps.current.plate, sprites: bitmaps.current.sprites, boxes: bitmaps.current.boxes }), []);
+  const images = useCallback((): FilmImages => ({ plate: bitmaps.current.plate, foreground: bitmaps.current.foreground, sprites: bitmaps.current.sprites, boxes: bitmaps.current.boxes }), []);
 
   useEffect(() => { setT(0); setPlaying(false); }, [scene.id]);
 
@@ -45,6 +46,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     let live = true;
     (async () => {
       bitmaps.current.plate = plate ? await createImageBitmap(plate).catch(() => null) : null;
+      bitmaps.current.foreground = foreground ? await createImageBitmap(foreground).catch(() => null) : null;
       const next: Record<string, Bmp> = {};
       const boxes: Record<string, { x: number; y: number; w: number; h: number }> = {};
       for (const f of sprites) {
@@ -58,7 +60,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
       setReady((n) => n + 1);
     })();
     return () => { live = false; };
-  }, [plate, sprites]);
+  }, [plate, foreground, sprites]);
 
   // Draw the preview.
   useEffect(() => {
@@ -102,38 +104,44 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     upd(sel.id, { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) });
   };
 
-  const exportFilm = async () => {
+  /** Records one or more scenes, one after the other, into a single video file. */
+  const record = async (parts: { layers: FilmLayer[]; film: ReturnType<typeof cleanFilm>; imgs: FilmImages }[], fileName: string) => {
     setPlaying(false); setBusy(true); setMsg("");
     try {
       if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot record video. Use Chrome, Edge or Brave on a computer.");
       const c = document.createElement("canvas"); c.width = FILM_W; c.height = FILM_H;
       const ctx = c.getContext("2d"); if (!ctx) throw new Error("Could not start the canvas.");
       const { mime, ext } = pickMime();
-      const stream = c.captureStream(0); // frames are sent one by one, exactly film.fps per second
+      const stream = c.captureStream(0); // frames are sent one by one, exactly 24 per second
       const track = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
       const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 8_000_000 });
       const chunks: Blob[] = [];
       rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
       const done = new Promise<void>((res) => { rec.onstop = () => res(); });
-      const imgs = images();
-      drawFrame(ctx, FILM_W, FILM_H, layers, film, imgs, 0);
+      const fps = parts[0].film.fps;
+      const total = parts.reduce((n, x) => n + frameCount(x.film), 0);
+      drawFrame(ctx, FILM_W, FILM_H, parts[0].layers, parts[0].film, parts[0].imgs, 0);
       rec.start();
       track.requestFrame?.();
-      const n = frameCount(film);
       const t0 = performance.now();
-      for (let i = 0; i < n; i++) {
-        drawFrame(ctx, FILM_W, FILM_H, layers, film, imgs, i / film.fps);
-        track.requestFrame?.();
-        setMsg(`Recording… ${Math.round(((i + 1) / n) * 100)}%`);
-        const target = t0 + ((i + 1) * 1000) / film.fps;
-        await wait(Math.max(0, target - performance.now()));
+      let k = 0;
+      for (const part of parts) {
+        const n = frameCount(part.film);
+        for (let i = 0; i < n; i++) {
+          drawFrame(ctx, FILM_W, FILM_H, part.layers, part.film, part.imgs, i / fps);
+          track.requestFrame?.();
+          k++;
+          setMsg(`Recording… ${Math.round((k / total) * 100)}%`);
+          const target = t0 + (k * 1000) / fps;
+          await wait(Math.max(0, target - performance.now()));
+        }
       }
       await wait(150);
       rec.stop();
       await done;
       const blob = new Blob(chunks, { type: mime || "video/webm" });
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = `${fileStem(p.title)}-${book.scenes.length > 1 ? `${fileStem(scene.name)}-` : ""}layered.${ext}`;
+      a.href = URL.createObjectURL(blob); a.download = `${fileName}.${ext}`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       setMsg(ext === "mp4" ? "Done. Your MP4 was downloaded." : "Done. It was saved as WebM (this browser cannot make MP4). DaVinci Resolve, CapCut and most phones can open it, or Chrome and Edge make MP4 directly.");
@@ -141,7 +149,47 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     finally { setBusy(false); }
   };
 
+  const exportFilm = () => record([{ layers, film, imgs: images() }], `${fileStem(p.title)}-${book.scenes.length > 1 ? `${fileStem(scene.name)}-` : ""}layered`);
+
+  const sceneImages = async (sc: FilmScene): Promise<{ imgs: FilmImages; close: () => void }> => {
+    const pl = sc.plate ? await createImageBitmap(sc.plate).catch(() => null) : null;
+    const fg = sc.foreground ? await createImageBitmap(sc.foreground).catch(() => null) : null;
+    return { imgs: { plate: pl, foreground: fg, sprites: bitmaps.current.sprites, boxes: bitmaps.current.boxes }, close: () => { pl?.close(); fg?.close(); } };
+  };
+  const missingRoom = book.scenes.filter((x) => !x.plate).map((x) => x.name);
+  const allSeconds = book.scenes.reduce((n, x) => n + cleanFilm(x.settings).seconds, 0);
+  const exportAll = async () => {
+    setBusy(true); setMsg("Getting the scenes ready…");
+    const opened: { imgs: FilmImages; close: () => void }[] = [];
+    try {
+      for (const sc of book.scenes) opened.push(await sceneImages(sc));
+    } catch { setBusy(false); setMsg("Could not read one of the pictures."); opened.forEach((o) => o.close()); return; }
+    setBusy(false);
+    await record(book.scenes.map((sc, i) => ({ layers: sc.layers, film: cleanFilm(sc.settings), imgs: opened[i].imgs })), `${fileStem(p.title)}-all-scenes`);
+    opened.forEach((o) => o.close());
+  };
+
+  const saveBackup = async () => {
+    setBusy(true); setMsg("Making the backup…");
+    try {
+      const blob = await backupBlob(book, p.title);
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${fileStem(p.title)}-film-backup.zip`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      setMsg(`Backup saved (${(blob.size / 1048576).toFixed(1)} MB). Keep it somewhere safe, like your Drive folder.`);
+    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+  const openBackup = async (list: FileList | null) => {
+    const f = list?.[0]; if (!f) return;
+    if (!confirm("Opening a backup replaces everything in this film's Make the film tab (all scenes, rooms and cut-outs). Continue?")) return;
+    setBusy(true); setMsg("Opening the backup…");
+    try { const b = await readBackup(f); setBook(() => b); setT(0); setMsg(`Backup opened: ${b.scenes.length} scene${b.scenes.length === 1 ? "" : "s"}, ${b.sprites.length} cut-out${b.sprites.length === 1 ? "" : "s"}.`); }
+    catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+
   const pickPlate = (list: FileList | null) => { const f = list?.[0]; if (f && IMAGE_RE.test(f.name)) setState((s) => ({ ...s, plate: f })); };
+  const pickForeground = (list: FileList | null) => { const f = list?.[0]; if (f && IMAGE_RE.test(f.name)) setState((s) => ({ ...s, foreground: f })); };
   const pickSprites = (list: FileList | null) => {
     const fs = Array.from(list ?? []).filter((f) => IMAGE_RE.test(f.name));
     if (fs.length) setState((s) => ({ ...s, sprites: [...s.sprites.filter((o) => !fs.some((f) => f.name === o.name)), ...fs].sort((a, b) => a.name.localeCompare(b.name)) }));
@@ -161,6 +209,12 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
           <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={book.scenes.length >= MAX_SCENES} onClick={() => setBook(copyScene)}>Copy this scene</button>
           <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={book.scenes.length <= 1} onClick={() => { if (confirm(`Delete "${scene.name}"? Its room and character positions are removed. The cut-outs stay.`)) setBook(deleteScene); }}>Delete this scene</button>
         </div>
+        {book.scenes.length > 1 && missingRoom.length > 0 && <p className="hint">Choose a room picture for {missingRoom.join(", ")} before recording all scenes.</p>}
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
+          <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={busy} onClick={() => void saveBackup()}>Save a backup file</button>
+          <label className="btn-alt !px-2 !py-1 cursor-pointer text-xs">Open a backup file<input type="file" accept=".zip,application/zip" className="sr-only" aria-label="Open backup file" disabled={busy} onChange={(e) => { void openBackup(e.target.files); e.target.value = ""; }} /></label>
+          <span className="hint">The backup holds every scene, room, cut-out and setting in one .zip. It is made here; nothing is uploaded.</span>
+        </div>
       </div>
 
       <div className="card space-y-2 text-sm">
@@ -168,8 +222,11 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
         <p className="hint">Pick the empty room picture and your character cut-outs (PNGs with a clear background). Click the preview to set where each character stands, add moves, then record a vertical 1080×1920 video. It runs in your browser: no AI, no credits, nothing uploaded. Your pictures, scenes and settings are remembered in this browser for this film.</p>
         <div className="flex flex-wrap gap-2">
           <label className="btn-alt cursor-pointer">{plate ? `Room: ${plate.name}` : "Choose the room picture"}<input type="file" accept="image/*" className="sr-only" aria-label="Choose room picture" onChange={(e) => { pickPlate(e.target.files); e.target.value = ""; }} /></label>
+          <label className="btn-alt cursor-pointer">{foreground ? `In front: ${foreground.name}` : "Choose a foreground picture (optional)"}<input type="file" accept="image/*" className="sr-only" aria-label="Choose foreground picture" onChange={(e) => { pickForeground(e.target.files); e.target.value = ""; }} /></label>
+          {foreground && <button type="button" className="btn-alt !px-2 !py-1 text-xs" onClick={() => setState((s) => ({ ...s, foreground: null }))}>Remove foreground</button>}
           <label className="btn-alt cursor-pointer">Choose character cut-outs<input type="file" accept="image/*" multiple className="sr-only" aria-label="Choose cut-outs" onChange={(e) => { pickSprites(e.target.files); e.target.value = ""; }} /></label>
         </div>
+        <p className="hint">A foreground picture is see-through, the same shape as the room, and is drawn over the characters. Use it for a table edge or a plant so characters can stand behind it.</p>
         {names.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {names.map((n) => <button key={n} type="button" className="rounded-lg border border-line px-2 py-1 text-xs hover:bg-forest/10" onClick={() => addLayer(n)}>+ Put {n} in the scene</button>)}
@@ -229,6 +286,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn" disabled={busy || !plate} onClick={() => void exportFilm()}>{busy ? "Recording…" : `Record ${film.seconds}s video`}</button>
+              {book.scenes.length > 1 && <button type="button" className="btn-alt" disabled={busy || missingRoom.length > 0} onClick={() => void exportAll()}>{`Record all ${book.scenes.length} scenes as one video (${allSeconds}s)`}</button>}
               <span className="text-xs text-muted" role="status">{msg || (plate ? "Keep this tab open while it records (it records in real time)." : "Choose the room picture first.")}</span>
             </div>
           </div>
