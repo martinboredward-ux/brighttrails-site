@@ -247,7 +247,10 @@ assert.ok(/480p/.test(OPENART_DRAFT_INSTRUCTION) && /FINAL/.test(OPENART_DRAFT_I
   assert.equal(layerAt({ ...l, altName: "" }, 3.1, 5).useAlt, false, "no second picture, no blink");
   assert.equal(layerAt({ ...l, slideTo: null }, 4, 5).x, 0.4, "no slide stays put");
   const f = cleanFilm({ seconds: 999, pushIn: -4, fps: 12 });
-  assert.deepEqual(f, { seconds: 30, pushIn: 0, fps: 24 }, "film settings clamped");
+  assert.deepEqual(f, { seconds: 30, pushIn: 0, fps: 24, plateZoom: 1, plateX: 0.5, plateY: 0.5 }, "film settings clamped");
+  assert.equal(cleanFilm({ ...defaultFilm(), plateZoom: 9, plateX: -2, plateY: 7 }).plateZoom, 3, "room zoom clamped");
+  const old = cleanFilm({ seconds: 5, pushIn: 0, fps: 24 } as never);
+  assert.equal(old.plateZoom, 1, "settings saved before zoom existed get defaults");
   assert.equal(frameCount({ ...defaultFilm(), seconds: 5 }), 120, "5 s at 24 fps");
   assert.equal(cameraAt({ seconds: 4, pushIn: 10, fps: 24 }, 4), 1.1, "push-in reaches its full amount");
   assert.equal(cameraAt({ seconds: 4, pushIn: 0, fps: 24 }, 2), 1, "no push-in");

@@ -63,7 +63,7 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
     const c = canvas.current; if (!c) return;
     const ctx = c.getContext("2d"); if (!ctx) return;
     drawFrame(ctx, c.width, c.height, layers, film, images(), t);
-  }, [layers, film.seconds, film.pushIn, t, ready, images]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [layers, film.seconds, film.pushIn, film.plateZoom, film.plateX, film.plateY, t, ready, images]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Play.
   useEffect(() => {
@@ -85,6 +85,12 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
     if (s.layers.length >= FILM_LIMITS.layers) return s;
     const id = `l${Date.now().toString(36)}${s.layers.length}`;
     return { ...s, layers: [...s.layers, newLayer(id, name)], selected: id };
+  });
+  const move = (id: string, dir: 1 | -1) => setState((s) => {
+    const i = s.layers.findIndex((l) => l.id === id); const j = i + dir;
+    if (i < 0 || j < 0 || j >= s.layers.length) return s;
+    const a = s.layers.slice(); [a[i], a[j]] = [a[j], a[i]];
+    return { ...s, layers: a };
   });
   const removeLayer = (id: string) => setState((s) => ({ ...s, layers: s.layers.filter((l) => l.id !== id), selected: s.selected === id ? "" : s.selected }));
 
@@ -178,6 +184,8 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
                 <Slider label="Up and down (feet)" value={sel.y} min={0.3} max={1} step={0.005} onChange={(n) => upd(sel.id, { y: n })} />
                 <Slider label="Size (height)" value={sel.height} min={0.05} max={0.8} step={0.005} onChange={(n) => upd(sel.id, { height: n })} />
                 <Slider label="Sway" value={sel.sway} min={0} max={6} step={0.1} suffix="°" onChange={(n) => upd(sel.id, { sway: n })} />
+                <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!sel.flip} onChange={(e) => upd(sel.id, { flip: e.target.checked })} /> Face the other way (mirror)</label>
+                <div className="flex items-center gap-1 text-xs"><span className="label !mb-0">Stands</span><button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => move(sel.id, 1)}>In front</button><button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => move(sel.id, -1)}>Behind</button></div>
                 <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={sel.shadow} onChange={(e) => upd(sel.id, { shadow: e.target.checked })} /> Soft shadow under the feet</label>
                 <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={sel.slideTo !== null} onChange={(e) => upd(sel.id, { slideTo: e.target.checked ? Math.min(1, sel.x + 0.15) : null })} /> Slide across during the film</label>
                 {sel.slideTo !== null && <Slider label="Slide to (left to right)" value={sel.slideTo} min={0} max={1} step={0.005} onChange={(n) => upd(sel.id, { slideTo: n })} />}
@@ -198,6 +206,9 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
             <h3 className="text-sm font-extrabold text-forest">The film</h3>
             <div className="grid gap-2 sm:grid-cols-2">
               <Slider label="Length" value={settings.seconds} min={1} max={FILM_LIMITS.seconds} step={1} suffix=" s" onChange={(n) => setState((s) => ({ ...s, settings: { ...s.settings, seconds: n } }))} />
+              <Slider label="Zoom into the room" value={film.plateZoom ?? 1} min={1} max={3} step={0.05} suffix="×" onChange={(n) => setState((s) => ({ ...s, settings: { ...s.settings, plateZoom: n } }))} />
+              <Slider label="Look left to right" value={film.plateX ?? 0.5} min={0} max={1} step={0.01} onChange={(n) => setState((s) => ({ ...s, settings: { ...s.settings, plateX: n } }))} />
+              <Slider label="Look up and down" value={film.plateY ?? 0.5} min={0} max={1} step={0.01} onChange={(n) => setState((s) => ({ ...s, settings: { ...s.settings, plateY: n } }))} />
               <Slider label="Slow push-in" value={settings.pushIn} min={0} max={30} step={1} suffix="%" onChange={(n) => setState((s) => ({ ...s, settings: { ...s.settings, pushIn: n } }))} />
             </div>
             <div className="flex flex-wrap items-center gap-2">

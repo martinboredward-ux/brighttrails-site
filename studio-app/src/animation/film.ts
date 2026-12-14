@@ -18,6 +18,8 @@ export interface FilmLayer {
   /** Show the second picture every this many seconds, for blinkLength seconds. 0 = never. */
   blinkEvery: number;
   blinkLength: number;
+  /** Mirror the sprite so the character faces the other way. */
+  flip?: boolean;
 }
 
 export interface FilmSettings {
@@ -25,6 +27,10 @@ export interface FilmSettings {
   /** Slow push-in on the whole picture, in percent over the film (0 = none). */
   pushIn: number;
   fps: number;
+  /** Zoom into the room picture (1 = whole picture) and where to look (0 to 1, left/top to right/bottom). */
+  plateZoom?: number;
+  plateX?: number;
+  plateY?: number;
 }
 
 export const FILM_W = 1080;
@@ -35,13 +41,13 @@ export const newLayer = (id: string, name: string): FilmLayer => ({
   id, name, x: 0.5, y: 0.85, height: 0.22, shadow: true, sway: 1.5, slideTo: null, altName: "", blinkEvery: 0, blinkLength: 0.15,
 });
 
-export const defaultFilm = (): FilmSettings => ({ seconds: 5, pushIn: 0, fps: 24 });
+export const defaultFilm = (): FilmSettings => ({ seconds: 5, pushIn: 0, fps: 24, plateZoom: 1, plateX: 0.5, plateY: 0.5 });
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo));
 const ease = (u: number) => u * u * (3 - 2 * u);
 
 export function cleanFilm(f: FilmSettings): FilmSettings {
-  return { seconds: clamp(Math.round(f.seconds), 1, FILM_LIMITS.seconds), pushIn: clamp(f.pushIn, 0, 30), fps: f.fps === 30 ? 30 : 24 };
+  return { seconds: clamp(Math.round(f.seconds), 1, FILM_LIMITS.seconds), pushIn: clamp(f.pushIn, 0, 30), fps: f.fps === 30 ? 30 : 24, plateZoom: clamp(f.plateZoom ?? 1, 1, 3), plateX: clamp(f.plateX ?? 0.5, 0, 1), plateY: clamp(f.plateY ?? 0.5, 0, 1) };
 }
 
 /** Where one layer is at time t (seconds): position of the feet, tilt in degrees, and whether the second picture shows. */
@@ -93,8 +99,8 @@ export function drawFrame(ctx: CanvasRenderingContext2D, W: number, H: number, l
   ctx.translate(W / 2, H / 2); ctx.scale(cam, cam); ctx.translate(-W / 2, -H / 2);
   if (imgs.plate) {
     const { w, h } = sizeOf(imgs.plate);
-    const s = Math.max(W / w, H / h);
-    ctx.drawImage(imgs.plate, (W - w * s) / 2, (H - h * s) / 2, w * s, h * s);
+    const s = Math.max(W / w, H / h) * (film.plateZoom ?? 1);
+    ctx.drawImage(imgs.plate, (W - w * s) * (film.plateX ?? 0.5), (H - h * s) * (film.plateY ?? 0.5), w * s, h * s);
   }
   for (const l of layers) {
     const st = layerAt(l, t, film.seconds);
@@ -121,6 +127,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, W: number, H: number, l
     ctx.save();
     ctx.translate(fx, fy);
     ctx.rotate((st.rot * Math.PI) / 180);
+    if (l.flip) ctx.scale(-1, 1);
     const bb = imgs.boxes?.[l.name], ab = imgs.boxes?.[l.altName];
     if (aligned && bb && ab) {
       // Line the second picture up on the first: same visible box, so nothing jumps when they swap.
