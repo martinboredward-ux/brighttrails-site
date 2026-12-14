@@ -143,7 +143,7 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
     <div className="space-y-4">
       <div className="card space-y-2 text-sm">
         <h2 className="text-sm font-extrabold text-forest">Make the film (layered, free)</h2>
-        <p className="hint">Pick the empty room picture and your character cut-outs (PNGs with a clear background). Click the preview to set where each character stands, add moves, then record a vertical 1080×1920 video. It runs in your browser: no AI, no credits, nothing uploaded.</p>
+        <p className="hint">Pick the empty room picture and your character cut-outs (PNGs with a clear background). Click the preview to set where each character stands, add moves, then record a vertical 1080×1920 video. It runs in your browser: no AI, no credits, nothing uploaded. Your pictures and settings are remembered in this browser for this film.</p>
         <div className="flex flex-wrap gap-2">
           <label className="btn-alt cursor-pointer">{plate ? `Room: ${plate.name}` : "Choose the room picture"}<input type="file" accept="image/*" className="sr-only" aria-label="Choose room picture" onChange={(e) => { pickPlate(e.target.files); e.target.value = ""; }} /></label>
           <label className="btn-alt cursor-pointer">Choose character cut-outs<input type="file" accept="image/*" multiple className="sr-only" aria-label="Choose cut-outs" onChange={(e) => { pickSprites(e.target.files); e.target.value = ""; }} /></label>

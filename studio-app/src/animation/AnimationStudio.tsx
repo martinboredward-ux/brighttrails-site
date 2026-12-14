@@ -13,6 +13,7 @@ import type { AssetInfo } from "./assets";
 export interface AssetFile { name: string; file: File; info: AssetInfo }
 import ReviewTab from "./ReviewTab";
 import FilmTab, { emptyFilm, type FilmState } from "./FilmTab";
+import { loadFilm, saveFilm } from "./filmStore";
 
 type Tab = "script" | "cast" | "assets" | "shots" | "film" | "review";
 const TABS: { id: Tab; label: string }[] = [
@@ -37,6 +38,7 @@ export default function AnimationStudio({ onAuthError }: { onAuthError: () => vo
   const [railOpen, setRailOpen] = useState(true);
   const [files, setFiles] = useState<AssetFile[]>([]);
   const [filmState, setFilmState] = useState<FilmState>(emptyFilm);
+  const filmFor = useRef(""); // the film whose saved setup is currently loaded
 
   const ref = useRef<AnimProject | null>(null);
   ref.current = project;
@@ -97,6 +99,25 @@ export default function AnimationStudio({ onAuthError }: { onAuthError: () => vo
     inFlight.current = job;
     return job;
   }, [onAuthError]);
+
+  // Make the film: load this film's saved setup from the browser when it is opened, and keep it saved as it changes.
+  const filmId = project?.id ?? "";
+  useEffect(() => {
+    if (!filmId) return;
+    let live = true;
+    filmFor.current = "";
+    void loadFilm(filmId).then((s) => {
+      if (!live) return;
+      setFilmState(s ?? emptyFilm());
+      filmFor.current = filmId;
+    });
+    return () => { live = false; };
+  }, [filmId]);
+  useEffect(() => {
+    if (!filmId || filmFor.current !== filmId) return;
+    const t = setTimeout(() => { void saveFilm(filmId, filmState); }, 500);
+    return () => clearTimeout(t);
+  }, [filmState, filmId]);
 
   // Save a moment after the last change.
   useEffect(() => {
