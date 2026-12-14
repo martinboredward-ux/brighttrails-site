@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { parsePack, applyPack, describePack } from "../src/animation/importPack";
 import { classifyAsset, sheetsForShot } from "../src/animation/assets";
+import { cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
 import { readFileSync, existsSync } from "node:fs";
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
 import { OPENART_DRAFT_INSTRUCTION, CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
@@ -231,5 +232,25 @@ assert.ok(scenePrompts(q, "Opening").includes("SHOT 2 - Sea") && scenePrompts(q,
 }
 
 assert.ok(/480p/.test(OPENART_DRAFT_INSTRUCTION) && /FINAL/.test(OPENART_DRAFT_INSTRUCTION));
+
+// ---- Film: layered moves ----
+{
+  const l = { ...newLayer("a", "lani.png"), x: 0.4, slideTo: 0.8, sway: 2, altName: "lani-closed.png", blinkEvery: 3, blinkLength: 0.2 };
+  assert.equal(layerAt(l, 0, 5).x, 0.4, "starts at its mark");
+  assert.ok(Math.abs(layerAt(l, 5, 5).x - 0.8) < 1e-9, "ends at the slide target");
+  assert.ok(layerAt(l, 2.5, 5).x > 0.4 && layerAt(l, 2.5, 5).x < 0.8, "moves in between");
+  assert.equal(layerAt(l, 0, 5).rot, 0, "sway starts centred");
+  assert.ok(Math.abs(layerAt(l, 0.75, 5).rot) <= 2.0001, "sway stays within its limit");
+  assert.equal(layerAt(l, 1, 5).useAlt, false, "no blink before the first interval");
+  assert.equal(layerAt(l, 3.1, 5).useAlt, true, "blinks at the interval");
+  assert.equal(layerAt(l, 3.5, 5).useAlt, false, "eyes open again");
+  assert.equal(layerAt({ ...l, altName: "" }, 3.1, 5).useAlt, false, "no second picture, no blink");
+  assert.equal(layerAt({ ...l, slideTo: null }, 4, 5).x, 0.4, "no slide stays put");
+  const f = cleanFilm({ seconds: 999, pushIn: -4, fps: 12 });
+  assert.deepEqual(f, { seconds: 30, pushIn: 0, fps: 24 }, "film settings clamped");
+  assert.equal(frameCount({ ...defaultFilm(), seconds: 5 }), 120, "5 s at 24 fps");
+  assert.equal(cameraAt({ seconds: 4, pushIn: 10, fps: 24 }, 4), 1.1, "push-in reaches its full amount");
+  assert.equal(cameraAt({ seconds: 4, pushIn: 0, fps: 24 }, 2), 1, "no push-in");
+}
 
 console.log("animation tests passed");

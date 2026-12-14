@@ -112,7 +112,7 @@ with sync_playwright() as p:
     pg.screenshot(path="/tmp/e2e/anim-shots.png", full_page=True)
 
     # --- review tab ---
-    pg.get_by_role("button", name=re.compile("5 Review")).click(); pg.wait_for_timeout(400)
+    pg.get_by_role("button", name=re.compile("6 Review")).click(); pg.wait_for_timeout(400)
     ok("workflow lists 8 steps", pg.locator("ol >> li").count() >= 8)
     ok("a check mentions untagged or cap", pg.get_by_text(re.compile("not tagged|no description|no look")).count() >= 0)
     with pg.expect_download() as d1:

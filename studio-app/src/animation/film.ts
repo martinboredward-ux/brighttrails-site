@@ -1,0 +1,114 @@
+// "Make the film": layers a room picture (the plate) with cut-out characters (sprites) and simple moves. Runs in the browser, no AI, no cost.
+
+export interface FilmLayer {
+  id: string;
+  name: string;
+  /** Where the feet are, as a fraction of the frame (0 to 1). y = 1 is the bottom edge. */
+  x: number;
+  y: number;
+  /** Height of the sprite as a fraction of the frame height. */
+  height: number;
+  shadow: boolean;
+  /** Sway left and right, in degrees (0 = still). */
+  sway: number;
+  /** Slide to this x over the whole film (null = stay). */
+  slideTo: number | null;
+  /** Name of the second picture (eyes closed, or another pose), or "". */
+  altName: string;
+  /** Show the second picture every this many seconds, for blinkLength seconds. 0 = never. */
+  blinkEvery: number;
+  blinkLength: number;
+}
+
+export interface FilmSettings {
+  seconds: number;
+  /** Slow push-in on the whole picture, in percent over the film (0 = none). */
+  pushIn: number;
+  fps: number;
+}
+
+export const FILM_W = 1080;
+export const FILM_H = 1920;
+export const FILM_LIMITS = { seconds: 30, layers: 12 };
+
+export const newLayer = (id: string, name: string): FilmLayer => ({
+  id, name, x: 0.5, y: 0.85, height: 0.22, shadow: true, sway: 1.5, slideTo: null, altName: "", blinkEvery: 0, blinkLength: 0.15,
+});
+
+export const defaultFilm = (): FilmSettings => ({ seconds: 5, pushIn: 0, fps: 24 });
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo));
+const ease = (u: number) => u * u * (3 - 2 * u);
+
+export function cleanFilm(f: FilmSettings): FilmSettings {
+  return { seconds: clamp(Math.round(f.seconds), 1, FILM_LIMITS.seconds), pushIn: clamp(f.pushIn, 0, 30), fps: f.fps === 30 ? 30 : 24 };
+}
+
+/** Where one layer is at time t (seconds): position of the feet, tilt in degrees, and whether the second picture shows. */
+export function layerAt(l: FilmLayer, t: number, seconds: number) {
+  const u = seconds > 0 ? clamp(t / seconds, 0, 1) : 0;
+  const x = l.slideTo == null ? l.x : l.x + (l.slideTo - l.x) * ease(u);
+  // One slow sway every 3 seconds, starting centred.
+  const rot = l.sway ? Math.sin((2 * Math.PI * t) / 3) * l.sway : 0;
+  const useAlt = !!l.altName && l.blinkEvery > 0 && t >= l.blinkEvery && (t % l.blinkEvery) < l.blinkLength;
+  return { x, y: l.y, rot, useAlt };
+}
+
+/** The camera push-in scale at time t (1 = none). */
+export function cameraAt(f: FilmSettings, t: number) {
+  const u = f.seconds > 0 ? clamp(t / f.seconds, 0, 1) : 0;
+  return 1 + (f.pushIn / 100) * u;
+}
+
+export const frameCount = (f: FilmSettings) => Math.max(1, Math.round(f.seconds * f.fps));
+
+export interface FilmImages {
+  plate: CanvasImageSource | null;
+  sprites: Record<string, CanvasImageSource & { width: number; height: number }>;
+}
+
+const sizeOf = (im: CanvasImageSource) => {
+  const a = im as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number };
+  return { w: a.naturalWidth || a.width || 1, h: a.naturalHeight || a.height || 1 };
+};
+
+/** Draws one frame. The plate fills the frame (cropped, not stretched); each sprite stands with its feet on its mark, with a soft shadow under it. */
+export function drawFrame(ctx: CanvasRenderingContext2D, W: number, H: number, layers: FilmLayer[], film: FilmSettings, imgs: FilmImages, t: number) {
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#1b1b1b";
+  ctx.fillRect(0, 0, W, H);
+  const cam = cameraAt(film, t);
+  ctx.translate(W / 2, H / 2); ctx.scale(cam, cam); ctx.translate(-W / 2, -H / 2);
+  if (imgs.plate) {
+    const { w, h } = sizeOf(imgs.plate);
+    const s = Math.max(W / w, H / h);
+    ctx.drawImage(imgs.plate, (W - w * s) / 2, (H - h * s) / 2, w * s, h * s);
+  }
+  for (const l of layers) {
+    const st = layerAt(l, t, film.seconds);
+    const img = (st.useAlt && imgs.sprites[l.altName]) || imgs.sprites[l.name];
+    if (!img) continue;
+    const { w, h } = sizeOf(img);
+    const dh = l.height * H;
+    const dw = dh * (w / h);
+    const fx = st.x * W, fy = st.y * H;
+    if (l.shadow) {
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.scale(1, 0.2);
+      const r = dw * 0.55;
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, "rgba(0,0,0,0.55)"); g.addColorStop(0.6, "rgba(0,0,0,0.28)"); g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate((st.rot * Math.PI) / 180);
+    ctx.drawImage(img, -dw / 2, -dh, dw, dh);
+    ctx.restore();
+  }
+  ctx.restore();
+}

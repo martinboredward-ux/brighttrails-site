@@ -12,10 +12,11 @@ import type { AssetInfo } from "./assets";
 /** A picture from the folder the person chose. It stays on their computer: only the name and a preview are used. */
 export interface AssetFile { name: string; file: File; info: AssetInfo }
 import ReviewTab from "./ReviewTab";
+import FilmTab, { emptyFilm, type FilmState } from "./FilmTab";
 
-type Tab = "script" | "cast" | "assets" | "shots" | "review";
+type Tab = "script" | "cast" | "assets" | "shots" | "film" | "review";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "script", label: "1 Script" }, { id: "cast", label: "2 Style and cast" }, { id: "assets", label: "3 Reference sheets" }, { id: "shots", label: "4 Shots" }, { id: "review", label: "5 Review and export" },
+  { id: "script", label: "1 Script" }, { id: "cast", label: "2 Style and cast" }, { id: "assets", label: "3 Reference sheets" }, { id: "shots", label: "4 Shots" }, { id: "film", label: "5 Make the film" }, { id: "review", label: "6 Review and export" },
 ];
 const TAB_KEY = "studio-anim-tab";
 const OPEN_KEY = "studio-anim-open";
@@ -35,6 +36,7 @@ export default function AnimationStudio({ onAuthError }: { onAuthError: () => vo
   const [newTitle, setNewTitle] = useState("");
   const [railOpen, setRailOpen] = useState(true);
   const [files, setFiles] = useState<AssetFile[]>([]);
+  const [filmState, setFilmState] = useState<FilmState>(emptyFilm);
 
   const ref = useRef<AnimProject | null>(null);
   ref.current = project;
@@ -211,6 +213,7 @@ export default function AnimationStudio({ onAuthError }: { onAuthError: () => vo
             {tab === "cast" && <CastTab p={project} mutate={mutate} />}
             {tab === "shots" && <ShotsTab p={project} mutate={mutate} focus={focus} onFocused={onFocused} files={files} />}
             {tab === "assets" && <AssetsTab p={project} files={files} setFiles={setFiles} />}
+            {tab === "film" && <FilmTab p={project} state={filmState} setState={setFilmState} />}
             {tab === "review" && <ReviewTab p={project} mutate={mutate} openShot={openShot} onDelete={() => void del()} />}
           </>
         )}
