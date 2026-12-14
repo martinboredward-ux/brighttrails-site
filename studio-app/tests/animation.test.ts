@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { parsePack, applyPack, describePack } from "../src/animation/importPack";
 import { classifyAsset, sheetsForShot } from "../src/animation/assets";
-import { cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
+import { opaqueBox, cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
 import { readFileSync, existsSync } from "node:fs";
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
 import { OPENART_DRAFT_INSTRUCTION, CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
@@ -251,6 +251,10 @@ assert.ok(/480p/.test(OPENART_DRAFT_INSTRUCTION) && /FINAL/.test(OPENART_DRAFT_I
   assert.equal(frameCount({ ...defaultFilm(), seconds: 5 }), 120, "5 s at 24 fps");
   assert.equal(cameraAt({ seconds: 4, pushIn: 10, fps: 24 }, 4), 1.1, "push-in reaches its full amount");
   assert.equal(cameraAt({ seconds: 4, pushIn: 0, fps: 24 }, 2), 1, "no push-in");
+  const px = new Uint8ClampedArray(10 * 8 * 4); // 10x8 transparent, with a visible block at x 2-4, y 1-6
+  for (let y = 1; y <= 6; y++) for (let x = 2; x <= 4; x++) px[(y * 10 + x) * 4 + 3] = 255;
+  assert.deepEqual(opaqueBox(px, 10, 8), { x: 2, y: 1, w: 3, h: 6 }, "finds the visible box");
+  assert.deepEqual(opaqueBox(new Uint8ClampedArray(10 * 8 * 4), 10, 8), { x: 0, y: 0, w: 10, h: 8 }, "empty picture falls back to the whole frame");
 }
 
 console.log("animation tests passed");

@@ -65,6 +65,17 @@ export const frameCount = (f: FilmSettings) => Math.max(1, Math.round(f.seconds 
 export interface FilmImages {
   plate: CanvasImageSource | null;
   sprites: Record<string, CanvasImageSource & { width: number; height: number }>;
+  /** The box (in the picture's own pixels) that holds the visible, non-transparent part of each sprite. Used to line up a second picture exactly over the first. */
+  boxes?: Record<string, { x: number; y: number; w: number; h: number }>;
+}
+
+/** Finds the visible part of a picture (anything not fully transparent). */
+export function opaqueBox(data: Uint8ClampedArray, w: number, h: number, minAlpha = 24) {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (data[(y * w + x) * 4 + 3] >= minAlpha) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  return x1 < 0 ? { x: 0, y: 0, w, h } : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
 const sizeOf = (im: CanvasImageSource) => {
@@ -89,7 +100,10 @@ export function drawFrame(ctx: CanvasRenderingContext2D, W: number, H: number, l
     const st = layerAt(l, t, film.seconds);
     const img = (st.useAlt && imgs.sprites[l.altName]) || imgs.sprites[l.name];
     if (!img) continue;
-    const { w, h } = sizeOf(img);
+    const baseImg = imgs.sprites[l.name];
+    const aligned = img !== baseImg && !!baseImg && !!imgs.boxes?.[l.name] && !!imgs.boxes?.[l.altName];
+    // Sizes come from the first picture when the second one is being lined up on it.
+    const { w, h } = sizeOf(aligned ? baseImg : img);
     const dh = l.height * H;
     const dw = dh * (w / h);
     const fx = st.x * W, fy = st.y * H;
@@ -107,7 +121,11 @@ export function drawFrame(ctx: CanvasRenderingContext2D, W: number, H: number, l
     ctx.save();
     ctx.translate(fx, fy);
     ctx.rotate((st.rot * Math.PI) / 180);
-    ctx.drawImage(img, -dw / 2, -dh, dw, dh);
+    const bb = imgs.boxes?.[l.name], ab = imgs.boxes?.[l.altName];
+    if (aligned && bb && ab) {
+      // Line the second picture up on the first: same visible box, so nothing jumps when they swap.
+      ctx.drawImage(img, ab.x, ab.y, ab.w, ab.h, -dw / 2 + (bb.x / w) * dw, -dh + (bb.y / h) * dh, (bb.w / w) * dw, (bb.h / h) * dh);
+    } else ctx.drawImage(img, -dw / 2, -dh, dw, dh);
     ctx.restore();
   }
   ctx.restore();

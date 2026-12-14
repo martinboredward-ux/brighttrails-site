@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cleanFilm, defaultFilm, drawFrame, FILM_H, FILM_LIMITS, FILM_W, frameCount, newLayer, type FilmImages, type FilmLayer, type FilmSettings } from "./film";
+import { cleanFilm, defaultFilm, drawFrame, opaqueBox, FILM_H, FILM_LIMITS, FILM_W, frameCount, newLayer, type FilmImages, type FilmLayer, type FilmSettings } from "./film";
 import { fileStem } from "./ui";
 import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
@@ -26,7 +26,7 @@ function Slider({ label, value, min, max, step, onChange, suffix = "" }: { label
 
 export default function FilmTab({ p, state, setState }: { p: AnimProject; state: FilmState; setState: (fn: (s: FilmState) => FilmState) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const bitmaps = useRef<{ plate: Bmp | null; sprites: Record<string, Bmp> }>({ plate: null, sprites: {} });
+  const bitmaps = useRef<{ plate: Bmp | null; sprites: Record<string, Bmp>; boxes: Record<string, { x: number; y: number; w: number; h: number }> }>({ plate: null, sprites: {}, boxes: {} });
   const [ready, setReady] = useState(0);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -36,7 +36,7 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
   const film = cleanFilm(settings);
   const sel = layers.find((l) => l.id === selected) ?? null;
 
-  const images = useCallback((): FilmImages => ({ plate: bitmaps.current.plate, sprites: bitmaps.current.sprites }), []);
+  const images = useCallback((): FilmImages => ({ plate: bitmaps.current.plate, sprites: bitmaps.current.sprites, boxes: bitmaps.current.boxes }), []);
 
   // Decode the chosen pictures.
   useEffect(() => {
@@ -44,9 +44,15 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
     (async () => {
       bitmaps.current.plate = plate ? await createImageBitmap(plate).catch(() => null) : null;
       const next: Record<string, Bmp> = {};
-      for (const f of sprites) { const b = await createImageBitmap(f).catch(() => null); if (b) next[f.name] = b; }
+      const boxes: Record<string, { x: number; y: number; w: number; h: number }> = {};
+      for (const f of sprites) {
+        const b = await createImageBitmap(f).catch(() => null);
+        if (!b) continue;
+        next[f.name] = b;
+        try { const c = document.createElement("canvas"); c.width = b.width; c.height = b.height; const x = c.getContext("2d", { willReadFrequently: true }); if (x) { x.drawImage(b, 0, 0); boxes[f.name] = opaqueBox(x.getImageData(0, 0, b.width, b.height).data, b.width, b.height); } } catch { /* no alignment for this picture */ }
+      }
       if (!live) return;
-      bitmaps.current.sprites = next;
+      bitmaps.current.sprites = next; bitmaps.current.boxes = boxes;
       setReady((n) => n + 1);
     })();
     return () => { live = false; };
