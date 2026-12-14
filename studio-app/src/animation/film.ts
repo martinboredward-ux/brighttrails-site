@@ -96,10 +96,10 @@ export function drawFrame(ctx: CanvasRenderingContext2D, W: number, H: number, l
     if (l.shadow) {
       ctx.save();
       ctx.translate(fx, fy);
-      ctx.scale(1, 0.2);
-      const r = dw * 0.55;
+      ctx.scale(1, 0.24);
+      const r = dw * 0.8;
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-      g.addColorStop(0, "rgba(0,0,0,0.55)"); g.addColorStop(0.6, "rgba(0,0,0,0.28)"); g.addColorStop(1, "rgba(0,0,0,0)");
+      g.addColorStop(0, "rgba(0,0,0,0.85)"); g.addColorStop(0.55, "rgba(0,0,0,0.5)"); g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
       ctx.restore();

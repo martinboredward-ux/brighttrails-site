@@ -95,7 +95,8 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
       const c = document.createElement("canvas"); c.width = FILM_W; c.height = FILM_H;
       const ctx = c.getContext("2d"); if (!ctx) throw new Error("Could not start the canvas.");
       const { mime, ext } = pickMime();
-      const stream = c.captureStream(film.fps);
+      const stream = c.captureStream(0); // frames are sent one by one, exactly film.fps per second
+      const track = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
       const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 8_000_000 });
       const chunks: Blob[] = [];
       rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
@@ -103,10 +104,12 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
       const imgs = images();
       drawFrame(ctx, FILM_W, FILM_H, layers, film, imgs, 0);
       rec.start();
+      track.requestFrame?.();
       const n = frameCount(film);
       const t0 = performance.now();
       for (let i = 0; i < n; i++) {
         drawFrame(ctx, FILM_W, FILM_H, layers, film, imgs, i / film.fps);
+        track.requestFrame?.();
         setMsg(`Recording… ${Math.round(((i + 1) / n) * 100)}%`);
         const target = t0 + ((i + 1) * 1000) / film.fps;
         await wait(Math.max(0, target - performance.now()));
