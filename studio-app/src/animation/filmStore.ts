@@ -1,6 +1,6 @@
 // Remembers the Make the film setup (pictures, positions, moves) inside this browser, so a refresh does not lose it.
 // Nothing is uploaded: the pictures stay in this browser's own storage (IndexedDB), one entry per film.
-import type { FilmState } from "./FilmTab";
+import { toBook, type FilmBook } from "./filmBook";
 
 const DB = "studio-film", STORE = "films";
 
@@ -14,18 +14,18 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
-export async function loadFilm(id: string): Promise<FilmState | null> {
+export async function loadFilm(id: string): Promise<FilmBook | null> {
   try {
     const db = await open();
     return await new Promise((res) => {
       const q = db.transaction(STORE, "readonly").objectStore(STORE).get(id);
-      q.onsuccess = () => { db.close(); res((q.result as FilmState | undefined) ?? null); };
+      q.onsuccess = () => { db.close(); res(q.result ? toBook(q.result) : null); };
       q.onerror = () => { db.close(); res(null); };
     });
   } catch { return null; }
 }
 
-export async function saveFilm(id: string, s: FilmState): Promise<boolean> {
+export async function saveFilm(id: string, s: FilmBook): Promise<boolean> {
   try {
     const db = await open();
     return await new Promise((res) => {

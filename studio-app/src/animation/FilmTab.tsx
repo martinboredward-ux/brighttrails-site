@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cleanFilm, defaultFilm, drawFrame, opaqueBox, FILM_H, FILM_LIMITS, FILM_W, frameCount, newLayer, type FilmImages, type FilmLayer, type FilmSettings } from "./film";
+import { cleanFilm, drawFrame, opaqueBox, FILM_H, FILM_LIMITS, FILM_W, frameCount, newLayer, type FilmImages, type FilmLayer } from "./film";
 import { fileStem } from "./ui";
 import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
-
-/** Everything the Film tab remembers while Studio is open. The pictures stay on this computer; nothing is uploaded or saved. */
-export interface FilmState { plate: File | null; sprites: File[]; layers: FilmLayer[]; settings: FilmSettings; selected: string }
-export const emptyFilm = (): FilmState => ({ plate: null, sprites: [], layers: [], settings: defaultFilm(), selected: "" });
+import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, pickScene, renameScene, viewOf, type FilmBook, type FilmState } from "./filmBook";
 
 type Bmp = ImageBitmap;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -24,7 +21,10 @@ function Slider({ label, value, min, max, step, onChange, suffix = "" }: { label
   );
 }
 
-export default function FilmTab({ p, state, setState }: { p: AnimProject; state: FilmState; setState: (fn: (s: FilmState) => FilmState) => void }) {
+export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: FilmBook; setBook: (fn: (b: FilmBook) => FilmBook) => void }) {
+  const state = viewOf(book);
+  const scene = currentScene(book);
+  const setState = (fn: (s: FilmState) => FilmState) => setBook((b) => applyView(b, fn(viewOf(b))));
   const canvas = useRef<HTMLCanvasElement>(null);
   const bitmaps = useRef<{ plate: Bmp | null; sprites: Record<string, Bmp>; boxes: Record<string, { x: number; y: number; w: number; h: number }> }>({ plate: null, sprites: {}, boxes: {} });
   const [ready, setReady] = useState(0);
@@ -37,6 +37,8 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
   const sel = layers.find((l) => l.id === selected) ?? null;
 
   const images = useCallback((): FilmImages => ({ plate: bitmaps.current.plate, sprites: bitmaps.current.sprites, boxes: bitmaps.current.boxes }), []);
+
+  useEffect(() => { setT(0); setPlaying(false); }, [scene.id]);
 
   // Decode the chosen pictures.
   useEffect(() => {
@@ -131,7 +133,7 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
       await done;
       const blob = new Blob(chunks, { type: mime || "video/webm" });
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = `${fileStem(p.title)}-layered.${ext}`;
+      a.href = URL.createObjectURL(blob); a.download = `${fileStem(p.title)}-${book.scenes.length > 1 ? `${fileStem(scene.name)}-` : ""}layered.${ext}`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       setMsg(ext === "mp4" ? "Done. Your MP4 was downloaded." : "Done. It was saved as WebM (this browser cannot make MP4). DaVinci Resolve, CapCut and most phones can open it, or Chrome and Edge make MP4 directly.");
@@ -148,8 +150,22 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
   return (
     <div className="space-y-4">
       <div className="card space-y-2 text-sm">
+        <h2 className="text-sm font-extrabold text-forest">Scenes</h2>
+        <p className="hint">Each scene has its own room picture, characters, positions and length. The character cut-outs are shared by all scenes, so you choose them once. Record each scene on its own, then join the videos in any editor.</p>
+        <div className="flex flex-wrap gap-1">
+          {book.scenes.map((s) => <button key={s.id} type="button" aria-pressed={s.id === scene.id} onClick={() => setBook((b) => pickScene(b, s.id))} className={`rounded-lg px-2 py-1 text-xs font-semibold ${s.id === scene.id ? "bg-sun text-onsun" : "border border-line hover:bg-forest/10"}`}>{s.name}</button>)}
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs"><span className="label !mb-0">Name of this scene</span><input className="field" value={scene.name} maxLength={60} onChange={(e) => setBook((b) => renameScene(b, e.target.value))} aria-label="Scene name" /></label>
+          <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={book.scenes.length >= MAX_SCENES} onClick={() => setBook(addScene)}>+ New empty scene</button>
+          <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={book.scenes.length >= MAX_SCENES} onClick={() => setBook(copyScene)}>Copy this scene</button>
+          <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={book.scenes.length <= 1} onClick={() => { if (confirm(`Delete "${scene.name}"? Its room and character positions are removed. The cut-outs stay.`)) setBook(deleteScene); }}>Delete this scene</button>
+        </div>
+      </div>
+
+      <div className="card space-y-2 text-sm">
         <h2 className="text-sm font-extrabold text-forest">Make the film (layered, free)</h2>
-        <p className="hint">Pick the empty room picture and your character cut-outs (PNGs with a clear background). Click the preview to set where each character stands, add moves, then record a vertical 1080×1920 video. It runs in your browser: no AI, no credits, nothing uploaded. Your pictures and settings are remembered in this browser for this film.</p>
+        <p className="hint">Pick the empty room picture and your character cut-outs (PNGs with a clear background). Click the preview to set where each character stands, add moves, then record a vertical 1080×1920 video. It runs in your browser: no AI, no credits, nothing uploaded. Your pictures, scenes and settings are remembered in this browser for this film.</p>
         <div className="flex flex-wrap gap-2">
           <label className="btn-alt cursor-pointer">{plate ? `Room: ${plate.name}` : "Choose the room picture"}<input type="file" accept="image/*" className="sr-only" aria-label="Choose room picture" onChange={(e) => { pickPlate(e.target.files); e.target.value = ""; }} /></label>
           <label className="btn-alt cursor-pointer">Choose character cut-outs<input type="file" accept="image/*" multiple className="sr-only" aria-label="Choose cut-outs" onChange={(e) => { pickSprites(e.target.files); e.target.value = ""; }} /></label>
@@ -173,7 +189,7 @@ export default function FilmTab({ p, state, setState }: { p: AnimProject; state:
 
         <div className="space-y-3">
           <div className="card space-y-2">
-            <h3 className="text-sm font-extrabold text-forest">Characters in the scene</h3>
+            <h3 className="text-sm font-extrabold text-forest">Characters in this scene</h3>
             {layers.length === 0 && <p className="hint">None yet. Choose cut-outs above, then press a “+ Put … in the scene” button.</p>}
             <div className="flex flex-wrap gap-1">
               {layers.map((l) => <button key={l.id} type="button" onClick={() => setState((s) => ({ ...s, selected: l.id }))} aria-pressed={l.id === selected} className={`rounded-lg px-2 py-1 text-xs font-semibold ${l.id === selected ? "bg-sun text-onsun" : "border border-line hover:bg-forest/10"}`}>{l.name}</button>)}

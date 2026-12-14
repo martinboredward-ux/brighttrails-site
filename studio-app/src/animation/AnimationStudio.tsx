@@ -12,7 +12,8 @@ import type { AssetInfo } from "./assets";
 /** A picture from the folder the person chose. It stays on their computer: only the name and a preview are used. */
 export interface AssetFile { name: string; file: File; info: AssetInfo }
 import ReviewTab from "./ReviewTab";
-import FilmTab, { emptyFilm, type FilmState } from "./FilmTab";
+import FilmTab from "./FilmTab";
+import { emptyBook, type FilmBook } from "./filmBook";
 import { loadFilm, saveFilm } from "./filmStore";
 
 type Tab = "script" | "cast" | "assets" | "shots" | "film" | "review";
@@ -37,7 +38,7 @@ export default function AnimationStudio({ onAuthError }: { onAuthError: () => vo
   const [newTitle, setNewTitle] = useState("");
   const [railOpen, setRailOpen] = useState(true);
   const [files, setFiles] = useState<AssetFile[]>([]);
-  const [filmState, setFilmState] = useState<FilmState>(emptyFilm);
+  const [filmBook, setFilmBook] = useState<FilmBook>(emptyBook);
   const filmFor = useRef(""); // the film whose saved setup is currently loaded
 
   const ref = useRef<AnimProject | null>(null);
@@ -108,16 +109,16 @@ export default function AnimationStudio({ onAuthError }: { onAuthError: () => vo
     filmFor.current = "";
     void loadFilm(filmId).then((s) => {
       if (!live) return;
-      setFilmState(s ?? emptyFilm());
+      setFilmBook(s ?? emptyBook());
       filmFor.current = filmId;
     });
     return () => { live = false; };
   }, [filmId]);
   useEffect(() => {
     if (!filmId || filmFor.current !== filmId) return;
-    const t = setTimeout(() => { void saveFilm(filmId, filmState); }, 500);
+    const t = setTimeout(() => { void saveFilm(filmId, filmBook); }, 500);
     return () => clearTimeout(t);
-  }, [filmState, filmId]);
+  }, [filmBook, filmId]);
 
   // Save a moment after the last change.
   useEffect(() => {
@@ -234,7 +235,7 @@ export default function AnimationStudio({ onAuthError }: { onAuthError: () => vo
             {tab === "cast" && <CastTab p={project} mutate={mutate} />}
             {tab === "shots" && <ShotsTab p={project} mutate={mutate} focus={focus} onFocused={onFocused} files={files} />}
             {tab === "assets" && <AssetsTab p={project} files={files} setFiles={setFiles} />}
-            {tab === "film" && <FilmTab p={project} state={filmState} setState={setFilmState} />}
+            {tab === "film" && <FilmTab p={project} book={filmBook} setBook={setFilmBook} />}
             {tab === "review" && <ReviewTab p={project} mutate={mutate} openShot={openShot} onDelete={() => void del()} />}
           </>
         )}

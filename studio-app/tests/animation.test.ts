@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { parsePack, applyPack, describePack } from "../src/animation/importPack";
 import { classifyAsset, sheetsForShot } from "../src/animation/assets";
 import { opaqueBox, cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
+import { addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
 import { readFileSync, existsSync } from "node:fs";
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
 import { OPENART_DRAFT_INSTRUCTION, CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
@@ -258,6 +259,40 @@ assert.ok(/480p/.test(OPENART_DRAFT_INSTRUCTION) && /FINAL/.test(OPENART_DRAFT_I
   for (let y = 1; y <= 6; y++) for (let x = 2; x <= 4; x++) px[(y * 10 + x) * 4 + 3] = 255;
   assert.deepEqual(opaqueBox(px, 10, 8), { x: 2, y: 1, w: 3, h: 6 }, "finds the visible box");
   assert.deepEqual(opaqueBox(new Uint8ClampedArray(10 * 8 * 4), 10, 8), { x: 0, y: 0, w: 10, h: 8 }, "empty picture falls back to the whole frame");
+}
+
+// ---- film scenes: shared cut-outs, a setup per scene, old saved films become Scene 1 ----
+{
+  const fakeFile = (n: string) => ({ name: n }) as unknown as File;
+  assert.equal(toBook(null).scenes.length, 1, "nothing saved gives one empty scene");
+  assert.equal(toBook("junk").scenes[0].name, "Scene 1");
+  const old = toBook({ plate: fakeFile("room.png"), sprites: [fakeFile("a.png")], layers: [newLayer("l1", "a.png")], settings: { seconds: 7, pushIn: 0, fps: 24 }, selected: "l1" });
+  assert.equal(old.scenes.length, 1, "old saved film becomes one scene");
+  assert.equal(old.scenes[0].name, "Scene 1");
+  assert.equal(old.scenes[0].layers[0].name, "a.png", "old characters kept");
+  assert.equal(old.sprites.length, 1, "old cut-outs kept");
+  assert.equal(viewOf(old).plate?.name, "room.png", "old room kept");
+  let b = applyView(old, { ...viewOf(old), layers: [] });
+  b = addScene(b);
+  assert.equal(b.scenes.length, 2); assert.equal(b.current, b.scenes[1].id); assert.equal(currentScene(b).layers.length, 0, "a new scene starts empty");
+  assert.equal(b.sprites.length, 1, "cut-outs are shared by every scene");
+  b = applyView(b, { ...viewOf(b), plate: fakeFile("room2.png"), layers: [newLayer("l9", "a.png")] });
+  assert.equal(b.scenes[0].plate?.name, "room.png", "editing scene 2 leaves scene 1 alone");
+  assert.equal(b.scenes[1].plate?.name, "room2.png");
+  b = copyScene(b);
+  assert.equal(b.scenes.length, 3); assert.equal(currentScene(b).plate?.name, "room2.png", "a copy keeps the room");
+  b = applyView(b, { ...viewOf(b), layers: [{ ...viewOf(b).layers[0], x: 0.1 }] });
+  assert.notEqual(b.scenes[1].layers[0].x, 0.1, "a copy does not change the original");
+  b = renameScene(b, "The Doorway");
+  assert.equal(currentScene(b).name, "The Doorway");
+  b = pickScene(b, b.scenes[0].id); assert.equal(currentScene(b).name, "Scene 1");
+  assert.equal(pickScene(b, "nope").current, b.current, "unknown scene ignored");
+  b = deleteScene(pickScene(b, b.scenes[1].id));
+  assert.equal(b.scenes.length, 2, "scene deleted"); assert.ok(b.scenes.some((s) => s.id === b.current), "a valid scene stays current");
+  assert.equal(deleteScene(deleteScene(b)).scenes.length, 1, "the last scene cannot be deleted");
+  const bad = toBook({ sprites: [], scenes: [{ id: "a" }, { id: "a", name: " " }, 5], current: "zzz" });
+  assert.equal(bad.scenes.length, 2); assert.notEqual(bad.scenes[0].id, bad.scenes[1].id, "duplicate scene ids fixed"); assert.equal(bad.current, bad.scenes[0].id, "bad current repaired");
+  assert.equal(emptyBook().scenes[0].settings.seconds, 5);
 }
 
 console.log("animation tests passed");
