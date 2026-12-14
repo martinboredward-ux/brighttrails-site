@@ -2,21 +2,21 @@ import { ASPECTS, LIMITS, type Aspect } from "./model";
 import { CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt } from "./compose";
 import { useCopy, type TabProps } from "./ui";
 
-type ListKey = "characters" | "locations";
+type ListKey = "characters" | "locations" | "props";
 
 export default function CastTab({ p, mutate }: TabProps) {
   const [copied, copy] = useCopy();
 
   const setStyle = (patch: Partial<typeof p.style>) => mutate((c) => ({ ...c, style: { ...c.style, ...patch } }));
   const edit = (key: ListKey, id: string, patch: { name?: string; look?: string }) => mutate((c) => ({ ...c, [key]: c[key].map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
-  const add = (key: ListKey) => mutate((c) => ({ ...c, [key]: [...c[key], { id: crypto.randomUUID(), name: key === "characters" ? "New character" : "New place", look: "" }] }));
+  const add = (key: ListKey) => mutate((c) => ({ ...c, [key]: [...c[key], { id: crypto.randomUUID(), name: key === "characters" ? "New character" : key === "props" ? "New prop" : "New place", look: "" }] }));
   const remove = (key: ListKey, id: string, name: string) => {
-    const used = p.shots.filter((s) => (key === "characters" ? s.characterIds.includes(id) : s.locationId === id)).length;
+    const used = p.shots.filter((s) => (key === "characters" ? s.characterIds.includes(id) : key === "props" ? (s.propIds ?? []).includes(id) : s.locationId === id)).length;
     if (!confirm(used ? `Remove ${name}? It is used in ${used} shot${used > 1 ? "s" : ""}; it will be untagged from them.` : `Remove ${name}?`)) return;
     mutate((c) => ({
       ...c,
       [key]: c[key].filter((x) => x.id !== id),
-      shots: c.shots.map((s) => (key === "characters" ? { ...s, characterIds: s.characterIds.filter((x) => x !== id) } : s.locationId === id ? { ...s, locationId: "" } : s)),
+      shots: c.shots.map((s) => (key === "characters" ? { ...s, characterIds: s.characterIds.filter((x) => x !== id) } : key === "props" ? { ...s, propIds: (s.propIds ?? []).filter((x) => x !== id) } : s.locationId === id ? { ...s, locationId: "" } : s)),
     }));
   };
 
@@ -34,16 +34,16 @@ export default function CastTab({ p, mutate }: TabProps) {
             <button type="button" className="btn-alt !px-2 text-xs" onClick={() => remove(key, x.id, x.name)} aria-label={`Remove ${x.name}`}>Remove</button>
           </div>
           <textarea className="field min-h-[5rem]" aria-label={`Look of ${x.name}`} value={x.look} maxLength={1200} onChange={(e) => edit(key, x.id, { look: e.target.value })}
-            placeholder={key === "characters" ? "Age, build, hair, clothes, one distinctive item. Visual facts only." : "Key objects, materials, light, mood."} />
+            placeholder={key === "characters" ? "Age, build, hair, clothes, one distinctive item. Visual facts only." : key === "props" ? "Size, material, color, wear, one distinctive detail. Visual facts only." : "Key objects, materials, light, mood."} />
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="btn-alt text-xs" onClick={() => void copy(x.id, composeCastPrompt(p, key === "characters" ? "character" : "place", x.name, x.look))}>
-              {copied === x.id ? "Copied ✓" : key === "characters" ? "Copy reference-sheet prompt" : "Copy establishing-picture prompt"}
+            <button type="button" className="btn-alt text-xs" onClick={() => void copy(x.id, composeCastPrompt(p, key === "characters" ? "character" : key === "props" ? "prop" : "place", x.name, x.look))}>
+              {copied === x.id ? "Copied ✓" : key === "characters" ? "Copy reference-sheet prompt" : key === "props" ? "Copy prop-sheet prompt" : "Copy establishing-picture prompt"}
             </button>
-            <span className="hint">Make this picture once in ChatGPT, then attach it whenever you generate shots with {key === "characters" ? "this character" : "this place"}.</span>
+            <span className="hint">Make this picture once in ChatGPT, then attach it whenever you generate shots with {key === "characters" ? "this character" : key === "props" ? "this prop" : "this place"}.</span>
           </div>
         </div>
       ))}
-      <button type="button" className="btn-alt" disabled={p[key].length >= max} onClick={() => add(key)}>+ Add {key === "characters" ? "character" : "place"}</button>
+      <button type="button" className="btn-alt" disabled={p[key].length >= max} onClick={() => add(key)}>+ Add {key === "characters" ? "character" : key === "props" ? "prop" : "place"}</button>
     </div>
   );
 
@@ -97,6 +97,7 @@ export default function CastTab({ p, mutate }: TabProps) {
       </details>
       {block("characters", "Cast", "Describe each person once, in the same words every time. This is the main defence against faces drifting from shot to shot.", LIMITS.characters)}
       {block("locations", "Places", "Recurring locations get the same treatment.", LIMITS.locations)}
+      {block("props", "Props", "Objects that come back (a key, a compass, a coat). Describe each once, then tag it into the shots that show it so it never changes between shots.", LIMITS.props)}
     </div>
   );
 }

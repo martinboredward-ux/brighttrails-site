@@ -8,10 +8,12 @@ export function composeImagePrompt(p: AnimProject, s: Shot): string {
   if (clean(s.imagePrompt)) return clean(s.imagePrompt);
   const cast = s.characterIds.map((id) => p.characters.find((c) => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c);
   const place = p.locations.find((l) => l.id === s.locationId);
+  const things = (s.propIds ?? []).map((id) => p.props.find((x) => x.id === id)).filter((x): x is NonNullable<typeof x> => !!x);
   const lines: string[] = [];
   lines.push(clean(s.action) || "(describe what happens in this shot)");
   if (cast.length) lines.push(`Characters: ${cast.map((c) => (clean(c.look) ? `${c.name} (${clean(c.look)})` : c.name)).join("; ")}.`);
   if (place) lines.push(`Location: ${place.name}${clean(place.look) ? ` (${clean(place.look)})` : ""}.`);
+  if (things.length) lines.push(`Props: ${things.map((x) => (clean(x.look) ? `${x.name} (${clean(x.look)})` : x.name)).join("; ")}.`);
   if (clean(s.camera)) lines.push(`Camera: ${clean(s.camera)}.`);
   if (clean(p.style.look)) lines.push(`Style: ${clean(p.style.look)}`);
   lines.push(`Frame: ${p.style.aspect} cinematic still of a single moment. No text, captions or watermarks.${cast.length ? " Keep each character looking exactly like their reference picture if one is attached." : ""}`);
@@ -32,8 +34,9 @@ export function composeMotionPrompt(p: AnimProject, s: Shot): string {
 }
 
 /** A prompt for making the reference picture of one character or place (done once, then reused). */
-export function composeCastPrompt(p: AnimProject, kind: "character" | "place", name: string, look: string): string {
+export function composeCastPrompt(p: AnimProject, kind: "character" | "place" | "prop", name: string, look: string): string {
   const style = clean(p.style.look) ? ` Style: ${clean(p.style.look)}` : "";
+  if (kind === "prop") return `Prop reference sheet of "${name}"${clean(look) ? `: ${clean(look)}` : ""}. The object alone on a plain light background: front, three-quarter, side and one close-up of its key detail, same size and colors in every view. No people, no text or labels.${style}`;
   return kind === "character"
     ? `Character reference sheet of ${name}${clean(look) ? `: ${clean(look)}` : ""}. Three views on one plain light background: front, three-quarter and side, full body, neutral standing pose, same outfit in all three. No text or labels.${style}`
     : `Establishing picture of the location "${name}"${clean(look) ? `: ${clean(look)}` : ""}. Empty of people, wide view, clear lighting. No text or labels.${style}`;
@@ -144,6 +147,7 @@ export function promptSheet(p: AnimProject, only?: Set<string>): string {
   const out: string[] = [`# ${p.title}: prompt sheet`, ""];
   if (p.logline) out.push(p.logline, "");
   if (clean(p.style.look)) out.push("## Style", "", clean(p.style.look), "");
+  if (p.props.length) out.push("## Props", "", ...p.props.map((c) => `- **${c.name}**: ${clean(c.look) || "(no description yet)"}`), "");
   if (p.characters.length) out.push("## Cast", "", ...p.characters.map((c) => `- **${c.name}**: ${clean(c.look) || "(no look yet)"}`), "");
   if (p.locations.length) out.push("## Places", "", ...p.locations.map((c) => `- **${c.name}**: ${clean(c.look) || "(no look yet)"}`), "");
   let scene = "\u0000";

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { LIMITS, newShot, SHOT_STATUSES, type Shot, type ShotStatus } from "./model";
 import { OPENART_DRAFT_INSTRUCTION, composeImagePrompt, composeMotionPrompt, imageCap, money, scenePrompts, shotCost, videoCap } from "./compose";
 import { Chip, useCopy, type TabProps } from "./ui";
+import { sheetsForShot } from "./assets";
+import type { AssetFile } from "./AnimationStudio";
 
 const STATUS_LABEL: Record<ShotStatus, string> = { todo: "To do", drafting: "In progress", approved: "Approved", locked: "Locked" };
 const statusTone = (s: ShotStatus) => (s === "approved" ? "good" : s === "locked" ? "lock" : s === "drafting" ? "warn" : "plain") as "good" | "lock" | "warn" | "plain";
@@ -10,9 +12,11 @@ interface Props extends TabProps {
   /** A shot to open and scroll to (from the Review tab's checks). */
   focus: string;
   onFocused: () => void;
+  /** Files from the Assets tab folder (may be empty). */
+  files: AssetFile[];
 }
 
-export default function ShotsTab({ p, mutate, focus, onFocused }: Props) {
+export default function ShotsTab({ p, mutate, focus, onFocused, files }: Props) {
   const [open, setOpen] = useState("");
   const [status, setStatus] = useState<"all" | ShotStatus>("all");
   const [heroOnly, setHeroOnly] = useState(false);
@@ -97,21 +101,22 @@ export default function ShotsTab({ p, mutate, focus, onFocused }: Props) {
       {rows.map(({ s, n }, k) => (
         <div key={s.id}>
           {(k === 0 || rows[k - 1].s.scene !== s.scene) && <h3 className="mb-1 mt-3 text-xs font-extrabold uppercase tracking-wide text-muted">{s.scene || "(no scene name)"}</h3>}
-          <ShotCard p={p} s={s} n={n} open={open === s.id} onToggle={() => setOpen(open === s.id ? "" : s.id)} set={(patch) => setShot(s.id, patch)} move={(d) => move(s.id, d)} remove={() => remove(s, n)} copied={copied} copy={copy} scenes={scenes} canMove={!filtered} />
+          <ShotCard p={p} s={s} n={n} open={open === s.id} onToggle={() => setOpen(open === s.id ? "" : s.id)} set={(patch) => setShot(s.id, patch)} move={(d) => move(s.id, d)} remove={() => remove(s, n)} copied={copied} copy={copy} scenes={scenes} canMove={!filtered} files={files} />
         </div>
       ))}
     </div>
   );
 }
 
-function ShotCard({ p, s, n, open, onToggle, set, move, remove, copied, copy, scenes, canMove }: {
+function ShotCard({ p, s, n, open, onToggle, set, move, remove, copied, copy, scenes, canMove, files }: {
   p: Props["p"]; s: Shot; n: number; open: boolean; onToggle: () => void; set: (patch: Partial<Shot>) => void; move: (d: -1 | 1) => void; remove: () => void;
-  copied: string; copy: (key: string, text: string) => Promise<void>; scenes: string[]; canMove: boolean;
+  copied: string; copy: (key: string, text: string) => Promise<void>; scenes: string[]; canMove: boolean; files: AssetFile[];
 }) {
   const locked = s.status === "locked";
   const imgCap = imageCap(p, s), vidCap = videoCap(p, s);
   const auto = composeImagePrompt(p, { ...s, imagePrompt: "" });
   const picture = composeImagePrompt(p, s);
+  const sheets = sheetsForShot(s, p, files);
   const motion = composeMotionPrompt(p, s);
   const handEdited = !!s.imagePrompt.trim();
   const logImage = () => set({ imageAttempts: s.imageAttempts + 1, status: s.status === "todo" ? "drafting" : s.status });
@@ -160,6 +165,17 @@ function ShotCard({ p, s, n, open, onToggle, set, move, remove, copied, copy, sc
                   })}
                 </div>
               </div>
+              {p.props.length > 0 && (
+                <div>
+                  <span className="label">Props in the shot</span>
+                  <div className="flex flex-wrap gap-1">
+                    {p.props.map((c) => {
+                      const on = (s.propIds ?? []).includes(c.id);
+                      return <button key={c.id} type="button" aria-pressed={on} className={`rounded-full border px-3 py-1 text-xs font-semibold ${on ? "border-sun bg-sun text-onsun" : "border-line hover:bg-forest/10"}`} onClick={() => set({ propIds: on ? (s.propIds ?? []).filter((x) => x !== c.id) : [...(s.propIds ?? []), c.id] })}>{c.name}</button>;
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="grid gap-2 sm:grid-cols-2">
                 <div><label className="label">Place</label>
                   <select className="field" value={s.locationId} onChange={(e) => set({ locationId: e.target.value })}>
@@ -176,6 +192,9 @@ function ShotCard({ p, s, n, open, onToggle, set, move, remove, copied, copy, sc
                 {handEdited && !locked && <button type="button" className="text-xs underline" onClick={() => set({ imagePrompt: "" })}>Reset to automatic</button>}
               </div>
               <textarea className="field min-h-[13rem] text-xs" aria-label="Picture prompt" disabled={locked} value={handEdited ? s.imagePrompt : auto} maxLength={3000} onChange={(e) => set({ imagePrompt: e.target.value })} />
+              {sheets.length > 0 && (
+                <p className="rounded-lg border border-line bg-forest/5 p-2 text-xs"><b>Attach these sheets from your folder:</b> {sheets.map((x) => `${x.name} (${x.why})`).join(", ")}</p>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className="btn" onClick={() => void copy(`pp-${s.id}`, picture)}>{copied === `pp-${s.id}` ? "Copied ✓" : "Copy picture prompt"}</button>
                 <Attempts label="Picture tries" used={s.imageAttempts} cap={imgCap} locked={locked} onLog={logImage} onUndo={() => set({ imageAttempts: Math.max(0, s.imageAttempts - 1) })} onAllow={() => set({ extraImageAttempts: s.extraImageAttempts + 1 })} />

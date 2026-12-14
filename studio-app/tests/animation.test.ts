@@ -1,5 +1,8 @@
 // Tests for Animation Studio: cleaning a saved project, splitting a script, building prompts, caps, costs and exports. Run: npm run test:animation
 import assert from "node:assert/strict";
+import { parsePack, applyPack, describePack } from "../src/animation/importPack";
+import { classifyAsset, sheetsForShot } from "../src/animation/assets";
+import { readFileSync, existsSync } from "node:fs";
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
 import { OPENART_DRAFT_INSTRUCTION, CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
 
@@ -172,6 +175,59 @@ assert.ok(scenePrompts(q, "Opening").includes("SHOT 2 - Sea") && scenePrompts(q,
   const kept = cleanProject({ characters: [CHARACTER_SAMPLE] });
   assert.equal(kept.characters[0].look, CHARACTER_SAMPLE.look);
   assert.ok(composeCastPrompt(blank, "character", CHARACTER_SAMPLE.name, CHARACTER_SAMPLE.look).includes("brass pocket compass"));
+}
+
+// ---- props: cleaned, tagged into shots, written into the picture prompt ----
+{
+  const pr = cleanProject({ props: [{ id: "11111111-1111-1111-1111-111111111111", name: "Brass key", look: "small brass key on a red cord" }], shots: [{ id: "s1", propIds: ["11111111-1111-1111-1111-111111111111", "ghost"] }] });
+  assert.equal(pr.props.length, 1);
+  assert.deepEqual(pr.shots[0].propIds, ["11111111-1111-1111-1111-111111111111"]);
+  assert.ok(composeImagePrompt(pr, pr.shots[0]).includes("Props: Brass key (small brass key on a red cord)."));
+  assert.deepEqual(cleanProject({ shots: [{ id: "s2" }] }).shots[0].propIds, []);
+  assert.ok(composeCastPrompt(pr, "prop", "Brass key", "small brass key").includes("Prop reference sheet"));
+}
+
+// ---- import: a setup sheet fills blanks and never replaces what is written ----
+{
+  const md = ["# Pack", "## 1. Create the film", "Title: **Lanternside Mysteries: Season 1**", "Logline: Four kids find a key.", "Frame 9:16 vertical", "## 2. Style paragraph (Style box on the Cast tab)", "Flat storybook look, warm light.", "## 3. Always avoid", "text, logos", "## 4. Cast", "- **Mika Reyes**: nine, tan skin, olive backpack and a red hoodie.", "- **Lola Pilar**: older woman, grey bun, cardigan and glasses on a cord.", "## 5. Places", "Harbor Market: stalls under striped awnings by the water.", "## 6. Props", "PROP-001 Brass Key: small brass key on a cord."].join("\n");
+  const k = parsePack(md);
+  assert.equal(k.title, "Lanternside Mysteries: Season 1");
+  assert.equal(k.aspect, "9:16");
+  assert.ok(k.style.startsWith("Flat storybook") && k.avoid === "text, logos");
+  assert.deepEqual(k.characters.map((c) => c.name), ["Mika Reyes", "Lola Pilar"]);
+  assert.equal(k.places[0].name, "Harbor Market");
+  assert.ok(describePack(k).length >= 6);
+  const base = newProject({});
+  const out = applyPack(base, k);
+  assert.equal(out.project.characters.length, 2);
+  assert.equal(out.project.style.aspect, "9:16");
+  // second run: nothing duplicated, written text kept
+  const edited = { ...out.project, characters: out.project.characters.map((c) => ({ ...c, look: "MY OWN WORDS" })), title: "Mine" };
+  const again = applyPack(edited, k);
+  assert.equal(again.project.characters.length, 2);
+  assert.ok(again.project.characters.every((c) => c.look === "MY OWN WORDS"));
+  assert.equal(again.project.title, "Mine");
+  assert.equal(applyPack(out.project, parsePack("SCENE 1\nINT. HUT - DAY\nThey meet.")).project.script.includes("INT. HUT"), true);
+  assert.equal(describePack(parsePack("nothing useful here")).length, 0);
+  const real = "/home/claude/out/Lanternside_Studio_Setup_Pack_V4.md";
+  if (existsSync(real)) { const r = parsePack(readFileSync(real, "utf8")); assert.equal(r.characters.length, 7); assert.ok(r.places.length >= 10); assert.equal(r.props.length, 11); assert.equal(r.aspect, "9:16"); }
+}
+
+// ---- assets: file names are matched to characters and places, without Lani/Mrs. Dela Cruz mixups ----
+{
+  const p = cleanProject({ characters: [{ id: "c1", name: "Lani Cruz" }, { id: "c2", name: "Mrs. Dela Cruz" }, { id: "c3", name: "Theo" }], locations: [{ id: "l1", name: "Harbor Market" }], props: [{ id: "p1", name: "Theo's sketchbook and yellow pencil" }, { id: "p2", name: "Brass lighthouse key" }] });
+  const a = classifyAsset("Lani_Cruz_Character_Reference_Sheet.png", p);
+  assert.equal(a.kind, "character"); assert.deepEqual(a.characterIds, ["c1"]);
+  assert.deepEqual(classifyAsset("Mrs_Dela_Cruz_Facial_Animation_Reference.png", p).characterIds, ["c2"]);
+  assert.equal(classifyAsset("Mrs_Dela_Cruz_Facial_Animation_Reference.png", p).kind, "facial");
+  assert.equal(classifyAsset("ENV-02_Harbor_Market.png", p).kind, "environment");
+  assert.deepEqual(classifyAsset("ENV-02_Harbor_Market.png", p).placeIds, ["l1"]);
+  assert.equal(classifyAsset("PROP-005_Theo_Sketchbook.png", p).kind, "prop");
+  assert.equal(classifyAsset("Route_Map.png", p).kind, "map");
+  const files = ["Lani_Cruz_Character_Reference_Sheet.png", "ENV-02_Harbor_Market.png", "PROP-005_Theo_Sketchbook.png"].map((name) => ({ name, info: classifyAsset(name, p) }));
+  assert.deepEqual(sheetsForShot({ characterIds: [], locationId: "", propIds: ["p2"] }, p, files), []);
+  const sh = sheetsForShot({ characterIds: ["c1"], locationId: "l1", propIds: ["p1"] }, p, files);
+  assert.deepEqual(sh.map((x) => x.name), ["Lani_Cruz_Character_Reference_Sheet.png", "PROP-005_Theo_Sketchbook.png", "ENV-02_Harbor_Market.png"]);
 }
 
 assert.ok(/480p/.test(OPENART_DRAFT_INSTRUCTION) && /FINAL/.test(OPENART_DRAFT_INSTRUCTION));

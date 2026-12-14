@@ -57,7 +57,7 @@ with sync_playwright() as p:
     pg.get_by_label("Script", exact=True).fill(SCRIPT)
     pg.get_by_role("button", name="Split by headings").click(); pg.wait_for_timeout(500)
     ok("free split added 2 shots", pg.get_by_text("Free split: added 2 shots").count() > 0)
-    ok("Shots tab shows count 2", pg.get_by_role("button", name=re.compile(r"3 Shots\s*2")).count() > 0)
+    ok("Shots tab shows count 2", pg.get_by_role("button", name=re.compile(r"4 Shots\s*2")).count() > 0)
 
     # --- AI breakdown (canned): error path first (7 shots = canned limit error), then success ---
     pg.get_by_label("Shots this time").fill("7")
@@ -86,7 +86,7 @@ with sync_playwright() as p:
     pg.screenshot(path="/tmp/e2e/anim-cast.png", full_page=True)
 
     # --- shots tab: open the AI hero shot (#3), prompt, caps, approve, lock ---
-    pg.get_by_role("button", name=re.compile("3 Shots")).click(); pg.wait_for_timeout(300)
+    pg.get_by_role("button", name=re.compile("4 Shots")).click(); pg.wait_for_timeout(300)
     pg.get_by_role("button", name=re.compile(r"#3\s+The lamp")).click(); pg.wait_for_timeout(300)
     prompt = pg.get_by_label("Picture prompt").input_value()
     ok("prompt: action first", prompt.startswith("Mara winds the old lamp"))
@@ -112,7 +112,7 @@ with sync_playwright() as p:
     pg.screenshot(path="/tmp/e2e/anim-shots.png", full_page=True)
 
     # --- review tab ---
-    pg.get_by_role("button", name=re.compile("4 Review")).click(); pg.wait_for_timeout(400)
+    pg.get_by_role("button", name=re.compile("5 Review")).click(); pg.wait_for_timeout(400)
     ok("workflow lists 8 steps", pg.locator("ol >> li").count() >= 8)
     ok("a check mentions untagged or cap", pg.get_by_text(re.compile("not tagged|no description|no look")).count() >= 0)
     with pg.expect_download() as d1:
@@ -129,7 +129,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(2500)
     ok("pill says Saved", pg.get_by_role("status").filter(has_text="Saved").count() > 0)
     pg.reload(); pg.wait_for_timeout(1500)
-    pg.get_by_role("button", name=re.compile("3 Shots")).click(); pg.wait_for_timeout(300)
+    pg.get_by_role("button", name=re.compile("4 Shots")).click(); pg.wait_for_timeout(300)
     ok("after reload: locked shot is still locked", pg.get_by_text("Locked 1").count() > 0)
     srv = api("/api/studio/animation")["projects"][0]
     s3 = [s for s in srv["shots"] if s["title"] == "The lamp"][0]

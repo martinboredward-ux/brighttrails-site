@@ -3,6 +3,7 @@ import { applyBreakdown, LIMITS, splitByHeadings, type BreakdownResult } from ".
 import { AuthError } from "../api";
 import { runBreakdown } from "./api";
 import type { TabProps } from "./ui";
+import ImportCard from "./ImportCard";
 
 interface Props extends TabProps {
   /** Saves the project now and says whether the server has it. The AI reads the saved script. */
@@ -50,6 +51,7 @@ export default function ScriptTab({ p, mutate, flush, fail, goNext }: Props) {
 
   return (
     <div className="space-y-4">
+      <ImportCard p={p} mutate={mutate} />
       <details className="card text-sm" open={p.shots.length === 0}>
         <summary className="cursor-pointer font-bold text-forest">How a first draft works here</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted">

@@ -8,10 +8,12 @@ export type ShotStatus = (typeof SHOT_STATUSES)[number];
 export const SHOT_KINDS = ["hero", "filler"] as const;
 export type ShotKind = (typeof SHOT_KINDS)[number];
 
-export const LIMITS = { shots: 300, characters: 40, locations: 40, script: 60000 } as const;
+export const LIMITS = { shots: 300, characters: 40, locations: 40, props: 40, script: 60000 } as const;
 
 export interface Character { id: string; name: string; look: string }
 export interface Place { id: string; name: string; look: string }
+/** A prop that recurs (the compass, the key, the coat): described once, tagged into the shots that use it. */
+export type Prop = Character;
 export interface Shot {
   id: string;
   scene: string;
@@ -22,6 +24,8 @@ export interface Shot {
   camera: string;
   seconds: number;
   characterIds: string[];
+  /** Props that appear in this shot (optional). */
+  propIds: string[];
   locationId: string;
   /** hero = gets a real video clip; filler = a still with a pan or zoom added in the editor. */
   kind: ShotKind;
@@ -62,6 +66,7 @@ export interface AnimProject {
   style: Style;
   characters: Character[];
   locations: Place[];
+  props: Prop[];
   shots: Shot[];
   budget: Budget;
   notes: string;
@@ -90,13 +95,13 @@ const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 
 export function newShot(init: Partial<Shot> = {}): Shot {
   return {
-    id: uid(), scene: "", title: "", action: "", camera: "", seconds: 4, characterIds: [], locationId: "", kind: "filler", status: "todo",
+    id: uid(), scene: "", title: "", action: "", camera: "", seconds: 4, characterIds: [], propIds: [], locationId: "", kind: "filler", status: "todo",
     imageAttempts: 0, videoAttempts: 0, extraImageAttempts: 0, extraVideoAttempts: 0, videoDone: false, imagePrompt: "", motionPrompt: "", dialogue: "", notes: "",
     ...init,
   };
 }
 
-function cleanShot(raw: unknown, seen: Set<string>, charIds: Set<string>, locIds: Set<string>): Shot {
+function cleanShot(raw: unknown, seen: Set<string>, charIds: Set<string>, locIds: Set<string>, propIds: Set<string>): Shot {
   const o = rec(raw);
   const ids = Array.isArray(o.characterIds) ? [...new Set(o.characterIds.map(String))].filter((x) => charIds.has(x)).slice(0, 12) : [];
   return {
@@ -107,6 +112,7 @@ function cleanShot(raw: unknown, seen: Set<string>, charIds: Set<string>, locIds
     camera: one(o.camera, 300),
     seconds: int(o.seconds, 1, 60, 4),
     characterIds: ids,
+    propIds: Array.isArray(o.propIds) ? [...new Set(o.propIds.map(String))].filter((x) => propIds.has(x)).slice(0, 12) : [],
     locationId: locIds.has(String(o.locationId)) ? String(o.locationId) : "",
     kind: pick(o.kind, SHOT_KINDS, "filler"),
     status: pick(o.status, SHOT_STATUSES, "todo"),
@@ -142,9 +148,11 @@ export function cleanProject(raw: unknown, base?: AnimProject): AnimProject {
   const locations = cleanNamed(pickv("locations"), LIMITS.locations);
   const charIds = new Set(characters.map((c) => c.id));
   const locIds = new Set(locations.map((c) => c.id));
+  const props = cleanNamed(pickv("props"), LIMITS.props);
+  const propIds = new Set(props.map((c) => c.id));
   const shotSeen = new Set<string>();
   const rawShots = pickv("shots");
-  const shots = Array.isArray(rawShots) ? rawShots.slice(0, LIMITS.shots).map((s) => cleanShot(s, shotSeen, charIds, locIds)) : [];
+  const shots = Array.isArray(rawShots) ? rawShots.slice(0, LIMITS.shots).map((s) => cleanShot(s, shotSeen, charIds, locIds, propIds)) : [];
   const st = rec(pickv("style"));
   const bd = rec(pickv("budget"));
   const tk = rec(pickv("ticks"));
@@ -160,6 +168,7 @@ export function cleanProject(raw: unknown, base?: AnimProject): AnimProject {
     style: { look: text(st.look, 1500), negative: text(st.negative, 600), aspect: pick(st.aspect, ASPECTS, "16:9") },
     characters,
     locations,
+    props,
     shots,
     budget: {
       total: money(bd.total, 0, 100000, DEFAULT_BUDGET.total),
