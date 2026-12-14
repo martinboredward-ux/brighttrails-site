@@ -1,0 +1,169 @@
+// Tests for Animation Studio: cleaning a saved project, splitting a script, building prompts, caps, costs and exports. Run: npm run test:animation
+import assert from "node:assert/strict";
+import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
+import { composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
+
+// ---- cleanProject: safe defaults and clamping ----
+const blank = newProject({ title: "Test" });
+assert.equal(blank.title, "Test");
+assert.equal(blank.style.aspect, "16:9");
+assert.equal(blank.budget.maxImageAttempts, 3);
+assert.deepEqual(blank.shots, []);
+
+const wild = cleanProject({
+  title: "  x".repeat(200), owner: "owner", style: { aspect: "4:3", look: "L" }, budget: { total: "abc", maxImageAttempts: 999, targetSeconds: -5 },
+  characters: [{ id: "c1", name: "Mara", look: "red coat" }, { id: "c1", name: "Dup id", look: "" }],
+  shots: [{ id: "s1", action: "A", seconds: 9999, kind: "villain", status: "weird", characterIds: ["c1", "ghost"], locationId: "nowhere", imageAttempts: -3 }],
+}, blank);
+assert.ok(wild.title.length <= 120, "title clamped");
+assert.equal(wild.style.aspect, "16:9", "unknown aspect falls back");
+assert.equal(wild.budget.total, 20, "bad number keeps default");
+assert.equal(wild.budget.maxImageAttempts, 20, "attempt cap clamped");
+assert.equal(wild.budget.targetSeconds, 5, "target clamped");
+assert.equal(wild.characters.length, 2);
+assert.notEqual(wild.characters[0].id, wild.characters[1].id, "duplicate ids are replaced");
+assert.equal(wild.shots[0].seconds, 60, "seconds clamped");
+assert.equal(wild.shots[0].kind, "filler");
+assert.equal(wild.shots[0].status, "todo");
+assert.deepEqual(wild.shots[0].characterIds, ["c1"], "unknown character ids dropped");
+assert.equal(wild.shots[0].locationId, "");
+assert.equal(wild.shots[0].imageAttempts, 0);
+assert.equal(wild.owner, undefined, "a browser cannot make itself a guest project");
+assert.equal(wild.id, blank.id, "the id never changes on save");
+
+const many = cleanProject({ shots: Array.from({ length: 500 }, () => ({ action: "x" })) });
+assert.equal(many.shots.length, LIMITS.shots, "shot count capped");
+const guest = cleanProject({ owner: "guest" });
+assert.equal(guest.owner, "guest");
+
+// ---- splitByHeadings (free, no AI) ----
+const script = `FADE IN:
+
+INT. LIGHTHOUSE - NIGHT
+
+Rain hammers the glass. MARA winds the old lamp.
+
+MARA
+(whispering)
+Come on.
+
+EXT. HARBOR - DAWN
+
+Boats rock in grey light.
+
+TOM
+Look!
+
+MARA
+I see it.
+`;
+const split = splitByHeadings(script);
+assert.equal(split.shots.length, 2, "one shot per scene heading");
+assert.equal(split.shots[0].scene, "INT. LIGHTHOUSE - NIGHT");
+assert.ok(split.shots[0].action.includes("Rain hammers"), "first paragraph becomes the action");
+assert.ok(!split.shots[0].action.includes("Come on"), "dialogue is not the action");
+assert.deepEqual(split.characters.map((c) => c.name).sort(), ["Mara", "Tom"]);
+assert.deepEqual(split.locations.map((c) => c.name).sort(), ["Harbor", "Lighthouse"]);
+assert.throws(() => splitByHeadings("Just a paragraph with no headings."), /No scene headings/);
+
+// ---- applyBreakdown never touches what is already there ----
+let p = cleanProject({ title: "Film", style: { look: "My look", aspect: "16:9" }, characters: [{ id: "c1", name: "Mara", look: "red coat" }], shots: [newShot({ id: "keep", action: "kept", status: "locked" })] });
+const r = applyBreakdown(p, { ...split, style: { look: "AI look", negative: "AI avoid" }, characters: [{ name: "MARA", look: "AI changed her" }, { name: "Tom", look: "tall" }] });
+assert.equal(r.project.shots.length, 3);
+assert.equal(r.project.shots[0].id, "keep");
+assert.equal(r.project.shots[0].status, "locked");
+assert.equal(r.project.characters.find((c) => c.name === "Mara")!.look, "red coat", "existing look kept");
+assert.equal(r.addedCharacters, 1, "only Tom is new");
+assert.equal(r.project.style.look, "My look", "existing style kept");
+assert.equal(r.project.style.negative, "AI avoid", "empty style field is filled");
+assert.equal(r.project.shots[1].characterIds[0], "c1", "cast matched by name, any case");
+p = r.project;
+// A blank look (as made by the free split) is filled by a later AI breakdown; a written look is never replaced.
+const blankCast = cleanProject({ characters: [{ id: "m", name: "Mara", look: "" }, { id: "t", name: "Tom", look: "mine" }], locations: [{ id: "l", name: "Lighthouse", look: "" }] });
+const filled = applyBreakdown(blankCast, { ...split, characters: [{ name: "mara", look: "red coat" }, { name: "Tom", look: "AI version" }], locations: [{ name: "Lighthouse", look: "white tower" }], shots: [] }).project;
+assert.equal(filled.characters.find((c) => c.id === "m")!.look, "red coat", "blank look is filled");
+assert.equal(filled.characters.find((c) => c.id === "t")!.look, "mine", "written look is kept");
+assert.equal(filled.locations[0].look, "white tower", "blank place look is filled");
+assert.equal(filled.characters.length, 2, "no duplicates");
+
+// ---- parseBreakdown ----
+const ai = parseBreakdown('Here you go:\n{"title":"T","shots":[{"scene":"S","action":"A man walks","seconds":99,"kind":"hero","characters":["Tom"]},{"action":""}]}', 12);
+assert.equal(ai.shots.length, 1, "empty shots dropped");
+assert.equal(ai.shots[0].seconds, 12, "ai seconds clamped");
+assert.equal(ai.shots[0].kind, "hero");
+assert.throws(() => parseBreakdown("no json here", 5), /without a shot list/);
+assert.throws(() => parseBreakdown('{"shots":[', 5), /without a shot list|cut off/);
+assert.equal(parseBreakdown('{"shots":[{"action":"a"},{"action":"b"},{"action":"c"}]}', 2).shots.length, 2, "max shots enforced");
+
+// ---- prompts ----
+const q = cleanProject({
+  title: "Q", style: { look: "Soft watercolor, warm light", negative: "text, logos", aspect: "16:9" },
+  characters: [{ id: "m", name: "Mara", look: "30s, red coat, grey braid" }], locations: [{ id: "l", name: "Lighthouse", look: "white tower, rusty rail" }],
+  shots: [
+    { id: "a", scene: "Opening", title: "Lamp", action: "Mara winds the lamp", camera: "slow push-in", seconds: 5, kind: "hero", characterIds: ["m"], locationId: "l" },
+    { id: "b", scene: "Opening", title: "Sea", action: "Waves hit the rocks", seconds: 3 },
+  ],
+});
+const ip = composeImagePrompt(q, q.shots[0]);
+assert.ok(ip.startsWith("Mara winds the lamp"), "action first");
+assert.ok(ip.includes("Mara (30s, red coat, grey braid)"), "character look included");
+assert.ok(ip.includes("Location: Lighthouse (white tower, rusty rail)"));
+assert.ok(ip.includes("Style: Soft watercolor, warm light") && ip.includes("Avoid: text, logos") && ip.includes("16:9"));
+assert.ok(ip.includes("reference picture"), "reference hint when a character is present");
+assert.ok(!composeImagePrompt(q, q.shots[1]).includes("reference picture"), "no hint without characters");
+const over = { ...q.shots[0], imagePrompt: "  my own words  " };
+assert.equal(composeImagePrompt(q, over), "my own words", "hand-edited prompt wins");
+const mp = composeMotionPrompt(q, q.shots[0]);
+assert.ok(mp.includes("5-second") && mp.includes("slow push-in") && mp.includes("identical to the still"));
+
+// ---- caps and costs ----
+const s0 = { ...q.shots[0], imageAttempts: 2, videoAttempts: 1 };
+assert.equal(imageCap(q, s0), 3);
+assert.equal(videoCap(q, { ...s0, extraVideoAttempts: 1 }), 3, "an allowed extra raises the cap");
+assert.equal(Math.round(shotCost(q, s0) * 1000) / 1000, Math.round((2 * 0.04 + 1 * 0.07 * 5) * 1000) / 1000, "image + video cost");
+assert.equal(shotCost(q, { ...q.shots[1], videoAttempts: 3, imageAttempts: 1 }), 0.04, "filler shots never pay for video");
+const q2 = { ...q, shots: [s0, q.shots[1]] };
+assert.ok(Math.abs(totalSpent(q2) - (2 * 0.04 + 0.35 + 0)) < 1e-9);
+assert.ok(worstCase(q2) > totalSpent(q2));
+assert.equal(runtime(q2), 8);
+assert.deepEqual(startTimes(q2), [0, 5]);
+assert.equal(timecode(65), "01:05");
+
+// ---- checks ----
+const bad = cleanProject({
+  budget: { total: 1, maxImageAttempts: 2, targetSeconds: 10 },
+  characters: [{ id: "m", name: "Mara", look: "" }],
+  shots: [
+    { id: "x", scene: "", action: "", imageAttempts: 0 },
+    { id: "y", scene: "S", action: "Mara runs", kind: "hero", seconds: 12, imageAttempts: 2, videoAttempts: 1, status: "drafting" },
+  ],
+});
+const msgs = runChecks({ ...bad, shots: bad.shots.map((s) => ({ ...s, imageAttempts: s.id === "y" ? 2 : 0 })) }).map((c) => c.text).join("\n");
+assert.ok(/no description/.test(msgs), "empty shot flagged");
+assert.ok(/mentions Mara/.test(msgs), "untagged character flagged");
+assert.ok(/used all 2 picture attempts/.test(msgs), "attempt cap flagged");
+assert.ok(/12-second video clip/.test(msgs), "long hero clip flagged");
+assert.ok(/still is not approved/.test(msgs), "animating before approval flagged");
+assert.ok(/over the .*target/.test(msgs), "runtime over target");
+assert.deepEqual(runChecks(blank).map((c) => c.level), ["warn"], "empty project asks for shots");
+assert.ok(runChecks({ ...q2, budget: { ...q2.budget, total: 0.1 } }).some((c) => c.level === "error" && /over the/.test(c.text)), "over budget is an error");
+
+// ---- workflow ----
+const w = workflow(q);
+assert.equal(w.find((x) => x.id === "stills")!.done, false);
+const allApproved = { ...q, shots: q.shots.map((s) => ({ ...s, status: "approved" as const })) };
+assert.equal(workflow(allApproved).find((x) => x.id === "stills")!.done, true);
+assert.equal(workflow({ ...allApproved, ticks: { animatic: true } }).find((x) => x.id === "animatic")!.done, true);
+
+// ---- exports ----
+const csv = shotCsv({ ...q, shots: [{ ...q.shots[0], action: 'He said "go", then ran' }, q.shots[1]] });
+assert.ok(csv.startsWith("﻿shot,scene,title"), "csv has header and BOM");
+assert.ok(csv.includes('"He said ""go"", then ran"'), "csv quotes are escaped");
+assert.ok(csv.includes(",00:05,"), "start timecode of shot 2 is 00:05");
+const sheet = promptSheet(q);
+assert.ok(sheet.includes("## Scene: Opening") && sheet.includes("### Shot 1: Lamp (hero, 5s, todo)") && sheet.includes("Video prompt"));
+assert.equal(sheet.split("Video prompt").length - 1, 1, "only hero shots get a video prompt");
+assert.ok(!promptSheet(q, new Set(["b"])).includes("Mara winds"), "sheet can be limited to some shots");
+assert.ok(scenePrompts(q, "Opening").includes("SHOT 2 - Sea") && scenePrompts(q, "Nowhere") === "");
+
+console.log("animation tests passed");

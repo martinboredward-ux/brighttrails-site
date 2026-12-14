@@ -7,7 +7,7 @@ export const clearPassword = () => sessionStorage.removeItem(KEY);
 
 export class AuthError extends Error {}
 
-async function call<T>(url: string, init: RequestInit = {}): Promise<T> {
+export async function call<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     ...init,
     headers: { "content-type": "application/json", "x-studio-password": getPassword(), ...(init.headers ?? {}) },

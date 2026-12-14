@@ -19,6 +19,7 @@ import StageBar from "./components/StageBar";
 import StatusBar from "./components/StatusBar";
 import ChapterWorkbench from "./components/ChapterWorkbench";
 import AssistDock from "./components/AssistDock";
+import AnimationStudio from "./animation/AnimationStudio";
 import CommandPalette, { type Cmd } from "./components/CommandPalette";
 import { STAGE_DEFS } from "./components/StageBar";
 import { estimatePages } from "./utils/checks";
@@ -68,6 +69,23 @@ function Login({ onDone }: { onDone: () => void }) {
   );
 }
 
+type StudioApp = "book" | "animation";
+const APP_KEY = "studio-app";
+const readApp = (): StudioApp => { try { return localStorage.getItem(APP_KEY) === "animation" ? "animation" : "book"; } catch { return "book"; } };
+
+/** The thin bar that switches between Book Studio and Animation Studio. */
+function AppSwitch({ app, onApp, extras }: { app: StudioApp; onApp: (a: StudioApp) => void; extras?: React.ReactNode }) {
+  const tab = (id: StudioApp, label: string) => (
+    <button type="button" role="tab" aria-selected={app === id} onClick={() => onApp(id)} className={`rounded-lg px-3 py-1 text-sm font-bold ${app === id ? "bg-forest text-surface" : "text-forest hover:bg-forest/10"}`}>{label}</button>
+  );
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-b border-line bg-cream px-3 py-1 print:hidden">
+      <div role="tablist" aria-label="Studio" className="flex gap-1">{tab("book", "Book Studio")}{tab("animation", "Animation Studio")}</div>
+      <div className="ml-auto flex items-center gap-2">{extras}</div>
+    </div>
+  );
+}
+
 const STAGES: { id: string; label: string }[] = [
   { id: "idea", label: "Idea" }, { id: "writing", label: "Writing" }, { id: "art", label: "Art" }, { id: "interior", label: "Interior" },
   { id: "cover", label: "Cover" }, { id: "proof", label: "Proof copy" }, { id: "published", label: "Published" },
@@ -91,6 +109,8 @@ async function sha256(t: string): Promise<string> {
 export default function App() {
   const [theme, toggleTheme] = useTheme();
   const [authed, setAuthed] = useState(!!getPassword());
+  const [studioApp, setStudioApp] = useState<StudioApp>(readApp);
+  const chooseApp = (a: StudioApp) => { setStudioApp(a); try { localStorage.setItem(APP_KEY, a); } catch { /* storage unavailable */ } };
   const [books, setBooks] = useState<Book[]>([]);
   const [book, setBook] = useState<Book | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -287,8 +307,18 @@ export default function App() {
 
   if (!authed) return <Login onDone={() => setAuthed(true)} />;
 
+  if (studioApp === "animation") {
+    return (
+      <div className="relative flex min-h-screen flex-col md:h-screen md:overflow-hidden">
+        <AppSwitch app={studioApp} onApp={chooseApp} extras={<><ThemeToggle theme={theme} onToggle={toggleTheme} /><button type="button" className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold hover:bg-forest/10" onClick={() => { clearPassword(); setAuthed(false); }}>Sign out</button></>} />
+        <AnimationStudio onAuthError={() => { clearPassword(); setAuthed(false); }} />
+      </div>
+    );
+  }
+
   return (
     <div className="relative flex min-h-screen flex-col md:h-screen md:overflow-hidden">
+      <AppSwitch app={studioApp} onApp={chooseApp} />
       <StageBar
         book={view === "book" ? book : null} showStages={view === "book" && !!book} tab={tab} setTab={setTab}
         dirty={dirty} saving={saving} running={running} fail={saveFail} onSave={() => void save()} onExport={() => void exportZip()} onDelete={() => void del()}
