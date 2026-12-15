@@ -4,6 +4,7 @@ import { fileStem } from "./ui";
 import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
 import { backupBlob, readBackup } from "./filmBackup";
+import { encodeMp4 } from "./filmEncode";
 import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, pickScene, renameScene, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
 
 type Bmp = ImageBitmap;
@@ -107,7 +108,25 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
   /** Records one or more scenes, one after the other, into a single video file. */
   const record = async (parts: { layers: FilmLayer[]; film: ReturnType<typeof cleanFilm>; imgs: FilmImages }[], fileName: string) => {
     setPlaying(false); setBusy(true); setMsg("");
+    const save = (blob: Blob, ext: string) => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = `${fileName}.${ext}`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
     try {
+      // First choice: render frame by frame (faster than real time, exactly 24 fps, no dropped frames).
+      try {
+        const total = parts.reduce((n, x) => n + frameCount(x.film), 0);
+        const fps0 = parts[0].film.fps;
+        const t0 = performance.now();
+        const blob = await encodeMp4({
+          width: FILM_W, height: FILM_H, fps: fps0, frames: total,
+          draw: (ctx, k) => { let i = k; for (const part of parts) { const n = frameCount(part.film); if (i < n) { drawFrame(ctx, FILM_W, FILM_H, part.layers, part.film, part.imgs, i / fps0); return; } i -= n; } },
+          onProgress: (done) => setMsg(`Rendering… ${Math.round((done / total) * 100)}%`),
+        });
+        if (blob) { save(blob, "mp4"); setMsg(`Done. Your MP4 was downloaded (${Math.round((performance.now() - t0) / 1000)} s to render).`); return; }
+      } catch (e) { console.warn("Frame-by-frame render failed, using the real-time recorder.", e); setMsg("Using the slower real-time recorder…"); }
       if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot record video. Use Chrome, Edge or Brave on a computer.");
       const c = document.createElement("canvas"); c.width = FILM_W; c.height = FILM_H;
       const ctx = c.getContext("2d"); if (!ctx) throw new Error("Could not start the canvas.");
@@ -140,10 +159,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
       rec.stop();
       await done;
       const blob = new Blob(chunks, { type: mime || "video/webm" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = `${fileName}.${ext}`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      save(blob, ext);
       setMsg(ext === "mp4" ? "Done. Your MP4 was downloaded." : "Done. It was saved as WebM (this browser cannot make MP4). DaVinci Resolve, CapCut and most phones can open it, or Chrome and Edge make MP4 directly.");
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
