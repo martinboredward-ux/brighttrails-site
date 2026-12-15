@@ -142,3 +142,29 @@ export function drawFrame(ctx: CanvasRenderingContext2D, W: number, H: number, l
   if (imgs.foreground) room(imgs.foreground);
   ctx.restore();
 }
+
+/** Where each scene starts when the scenes are joined with a fade. Scene j+1 starts fading in while scene j is still ending. */
+export interface FilmTimeline { starts: number[]; overlaps: number[]; total: number }
+export function timeline(counts: number[], fadeSeconds: number, fps: number): FilmTimeline {
+  const overlaps: number[] = [];
+  for (let j = 0; j + 1 < counts.length; j++) {
+    const want = Math.round(Math.max(0, fadeSeconds) * fps);
+    overlaps.push(Math.max(0, Math.min(want, Math.floor(Math.min(counts[j], counts[j + 1]) / 2))));
+  }
+  const starts: number[] = counts.length ? [0] : [];
+  for (let j = 1; j < counts.length; j++) starts.push(starts[j - 1] + counts[j - 1] - overlaps[j - 1]);
+  const total = counts.length ? starts[counts.length - 1] + counts[counts.length - 1] : 0;
+  return { starts, overlaps, total };
+}
+
+/** What to draw for joined frame k, in drawing order: the scene, its own frame number, and how opaque it is (1 = fully). At most two scenes overlap. */
+export function partsAt(tl: FilmTimeline, counts: number[], k: number): { scene: number; i: number; alpha: number }[] {
+  const out: { scene: number; i: number; alpha: number }[] = [];
+  for (let j = 0; j < counts.length; j++) {
+    const i = k - tl.starts[j];
+    if (i < 0 || i >= counts[j]) continue;
+    const x = j > 0 ? tl.overlaps[j - 1] : 0;
+    out.push({ scene: j, i, alpha: x > 0 && i < x ? (i + 1) / (x + 1) : 1 });
+  }
+  return out;
+}

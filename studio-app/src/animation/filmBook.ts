@@ -4,14 +4,15 @@
 import { defaultFilm, newLayer, type FilmLayer, type FilmSettings } from "./film";
 
 export interface FilmScene { id: string; name: string; plate: File | null; foreground: File | null; layers: FilmLayer[]; settings: FilmSettings; selected: string }
-export interface FilmBook { sprites: File[]; scenes: FilmScene[]; current: string }
+export interface FilmBook { sprites: File[]; scenes: FilmScene[]; current: string; /** Seconds of fade between scenes when all are recorded as one video. */ fade: number }
 /** One scene as the Film tab edits it: the scene's own parts plus the shared cut-outs. */
 export interface FilmState { plate: File | null; foreground: File | null; sprites: File[]; layers: FilmLayer[]; settings: FilmSettings; selected: string }
 
 export const MAX_SCENES = 40;
 
 export const emptyScene = (id: string, name: string): FilmScene => ({ id, name, plate: null, foreground: null, layers: [], settings: defaultFilm(), selected: "" });
-export const emptyBook = (): FilmBook => ({ sprites: [], scenes: [emptyScene("s1", "Scene 1")], current: "s1" });
+export const DEFAULT_FADE = 0.5;
+export const emptyBook = (): FilmBook => ({ sprites: [], scenes: [emptyScene("s1", "Scene 1")], current: "s1", fade: DEFAULT_FADE });
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
@@ -36,6 +37,7 @@ const file = (v: unknown): File | null => (isObj(v) && typeof v.name === "string
 /** Turn whatever was saved (nothing, the old single-room format, or this format) into a safe book. */
 export function toBook(saved: unknown): FilmBook {
   if (!isObj(saved)) return emptyBook();
+  const fade = num(saved.fade, DEFAULT_FADE, 0, 2);
   if (Array.isArray(saved.scenes)) {
     const seen = new Set<string>();
     const scenes: FilmScene[] = [];
@@ -46,13 +48,13 @@ export function toBook(saved: unknown): FilmBook {
       seen.add(id);
       scenes.push({ id, name: typeof raw.name === "string" && raw.name.trim() ? raw.name.slice(0, 60) : `Scene ${scenes.length + 1}`, plate: file(raw.plate), foreground: file(raw.foreground), layers: layers(raw.layers), settings: isObj(raw.settings) ? (raw.settings as unknown as FilmSettings) : defaultFilm(), selected: typeof raw.selected === "string" ? raw.selected : "" });
     }
-    if (!scenes.length) return { ...emptyBook(), sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f) };
+    if (!scenes.length) return { ...emptyBook(), fade, sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f) };
     const current = typeof saved.current === "string" && scenes.some((s) => s.id === saved.current) ? saved.current : scenes[0].id;
-    return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: scenes.slice(0, MAX_SCENES), current };
+    return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: scenes.slice(0, MAX_SCENES), current, fade };
   }
   // Old format: one room, one set of characters.
   const scene: FilmScene = { id: "s1", name: "Scene 1", plate: file(saved.plate), foreground: null, layers: layers(saved.layers), settings: isObj(saved.settings) ? (saved.settings as unknown as FilmSettings) : defaultFilm(), selected: typeof saved.selected === "string" ? saved.selected : "" };
-  return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: [scene], current: "s1" };
+  return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: [scene], current: "s1", fade };
 }
 
 export const currentScene = (b: FilmBook): FilmScene => b.scenes.find((s) => s.id === b.current) ?? b.scenes[0];
@@ -101,3 +103,5 @@ export function deleteScene(b: FilmBook): FilmBook {
 }
 
 export const pickScene = (b: FilmBook, id: string): FilmBook => (b.scenes.some((s) => s.id === id) ? { ...b, current: id } : b);
+
+export const setFade = (b: FilmBook, seconds: number): FilmBook => ({ ...b, fade: num(seconds, DEFAULT_FADE, 0, 2) });

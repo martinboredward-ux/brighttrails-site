@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cleanFilm, drawFrame, opaqueBox, FILM_H, FILM_LIMITS, FILM_W, frameCount, newLayer, type FilmImages, type FilmLayer } from "./film";
+import { cleanFilm, drawFrame, opaqueBox, FILM_H, FILM_LIMITS, FILM_W, frameCount, newLayer, partsAt, timeline, type FilmImages, type FilmLayer } from "./film";
 import { fileStem } from "./ui";
 import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
 import { backupBlob, readBackup } from "./filmBackup";
 import { encodeMp4 } from "./filmEncode";
-import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, pickScene, renameScene, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
+import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, pickScene, renameScene, setFade, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
 
 type Bmp = ImageBitmap;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -105,6 +105,25 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     upd(sel.id, { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) });
   };
 
+  /** Joins the scenes into one frame sequence. Between scenes the next one fades in over the end of the last (the "fade" setting). */
+  const joinParts = (parts: { layers: FilmLayer[]; film: ReturnType<typeof cleanFilm>; imgs: FilmImages }[]) => {
+    const fps = parts[0].film.fps;
+    const counts = parts.map((x) => frameCount(x.film));
+    const tl = timeline(counts, parts.length > 1 ? book.fade : 0, fps);
+    let tmp: HTMLCanvasElement | null = null;
+    const draw = (ctx: CanvasRenderingContext2D, k: number) => {
+      for (const a of partsAt(tl, counts, k)) {
+        const part = parts[a.scene];
+        if (a.alpha >= 1) { drawFrame(ctx, FILM_W, FILM_H, part.layers, part.film, part.imgs, a.i / fps); continue; }
+        if (!tmp) { tmp = document.createElement("canvas"); tmp.width = FILM_W; tmp.height = FILM_H; }
+        const t = tmp.getContext("2d"); if (!t) continue;
+        drawFrame(t, FILM_W, FILM_H, part.layers, part.film, part.imgs, a.i / fps);
+        ctx.globalAlpha = a.alpha; ctx.drawImage(tmp, 0, 0); ctx.globalAlpha = 1;
+      }
+    };
+    return { fps, total: tl.total, draw };
+  };
+
   /** Records one or more scenes, one after the other, into a single video file. */
   const record = async (parts: { layers: FilmLayer[]; film: ReturnType<typeof cleanFilm>; imgs: FilmImages }[], fileName: string) => {
     setPlaying(false); setBusy(true); setMsg("");
@@ -117,12 +136,10 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     try {
       // First choice: render frame by frame (faster than real time, exactly 24 fps, no dropped frames).
       try {
-        const total = parts.reduce((n, x) => n + frameCount(x.film), 0);
-        const fps0 = parts[0].film.fps;
+        const { fps: fps0, total, draw } = joinParts(parts);
         const t0 = performance.now();
         const blob = await encodeMp4({
-          width: FILM_W, height: FILM_H, fps: fps0, frames: total,
-          draw: (ctx, k) => { let i = k; for (const part of parts) { const n = frameCount(part.film); if (i < n) { drawFrame(ctx, FILM_W, FILM_H, part.layers, part.film, part.imgs, i / fps0); return; } i -= n; } },
+          width: FILM_W, height: FILM_H, fps: fps0, frames: total, draw,
           onProgress: (done) => setMsg(`Rendering… ${Math.round((done / total) * 100)}%`),
         });
         if (blob) { save(blob, "mp4"); setMsg(`Done. Your MP4 was downloaded (${Math.round((performance.now() - t0) / 1000)} s to render).`); return; }
@@ -137,23 +154,17 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
       const chunks: Blob[] = [];
       rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
       const done = new Promise<void>((res) => { rec.onstop = () => res(); });
-      const fps = parts[0].film.fps;
-      const total = parts.reduce((n, x) => n + frameCount(x.film), 0);
-      drawFrame(ctx, FILM_W, FILM_H, parts[0].layers, parts[0].film, parts[0].imgs, 0);
+      const { fps, total, draw } = joinParts(parts);
+      draw(ctx, 0);
       rec.start();
       track.requestFrame?.();
       const t0 = performance.now();
-      let k = 0;
-      for (const part of parts) {
-        const n = frameCount(part.film);
-        for (let i = 0; i < n; i++) {
-          drawFrame(ctx, FILM_W, FILM_H, part.layers, part.film, part.imgs, i / fps);
-          track.requestFrame?.();
-          k++;
-          setMsg(`Recording… ${Math.round((k / total) * 100)}%`);
-          const target = t0 + (k * 1000) / fps;
-          await wait(Math.max(0, target - performance.now()));
-        }
+      for (let k = 0; k < total; k++) {
+        draw(ctx, k);
+        track.requestFrame?.();
+        setMsg(`Recording… ${Math.round(((k + 1) / total) * 100)}%`);
+        const target = t0 + ((k + 1) * 1000) / fps;
+        await wait(Math.max(0, target - performance.now()));
       }
       await wait(150);
       rec.stop();
@@ -173,7 +184,11 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     return { imgs: { plate: pl, foreground: fg, sprites: bitmaps.current.sprites, boxes: bitmaps.current.boxes }, close: () => { pl?.close(); fg?.close(); } };
   };
   const missingRoom = book.scenes.filter((x) => !x.plate).map((x) => x.name);
-  const allSeconds = book.scenes.reduce((n, x) => n + cleanFilm(x.settings).seconds, 0);
+  const allSeconds = (() => {
+    const fs = book.scenes.map((x) => cleanFilm(x.settings));
+    const tl = timeline(fs.map(frameCount), book.fade, fs[0].fps);
+    return `${(Math.round((tl.total / fs[0].fps) * 10) / 10).toString()}`;
+  })();
   const exportAll = async () => {
     setBusy(true); setMsg("Getting the scenes ready…");
     const opened: { imgs: FilmImages; close: () => void }[] = [];
@@ -303,6 +318,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn" disabled={busy || !plate} onClick={() => void exportFilm()}>{busy ? "Recording…" : `Record ${film.seconds}s video`}</button>
               {book.scenes.length > 1 && <button type="button" className="btn-alt" disabled={busy || missingRoom.length > 0} onClick={() => void exportAll()}>{`Record all ${book.scenes.length} scenes as one video (${allSeconds}s)`}</button>}
+              {book.scenes.length > 1 && <label className="text-xs">Fade between scenes: {book.fade === 0 ? "none (hard cut)" : `${book.fade.toFixed(1)} s`}<input type="range" min={0} max={2} step={0.1} value={book.fade} aria-label="Fade between scenes" onChange={(e) => setBook((b) => setFade(b, Number(e.target.value)))} className="ml-2 align-middle" /></label>}
               <span className="text-xs text-muted" role="status">{msg || (plate ? "Keep this tab open while it records (it records in real time)." : "Choose the room picture first.")}</span>
             </div>
           </div>

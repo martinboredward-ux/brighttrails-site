@@ -5,6 +5,9 @@ from PIL import Image, ImageDraw
 BASE = "http://localhost:8890"
 KEY = open("/home/claude/brighttrails-site/studio-app/src/api.ts").read().split('const KEY = "')[1].split('"')[0]
 res = []
+def setrange(pg, label, v):
+    pg.get_by_label(label).evaluate("(el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }", str(v))
+    pg.wait_for_timeout(150)
 def ok(name, cond, extra=""):
     res.append(bool(cond)); print(("PASS " if cond else "FAIL ") + name, extra)
 d = "/tmp/e2e/extras"; os.makedirs(d, exist_ok=True)
@@ -40,7 +43,9 @@ with sync_playwright() as pw:
     pg.get_by_label("Length").fill("1"); pg.wait_for_timeout(100)
     pg.get_by_role("button", name="Scene 1", exact=True).click(); pg.wait_for_timeout(300)
     pg.get_by_label("Length").fill("1"); pg.wait_for_timeout(100)
-    ok("record-all button shows both scenes and 2s", pg.get_by_role("button", name="Record all 2 scenes as one video (2s)").count() == 1)
+    ok("record-all button shows the joined length with the default fade (1.5 s)", pg.get_by_role("button", name="Record all 2 scenes as one video (1.5s)").count() == 1)
+    setrange(pg, "Fade between scenes", 0)
+    ok("fade 0: hard cut, 2 s", pg.get_by_role("button", name="Record all 2 scenes as one video (2s)").count() == 1)
     with pg.expect_download(timeout=30000) as dl:
         pg.get_by_role("button", name="Save a backup file").click()
     bp = "/tmp/e2e/extras/backup.zip"; dl.value.save_as(bp)
@@ -73,6 +78,19 @@ with sync_playwright() as pw:
     a = Image.open("/tmp/e2e/extras/a.png").convert("RGB").getpixel((60, 60)); bb = Image.open("/tmp/e2e/extras/b.png").convert("RGB").getpixel((60, 60))
     ok("first half shows room 1 (orange)", a[0] > a[1] > 0 and a[0] > 150, a)
     ok("second half shows room 2 (green)", bb[1] > bb[0] and bb[1] > 100, bb)
+    # --- with a fade ---
+    setrange(pg, "Fade between scenes", 0.5); pg.wait_for_timeout(100)
+    with pg.expect_download(timeout=60000) as dl3:
+        pg.get_by_role("button", name="Record all 2 scenes as one video (1.5s)").click()
+    vp3 = "/tmp/e2e/extras/fade.mp4"; dl3.value.save_as(vp3)
+    j3 = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_frames", "-show_entries", "stream=nb_read_frames,r_frame_rate:format=duration", "-of", "json", vp3], capture_output=True, text=True).stdout)
+    ok("faded video: 36 frames (2 x 24 - 12 overlap), 24 fps, 1.5 s", int(j3["streams"][0]["nb_read_frames"]) == 36 and j3["streams"][0]["r_frame_rate"] == "24/1" and abs(float(j3["format"]["duration"]) - 1.5) < 0.05, j3)
+    def px(t):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(t), "-i", vp3, "-frames:v", "1", "/tmp/e2e/extras/p.png"]); return Image.open("/tmp/e2e/extras/p.png").convert("RGB").getpixel((60, 60))
+    first, mid, last = px(0.2), px(0.75 - 0.02), px(1.4)
+    ok("fade: starts on room 1 (orange)", first[0] > first[1] + 40, first)
+    ok("fade: middle is a mix of both rooms", mid[0] > 80 and mid[1] > 100 and abs(mid[0] - mid[1]) < 70 and mid[0] < 190 and mid[1] < 190, mid)
+    ok("fade: ends on room 2 (green)", last[1] > last[0] + 40, last)
     ok("page errors", not errs, errs[:3])
     b.close()
 print(f"{sum(res)}/{len(res)} passed")

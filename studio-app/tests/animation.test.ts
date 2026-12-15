@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { parsePack, applyPack, describePack } from "../src/animation/importPack";
 import { classifyAsset, sheetsForShot } from "../src/animation/assets";
 import { opaqueBox, cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
+import { partsAt, timeline } from "../src/animation/film";
 import { backupBlob, readBackup } from "../src/animation/filmBackup";
 import { cleanLayer, addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
 import { readFileSync, existsSync } from "node:fs";
@@ -315,6 +316,7 @@ const filmAsync = (async () => {
   assert.equal(back.scenes[0].foreground?.name, "table_front.png"); assert.equal(back.scenes[1].foreground, null);
   assert.equal(back.scenes[0].layers[0].x, 0.31); assert.equal(back.scenes[0].layers[0].flip, true); assert.equal(back.scenes[0].settings.seconds, 9);
   assert.equal(back.current, b.current, "backup keeps the current scene");
+  assert.equal((await readBackup(await backupBlob({ ...b, fade: 1.2 }, "T"))).fade, 1.2, "backup keeps the fade setting");
   assert.deepEqual(new Uint8Array(await back.sprites[0].arrayBuffer()), new Uint8Array([137, 80, 78, 71, 1]), "picture bytes survive the backup");
   assert.equal(back.scenes[0].plate?.type, "image/png");
   await assert.rejects(() => readBackup(new Blob(["not a zip"])), /not a film backup/, "a non-zip is refused with a plain message");
@@ -322,5 +324,24 @@ const filmAsync = (async () => {
   const z = new JSZip(); z.file("film.json", JSON.stringify({ app: "other", scenes: [] }));
   await assert.rejects(async () => readBackup(await z.generateAsync({ type: "uint8array" })), /not a film backup/, "a zip from something else is refused");
 })();
+
+// ---- fade between scenes ----
+{
+  const tl0 = timeline([120, 120, 72], 0, 24);
+  assert.deepEqual(tl0.starts, [0, 120, 240]); assert.equal(tl0.total, 312, "no fade: scenes just follow each other");
+  const tl = timeline([120, 120, 72], 0.5, 24);
+  assert.deepEqual(tl.overlaps, [12, 12]); assert.deepEqual(tl.starts, [0, 108, 216]); assert.equal(tl.total, 288, "a 0.5 s fade shortens the joined film by 0.5 s per join");
+  const c = [120, 120, 72];
+  assert.deepEqual(partsAt(tl, c, 0), [{ scene: 0, i: 0, alpha: 1 }]);
+  assert.deepEqual(partsAt(tl, c, 107), [{ scene: 0, i: 107, alpha: 1 }], "just before the fade");
+  const f = partsAt(tl, c, 108); assert.equal(f.length, 2); assert.equal(f[0].alpha, 1); assert.equal(f[1].scene, 1); assert.equal(f[1].i, 0); assert.ok(f[1].alpha > 0 && f[1].alpha < 0.1, "fade starts almost clear");
+  const g = partsAt(tl, c, 119); assert.equal(g[1].i, 11); assert.ok(g[1].alpha > 0.9 && g[1].alpha < 1, "fade ends almost opaque");
+  assert.deepEqual(partsAt(tl, c, 120), [{ scene: 1, i: 12, alpha: 1 }], "after the fade only the new scene");
+  for (let k = 0; k < tl.total; k++) { const n = partsAt(tl, c, k).length; assert.ok(n === 1 || n === 2, `frame ${k} has 1 or 2 scenes`); }
+  const short = timeline([10, 10], 2, 24);
+  assert.equal(short.overlaps[0], 5, "the fade cannot be longer than half of the shorter scene"); assert.equal(short.total, 15);
+  assert.equal(timeline([48], 1, 24).total, 48, "one scene has nothing to fade"); assert.equal(timeline([], 1, 24).total, 0);
+  assert.equal(toBook({}).fade, 0.5, "default fade is half a second"); assert.equal(toBook({ fade: 9 }).fade, 2, "fade capped at 2 s"); assert.equal(toBook({ fade: "x" }).fade, 0.5);
+}
 
 filmAsync.then(() => console.log("animation tests passed"));

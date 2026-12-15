@@ -22,7 +22,7 @@ export async function backupBlob(book: FilmBook, title: string): Promise<Blob> {
   for (const f of book.sprites) { const e = await add(f); if (e) sprites.push(e); }
   const scenes = [];
   for (const s of book.scenes) scenes.push({ id: s.id, name: s.name, plate: await add(s.plate), foreground: await add(s.foreground), layers: s.layers, settings: s.settings, selected: s.selected });
-  zip.file("film.json", JSON.stringify({ app: TAG, version: 1, title, current: book.current, sprites, scenes }, null, 1));
+  zip.file("film.json", JSON.stringify({ app: TAG, version: 1, title, current: book.current, fade: book.fade, sprites, scenes }, null, 1));
   const bytes = await zip.generateAsync({ type: "uint8array", compression: "STORE" }); // pictures are already compressed
   return new Blob([bytes as BlobPart], { type: "application/zip" });
 }
@@ -56,5 +56,5 @@ export async function readBackup(data: Blob | ArrayBuffer | Uint8Array): Promise
     if (!raw || typeof raw !== "object") continue;
     scenes.push({ ...raw, plate: await get(raw.plate), foreground: await get(raw.foreground) });
   }
-  return toBook({ sprites, scenes, current: j.current });
+  return toBook({ sprites, scenes, current: j.current, fade: j.fade });
 }
