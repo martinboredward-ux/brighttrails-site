@@ -294,8 +294,8 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
         )}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-[auto_1fr]">
-        <div className="space-y-2">
+      <div className="grid gap-4 md:grid-cols-[272px_minmax(0,1fr)]">
+        <div className="w-[272px] max-w-full space-y-2">
           <div className="relative inline-block">
             <canvas ref={canvas} width={270} height={480} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} className="block rounded-lg border border-line bg-black" style={{ touchAction: "none", cursor: layers.length ? "move" : "default" }} aria-label="Film preview" />
             {guide && (
