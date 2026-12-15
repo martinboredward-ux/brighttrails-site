@@ -21,7 +21,7 @@ def setup(pg):
     pg.get_by_label("Choose room picture").set_input_files(f"{d}/room1.png")
     pg.get_by_label("Choose cut-outs").set_input_files([f"{d}/girl.png"]); pg.wait_for_timeout(500)
     pg.get_by_role("button", name="+ Put girl.png in the scene").click(); pg.wait_for_timeout(200)
-    pg.get_by_label("Length").fill("3"); pg.wait_for_timeout(100)
+    pg.get_by_label("Length", exact=True).fill("3"); pg.wait_for_timeout(100)
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     # ---- frame by frame ----
@@ -53,7 +53,7 @@ with sync_playwright() as pw:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.add_init_script(f"sessionStorage.setItem('{KEY}','test'); delete window.VideoEncoder;")
     setup(pg)
-    pg.get_by_label("Length").fill("1"); pg.wait_for_timeout(100)
+    pg.get_by_label("Length", exact=True).fill("1"); pg.wait_for_timeout(100)
     with pg.expect_download(timeout=60000) as dl2:
         pg.get_by_role("button", name="Record 1s video").click()
     vp2 = f"{d}/b." + dl2.value.suggested_filename.split(".")[-1]; dl2.value.save_as(vp2)

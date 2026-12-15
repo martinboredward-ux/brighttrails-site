@@ -6,7 +6,7 @@ BASE = "http://localhost:8890"
 KEY = open("/home/claude/brighttrails-site/studio-app/src/api.ts").read().split('const KEY = "')[1].split('"')[0]
 res = []
 def setrange(pg, label, v):
-    pg.get_by_label(label).evaluate("(el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }", str(v))
+    pg.get_by_label(label, exact=True).evaluate("(el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }", str(v))
     pg.wait_for_timeout(150)
 def ok(name, cond, extra=""):
     res.append(bool(cond)); print(("PASS " if cond else "FAIL ") + name, extra)
@@ -40,9 +40,9 @@ with sync_playwright() as pw:
     pg.get_by_role("button", name="+ New empty scene").click(); pg.wait_for_timeout(300)
     ok("a new scene has no foreground", pg.get_by_text("Choose a foreground picture (optional)").count() == 1)
     pg.get_by_label("Choose room picture").set_input_files(f"{d}/room2.png"); pg.wait_for_timeout(300)
-    pg.get_by_label("Length").fill("1"); pg.wait_for_timeout(100)
+    pg.get_by_label("Length", exact=True).fill("1"); pg.wait_for_timeout(100)
     pg.get_by_role("button", name="Scene 1", exact=True).click(); pg.wait_for_timeout(300)
-    pg.get_by_label("Length").fill("1"); pg.wait_for_timeout(100)
+    pg.get_by_label("Length", exact=True).fill("1"); pg.wait_for_timeout(100)
     ok("record-all button shows the joined length with the default fade (1.5 s)", pg.get_by_role("button", name="Record all 2 scenes as one video (1.5s)").count() == 1)
     setrange(pg, "Fade between scenes", 0)
     ok("fade 0: hard cut, 2 s", pg.get_by_role("button", name="Record all 2 scenes as one video (2s)").count() == 1)
@@ -62,7 +62,7 @@ with sync_playwright() as pw:
     ok("scene 1 foreground restored", pg.get_by_text("In front: table_front.png").count() == 1)
     p4 = pix(0.5, 0.79); ok("restored foreground draws over the character", p4[0] > 200 and p4[1] < 60, p4)
     pg.get_by_role("button", name="girl.png", exact=True).click(); pg.wait_for_timeout(200)
-    ok("backup kept the cut-out and layer", pg.get_by_text("Left to right: 0.5").count() > 0)
+    ok("backup kept the cut-out and layer", abs(float(pg.get_by_label("Left to right (type a number)", exact=True).input_value()) - 0.5) < 0.01)
     pg.get_by_label("Open backup file").set_input_files(f"{d}/room1.png"); pg.wait_for_timeout(1200)
     ok("a non-backup file is refused with a plain message", pg.get_by_text("not a film backup").count() >= 1)
     ok("refusal leaves the film alone", pg.get_by_role("button", name="Scene 2", exact=True).count() == 1)

@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     c1 = corner(); ok("scene 1 still shows the orange room", c1[0] > c1[1], c1)
     ok("scene 1 room name kept", pg.get_by_text("Room: room1.png").count() == 1)
     pg.get_by_role("button", name="girl.png", exact=True).click(); pg.wait_for_timeout(200)
-    ok("scene 1 position kept", pg.get_by_text("Left to right: 0.7").count() > 0)
+    ok("scene 1 position kept", abs(float(pg.get_by_label("Left to right (type a number)", exact=True).input_value()) - 0.7) < 0.01)
     # --- copy ---
     pg.get_by_role("button", name="Copy this scene").click(); pg.wait_for_timeout(300)
     ok("copy has the same room", pg.get_by_text("Room: room1.png").count() == 1 and pg.get_by_role("button", name="Scene 1 copy", exact=True).count() == 1)
@@ -60,7 +60,7 @@ with sync_playwright() as pw:
     ok("after reload: both scenes there", pg.get_by_role("button", name="Scene 1", exact=True).count() == 1 and pg.get_by_role("button", name="The Doorway", exact=True).count() == 1)
     ok("after reload: current scene remembered", pg.get_by_role("button", name="The Doorway", exact=True).get_attribute("aria-pressed") == "true" and pg.get_by_text("Room: room2.png").count() == 1)
     # --- the file name carries the scene name ---
-    pg.get_by_label("Length").fill("1"); pg.wait_for_timeout(100)
+    pg.get_by_label("Length", exact=True).fill("1"); pg.wait_for_timeout(100)
     with pg.expect_download(timeout=30000) as dl:
         pg.get_by_role("button", name="Record 1s video").click()
     ok("download name has the scene name", "the-doorway" in dl.value.suggested_filename, dl.value.suggested_filename)

@@ -18,8 +18,12 @@ function pickMime(): { mime: string; ext: string } {
 
 function Slider({ label, value, min, max, step, onChange, suffix = "" }: { label: string; value: number; min: number; max: number; step: number; onChange: (n: number) => void; suffix?: string }) {
   return (
-  <label className="block text-xs"><span className="label !mb-0">{label}: {Math.round(value * 100) / 100}{suffix}</span>
-    <input type="range" className="w-full" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label} /></label>
+  <div className="text-xs">
+    <div className="flex items-center justify-between gap-2"><span className="label !mb-0">{label}</span>
+      <span className="flex items-center gap-1"><input type="number" className="field !w-20 !px-1 !py-0.5 text-right text-xs" min={min} max={max} step={step} value={Math.round(value * 1000) / 1000}
+        onChange={(e) => { const n = Number(e.target.value); if (e.target.value !== "" && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n))); }} aria-label={`${label} (type a number)`} />{suffix && <span>{suffix}</span>}</span></div>
+    <input type="range" className="w-full" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label} />
+  </div>
   );
 }
 
@@ -99,11 +103,36 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
   });
   const removeLayer = (id: string) => setState((s) => ({ ...s, layers: s.layers.filter((l) => l.id !== id), selected: s.selected === id ? "" : s.selected }));
 
-  const place = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!sel) return;
+  // Click a character to pick it and drag it. Click an empty spot to move the picked character's feet there.
+  const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  const frac = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    upd(sel.id, { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) });
+    return { fx: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), fy: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
   };
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const { fx, fy } = frac(e);
+    // The sprite picture is about as wide as it is tall in frame terms; its figure fills roughly the middle 70% of that width.
+    const hit = [...layers].reverse().find((l) => Math.abs(fx - l.x) <= l.height * 0.35 && fy <= l.y + 0.01 && fy >= l.y - l.height);
+    const target = hit ?? sel;
+    if (!target) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    if (hit) { drag.current = { id: hit.id, dx: hit.x - fx, dy: hit.y - fy }; setState((s) => ({ ...s, selected: hit.id })); }
+    else { drag.current = { id: target.id, dx: 0, dy: 0 }; upd(target.id, { x: fx, y: fy }); }
+  };
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current; if (!d || e.buttons === 0) return;
+    const { fx, fy } = frac(e);
+    upd(d.id, { x: Math.min(1, Math.max(0, fx + d.dx)), y: Math.min(1, Math.max(0, fy + d.dy)) });
+  };
+  const onUp = () => { drag.current = null; };
+  const [guide, setGuide] = useState(true);
+  /** Spread the characters evenly from left to right, keeping their order and their up-and-down positions. */
+  const spreadOut = () => setState((s) => {
+    if (s.layers.length < 2) return s;
+    const order = [...s.layers].sort((a, b) => a.x - b.x).map((l) => l.id);
+    const xs = new Map(order.map((id, i) => [id, 0.16 + (i * 0.68) / (order.length - 1)]));
+    return { ...s, layers: s.layers.map((l) => ({ ...l, x: Math.round((xs.get(l.id) ?? l.x) * 1000) / 1000 })) };
+  });
 
   /** Joins the scenes into one frame sequence. Between scenes the next one fades in over the end of the last (the "fade" setting). */
   const joinParts = (parts: { layers: FilmLayer[]; film: ReturnType<typeof cleanFilm>; imgs: FilmImages }[]) => {
@@ -267,12 +296,33 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
 
       <div className="grid gap-4 md:grid-cols-[auto_1fr]">
         <div className="space-y-2">
-          <canvas ref={canvas} width={270} height={480} onPointerDown={place} className="rounded-lg border border-line bg-black" style={{ touchAction: "none", cursor: sel ? "crosshair" : "default" }} aria-label="Film preview" />
+          <div className="relative inline-block">
+            <canvas ref={canvas} width={270} height={480} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} className="block rounded-lg border border-line bg-black" style={{ touchAction: "none", cursor: layers.length ? "move" : "default" }} aria-label="Film preview" />
+            {guide && (
+              <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg" aria-hidden="true" data-testid="film-guide">
+                <div className="absolute inset-x-0 bottom-0 bg-red-500/20" style={{ top: "80%" }}><span className="absolute left-5 top-0.5 rounded bg-black/60 px-1 text-[9px] text-white">phone buttons and captions cover this</span></div>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+                  <div key={`v${i}`}><div className="absolute top-0 bottom-0 border-l border-white/40" style={{ left: `${i * 10}%` }} /><span className="absolute top-0.5 -translate-x-1/2 rounded bg-black/55 px-0.5 text-[9px] leading-none text-white" style={{ left: `${i * 10}%` }}>{i / 10}</span></div>
+                ))}
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+                  <div key={`h${i}`}><div className="absolute left-0 right-0 border-t border-white/40" style={{ top: `${i * 10}%` }} /><span className="absolute left-0.5 -translate-y-1/2 rounded bg-black/55 px-0.5 text-[9px] leading-none text-white" style={{ top: `${i * 10}%` }}>{i / 10}</span></div>
+                ))}
+                {layers.map((l) => (
+                  <div key={l.id} className="absolute" style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%` }}>
+                    <span className={`absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white ${l.id === selected ? "bg-sun" : "bg-forest"}`} />
+                    <span className="absolute left-1.5 top-0.5 whitespace-nowrap rounded bg-black/70 px-1 text-[9px] leading-none text-white">{l.name.replace(/\.[^.]+$/, "").slice(0, 14)} {Math.round(l.x * 100) / 100}, {Math.round(l.y * 100) / 100}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={guide} onChange={(e) => setGuide(e.target.checked)} /> Show guide (numbers, feet marks, phone caption area). It is not in the video.</label>
           <div className="flex items-center gap-2">
             <button type="button" className="btn-alt !px-3 !py-1 text-sm" onClick={() => setPlaying((v) => !v)}>{playing ? "Pause" : "Play"}</button>
             <input type="range" className="flex-1" min={0} max={film.seconds} step={0.04} value={Math.min(t, film.seconds)} onChange={(e) => { setPlaying(false); setT(Number(e.target.value)); }} aria-label="Time" />
           </div>
-          <p className="hint">{sel ? "Click the picture to put the feet of the selected character there." : "Add a character, then click the picture to place it."}</p>
+          <p className="hint">Click a character and drag it. The dot is where its feet are; the numbers on the grid are what the sliders use (0 = left or top, 1 = right or bottom). Click an empty spot to move the picked character there.</p>
+          {layers.length > 1 && <button type="button" className="btn-alt !px-2 !py-1 text-xs" onClick={spreadOut}>Space everyone out evenly (left to right)</button>}
         </div>
 
         <div className="space-y-3">
