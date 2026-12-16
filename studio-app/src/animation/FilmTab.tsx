@@ -336,7 +336,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
               <div className="grid gap-2 sm:grid-cols-2">
                 <Slider label="Left to right" value={sel.x} min={0} max={1} step={0.005} onChange={(n) => upd(sel.id, { x: n })} />
                 <Slider label="Up and down (feet)" value={sel.y} min={0.3} max={1} step={0.005} onChange={(n) => upd(sel.id, { y: n })} />
-                <Slider label="Size (height)" value={sel.height} min={0.05} max={0.8} step={0.005} onChange={(n) => upd(sel.id, { height: n })} />
+                <Slider label="Size (height)" value={sel.height} min={0.01} max={0.8} step={0.005} onChange={(n) => upd(sel.id, { height: n })} />
                 <Slider label="Sway" value={sel.sway} min={0} max={6} step={0.1} suffix="°" onChange={(n) => upd(sel.id, { sway: n })} />
                 <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!sel.flip} onChange={(e) => upd(sel.id, { flip: e.target.checked })} /> Face the other way (mirror)</label>
                 <div className="flex items-center gap-1 text-xs"><span className="label !mb-0">Stands</span><button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => move(sel.id, 1)}>In front</button><button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => move(sel.id, -1)}>Behind</button></div>
