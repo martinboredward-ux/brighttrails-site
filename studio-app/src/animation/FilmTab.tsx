@@ -5,7 +5,8 @@ import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
 import { backupBlob, readBackup } from "./filmBackup";
 import { encodeMp4 } from "./filmEncode";
-import { addScene, applyView, copyCharactersFromPrevious, copyScene, previousScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
+import { checkScene } from "./filmCheck";
+import { addScene, addTitleCard, applyView, copyCharactersFromPrevious, copyScene, previousScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
 
 type Bmp = ImageBitmap;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -226,6 +227,17 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     const fg = sc.foreground ? await createImageBitmap(sc.foreground).catch(() => null) : null;
     return { imgs: { plate: pl, foreground: fg, sprites: bitmaps.current.sprites, boxes: bitmaps.current.boxes }, close: () => { pl?.close(); fg?.close(); } };
   };
+  /** Makes a plain dark-teal 1080x1920 background picture for a title card. */
+  const makeTitleCard = async () => {
+    const c = document.createElement("canvas"); c.width = FILM_W; c.height = FILM_H;
+    const g = c.getContext("2d"); if (!g) { setMsg("Could not make the title card background."); return; }
+    const grad = g.createLinearGradient(0, 0, 0, FILM_H); grad.addColorStop(0, "#14383a"); grad.addColorStop(1, "#0b1f2a");
+    g.fillStyle = grad; g.fillRect(0, 0, FILM_W, FILM_H);
+    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/png"));
+    if (!blob) { setMsg("Could not make the title card background."); return; }
+    setBook((b) => addTitleCard(b, new File([blob], "title-card-background.png", { type: "image/png" })));
+    setMsg("Title card added at the end. Add your book cover as a cut-out and place it in the middle (shadow off, sway 0), then edit the caption.");
+  };
   const missingRoom = book.scenes.filter((x) => !x.plate).map((x) => x.name);
   /** Length in seconds of the joined video for these scenes (with the fade between them). */
   const secondsOf = (list: FilmScene[]) => {
@@ -291,6 +303,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
           <label className="text-xs"><span className="label !mb-0">Name of this scene</span><input className="field" value={scene.name} maxLength={60} onChange={(e) => setBook((b) => renameScene(b, e.target.value))} aria-label="Scene name" /></label>
           <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={book.scenes.length >= MAX_SCENES} onClick={() => setBook(addScene)}>+ New empty scene</button>
           <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={book.scenes.length >= MAX_SCENES} onClick={() => setBook(copyScene)}>Copy this scene</button>
+          <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={book.scenes.length >= MAX_SCENES} onClick={() => void makeTitleCard()}>+ Add a title card at the end</button>
           <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={book.scenes.length <= 1} onClick={() => { if (confirm(`Delete "${scene.name}"? Its room and character positions are removed. The cut-outs stay.`)) setBook(deleteScene); }}>Delete this scene</button>
         </div>
         {book.scenes.length > 1 && missingRoom.length > 0 && <p className="hint">Choose a room picture for {missingRoom.join(", ")} before recording all scenes.</p>}
@@ -416,6 +429,24 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
               {film.depth && <p className="hint">The dashed line on the guide is the horizon. Set it where the far end of the ground meets the distance, then drag a character: it resizes by itself. Typing a Size still wins.</p>}
             </div>
           </div>
+
+          {(() => {
+            const here = checkScene(scene, names);
+            const others = book.scenes.filter((x) => x.id !== scene.id).map((x) => ({ sc: x, n: checkScene(x, names).length })).filter((x) => x.n > 0);
+            return (
+              <div className="card space-y-1" data-testid="scene-check">
+                <h3 className="text-sm font-extrabold text-forest">Check my scene</h3>
+                {here.length === 0 ? <p className="text-xs text-forest">✓ This scene looks good.</p> : (
+                  <ul className="list-disc space-y-0.5 pl-5 text-xs">{here.map((m, i) => <li key={i}>{m}</li>)}</ul>
+                )}
+                {others.length > 0 && (
+                  <p className="text-xs text-muted">Other scenes with something to look at: {others.map((x, i) => (
+                    <span key={x.sc.id}>{i > 0 ? ", " : ""}<button type="button" className="underline" onClick={() => setBook((b) => pickScene(b, x.sc.id))}>{x.sc.name}</button> ({x.n})</span>
+                  ))}</p>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="card space-y-2">
             <h3 className="text-sm font-extrabold text-forest">The film</h3>

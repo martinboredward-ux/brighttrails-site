@@ -165,3 +165,12 @@ export function copyCharactersFromPrevious(b: FilmBook): FilmBook {
   if (!added.length) return b;
   return { ...b, scenes: b.scenes.map((s) => (s.id === cur.id ? { ...s, layers: [...s.layers, ...added], selected: added[0].id } : s)) };
 }
+
+export const TITLE_CARD_TEXT = "Find the book: The Missing Lighthouse Key";
+
+/** Add a closing title card as the last scene: a plain background, 4 seconds, with a caption ready to edit. Put the book cover in as a cut-out. */
+export function addTitleCard(b: FilmBook, background: File): FilmBook {
+  if (b.scenes.length >= MAX_SCENES) return b;
+  const sc: FilmScene = { ...emptyScene(newId(b), "Title card"), plate: background, settings: { ...defaultFilm(), seconds: 4, captions: [{ text: TITLE_CARD_TEXT, from: 0.3, to: 4 }] } };
+  return { ...b, scenes: [...b.scenes, sc], current: sc.id };
+}

@@ -5,10 +5,13 @@ import { classifyAsset, sheetsForShot } from "../src/animation/assets";
 import { opaqueBox, cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
 import { partsAt, timeline } from "../src/animation/film";
 import { backupBlob, readBackup } from "../src/animation/filmBackup";
+import { checkScene } from "../src/animation/filmCheck";
+import { addTitleCard, TITLE_CARD_TEXT } from "../src/animation/filmBook";
 import { cleanCaptions, wrapCaption, captionAt, CAPTION_BOTTOM } from "../src/animation/film";
 import { copyCharactersFromPrevious, previousScene } from "../src/animation/filmBook";
 import { cleanMains, secondPictures, toggleMain, cleanSizes, depthSize, rememberSize, sizeEverywhere, standardSize, cleanLayer, addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
 import { readFileSync, existsSync } from "node:fs";
+const fakeFileOut = (name: string) => ({ name, size: 1, type: "image/png" }) as unknown as File;
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
 import { OPENART_DRAFT_INSTRUCTION, CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
 
@@ -436,4 +439,36 @@ filmAsync.then(async () => {
   const full = { ...b, scenes: [b.scenes[0], { ...b.scenes[1], layers: Array.from({ length: 12 }, (_, i) => newLayer(`z${i}`, `z${i}.png`)) }] };
   assert.equal(copyCharactersFromPrevious(full), full, "the 12-character limit is kept");
   console.log("captions and copy tests passed");
+});
+
+// ---- title card and scene checker ----
+filmAsync.then(async () => {
+  const b0 = addScene(emptyBook());
+  const tc = addTitleCard(b0, fakeFileOut("bg.png"));
+  assert.equal(tc.scenes.length, 3, "one scene added"); assert.equal(tc.scenes[2].name, "Title card", "it goes last");
+  assert.equal(tc.current, tc.scenes[2].id, "and becomes the current scene"); assert.equal(tc.scenes[2].plate?.name, "bg.png");
+  assert.equal(tc.scenes[2].settings.seconds, 4); assert.equal(tc.scenes[2].settings.captions?.[0].text, TITLE_CARD_TEXT, "caption is ready to edit");
+  assert.equal(tc.scenes[2].layers.length, 0, "no characters; the cover is added as a cut-out");
+  const full = { ...b0, scenes: Array.from({ length: 40 }, (_, i) => ({ ...b0.scenes[0], id: `q${i}` })) };
+  assert.equal(addTitleCard(full, fakeFileOut("bg.png")), full, "the 40-scene limit is kept");
+  // checker
+  const sc = (over: Record<string, unknown> = {}, layers: ReturnType<typeof newLayer>[] = []) => ({ ...emptyBook().scenes[0], plate: fakeFileOut("room.png"), layers, ...over });
+  const L = (id: string, name: string, x: number, y: number, h: number) => ({ ...newLayer(id, name), x, y, height: h });
+  assert.deepEqual(checkScene(sc({}, [L("a", "mika.png", 0.7, 0.75, 0.28), L("b", "jun.png", 0.3, 0.78, 0.27)]), ["mika.png", "jun.png"]), [], "a good scene has nothing to say");
+  assert.ok(checkScene(emptyBook().scenes[0], []).some((m) => /No room picture/.test(m)) && checkScene(emptyBook().scenes[0], []).some((m) => /No characters/.test(m)), "empty scene is flagged");
+  const low = checkScene(sc({}, [L("a", "jun.png", 0.5, 0.86, 0.27)]), ["jun.png"]);
+  assert.ok(low.length === 1 && /bottom fifth/.test(low[0]) && /jun/.test(low[0]) && !/\.png/.test(low[0]), "feet in the caption zone, named without .png");
+  assert.deepEqual(checkScene(sc({}, [L("a", "jun.png", 0.5, 0.8, 0.27)]), ["jun.png"]), [], "0.80 is fine");
+  assert.ok(checkScene(sc({}, [L("a", "x.png", 0.5, 0.7, 0.2)]), []).some((m) => /not in the cut-out list/.test(m)), "missing cut-out picture");
+  assert.ok(checkScene(sc({}, [{ ...L("a", "x.png", 0.5, 0.7, 0.2), altName: "xb.png" }]), ["x.png"]).some((m) => /second picture/.test(m)), "missing second picture");
+  assert.ok(checkScene(sc({}, [L("a", "x.png", 0.02, 0.7, 0.2)]), ["x.png"]).some((m) => /very edge/.test(m)), "at the edge");
+  assert.ok(checkScene(sc({}, [L("a", "x.png", 0.5, 0.7, 0.6)]), ["x.png"]).some((m) => /very large/.test(m)), "huge");
+  assert.ok(checkScene(sc({}, [L("a", "x.png", 0.5, 0.7, 0.2), L("b", "y.png", 0.5, 0.7, 0.2)]), ["x.png", "y.png"]).some((m) => /same spot/.test(m)), "same spot");
+  assert.ok(checkScene(sc({}, [L("a", "x.png", 0.5, 0.7, 0.25), L("b", "y.png", 0.55, 0.72, 0.25)]), ["x.png", "y.png"]).some((m) => /overlap/.test(m)), "overlapping");
+  assert.deepEqual(checkScene(sc({}, [L("a", "x.png", 0.2, 0.7, 0.25), L("b", "y.png", 0.7, 0.72, 0.25)]), ["x.png", "y.png"]), [], "apart is fine");
+  assert.ok(checkScene(sc({ settings: { ...defaultFilm(), seconds: 1 } }, [L("a", "x.png", 0.5, 0.7, 0.2)]), ["x.png"]).some((m) => /only 1 second long/.test(m)), "very short scene");
+  const cap = checkScene(sc({ settings: { ...defaultFilm(), captions: [{ text: "one two three four five six seven eight nine ten", from: 0, to: 2 }] } }, [L("a", "x.png", 0.5, 0.7, 0.2)]), ["x.png"]);
+  assert.ok(cap.some((m) => /too fast/.test(m)), "caption too fast to read");
+  assert.ok(checkScene(sc({ settings: { ...defaultFilm(), seconds: 20, captions: [{ text: "x".repeat(100), from: 0, to: 20 }] } }, [L("a", "x.png", 0.5, 0.7, 0.2)]), ["x.png"]).some((m) => /is long/.test(m)), "long caption");
+  console.log("title card and checker tests passed");
 });
