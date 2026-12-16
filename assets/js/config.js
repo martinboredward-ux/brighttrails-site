@@ -22,7 +22,7 @@ window.SITE_CONFIG = {
     "mavericks-first-snow":       { amazon: "https://www.amazon.com/dp/B0HSKK8QDL", cover: "assets/img/covers/mavericks-first-snow.jpg", price: null },
     "tiny-trails-winter-dot":     { amazon: "https://www.amazon.com/dp/B0HSL7VN14", cover: "assets/img/covers/tiny-trails-winter-dot.jpg", price: null },
     "tiny-trails-bold-and-cute":  { amazon: null, cover: "assets/img/covers/tiny-trails-bold-and-cute.jpg", price: null },
-    "ollie-little-night-sounds":  { amazon: "https://www.amazon.com/dp/B0HK7MFMKG", cover: "assets/img/covers/ollie-little-night-sounds.jpg", price: null },
+    "ollie-little-night-sounds":  { amazon: "https://www.amazon.com/dp/B0HW6ZPF65", cover: "assets/img/covers/ollie-little-night-sounds.jpg", price: null },
     "mindanao-tricycles":         { amazon: "https://www.amazon.com/dp/B0HQZC4JP9", cover: "assets/img/covers/mindanao-tricycles.jpg", price: null },
     "luzon-visayas-tricycles":    { amazon: null, cover: "assets/img/covers/luzon-visayas-tricycles.jpg", price: null },
     "thanksgiving-coloring":      { amazon: "https://www.amazon.com/dp/B0HR5YTNNV", cover: "assets/img/covers/thanksgiving-coloring.jpg", price: null },
