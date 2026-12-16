@@ -3,14 +3,19 @@
 // Films saved before scenes existed (one room, one set of characters) become "Scene 1".
 import { defaultFilm, FILM_LIMITS, newLayer, type FilmLayer, type FilmSettings } from "./film";
 
-export interface FilmScene { id: string; name: string; plate: File | null; foreground: File | null; layers: FilmLayer[]; settings: FilmSettings; selected: string }
+/** One sound placed in a scene: a voice (narration) or a sound effect. It starts `start` seconds after the scene starts. */
+export interface SceneSound { id: string; name: string; kind: "voice" | "effect"; file: File; start: number; volume: number }
+/** Music that plays only during one scene, instead of the whole-film music. */
+export interface SceneMusic { file: File; volume: number }
+export const MAX_SOUNDS = 12;
+export interface FilmScene { id: string; name: string; plate: File | null; foreground: File | null; layers: FilmLayer[]; settings: FilmSettings; selected: string; /** Voices and sound effects in this scene. */ sounds: SceneSound[]; /** Music for this scene only (the whole-film music pauses while it plays), or null. */ music: SceneMusic | null }
 export interface FilmBook { sprites: File[]; scenes: FilmScene[]; current: string; /** Seconds of fade between scenes when all are recorded as one video. */ fade: number; /** A remembered standard size (height as a fraction of the frame) for each cut-out, by file name. A cut-out added to a scene starts at its standard size. */ sizes: Record<string, number>; /** File names of the cut-outs the user starred as main characters (shown on the Main tab of the cut-out list). */ mains: string[]; /** A music file to play under the whole video (mixed in when recorded), or null. */ music: File | null; /** How loud the music is, 0 to 1. */ musicVolume: number }
 /** One scene as the Film tab edits it: the scene's own parts plus the shared cut-outs. */
 export interface FilmState { plate: File | null; foreground: File | null; sprites: File[]; layers: FilmLayer[]; settings: FilmSettings; selected: string }
 
 export const MAX_SCENES = 40;
 
-export const emptyScene = (id: string, name: string): FilmScene => ({ id, name, plate: null, foreground: null, layers: [], settings: defaultFilm(), selected: "" });
+export const emptyScene = (id: string, name: string): FilmScene => ({ id, name, plate: null, foreground: null, layers: [], settings: defaultFilm(), selected: "", sounds: [], music: null });
 export const DEFAULT_FADE = 0.5;
 export const DEFAULT_MUSIC_VOLUME = 0.6;
 export const emptyBook = (): FilmBook => ({ sprites: [], scenes: [emptyScene("s1", "Scene 1")], current: "s1", fade: DEFAULT_FADE, sizes: {}, mains: [], music: null, musicVolume: DEFAULT_MUSIC_VOLUME });
@@ -58,6 +63,8 @@ export function depthSize(height: number, oldY: number, newY: number, horizon: n
   return Math.min(0.8, Math.max(0.01, height * (b / a)));
 }
 
+const file = (v: unknown): File | null => (isObj(v) && typeof v.name === "string" ? (v as unknown as File) : null);
+
 /** Make a saved or imported character layer safe: right types, numbers in range, missing fields filled in. */
 export function cleanLayer(raw: unknown, i: number): FilmLayer | null {
   if (!isObj(raw) || typeof raw.name !== "string" || !raw.name) return null;
@@ -72,8 +79,27 @@ export function cleanLayer(raw: unknown, i: number): FilmLayer | null {
     tilt: num(raw.tilt, 0, -90, 90),
   };
 }
+/** Make saved sounds safe: a real file, a start time of 0 to 600 seconds, a volume of 0 to 1.5, at most MAX_SOUNDS. */
+export function cleanSounds(raw: unknown): SceneSound[] {
+  const out: SceneSound[] = [];
+  const seen = new Set<string>();
+  for (const r of arr<unknown>(raw)) {
+    if (!isObj(r)) continue;
+    const f = file(r.file); if (!f) continue;
+    let id = typeof r.id === "string" && r.id ? r.id : `snd${out.length}`;
+    while (seen.has(id)) id += "x";
+    seen.add(id);
+    out.push({ id, name: typeof r.name === "string" && r.name.trim() ? r.name.slice(0, 40) : f.name.slice(0, 40), kind: r.kind === "effect" ? "effect" : "voice", file: f, start: num(r.start, 0, 0, 600), volume: num(r.volume, 1, 0, 1.5) });
+    if (out.length >= MAX_SOUNDS) break;
+  }
+  return out;
+}
+export function cleanSceneMusic(raw: unknown): SceneMusic | null {
+  if (!isObj(raw)) return null;
+  const f = file(raw.file); if (!f) return null;
+  return { file: f, volume: num(raw.volume, DEFAULT_MUSIC_VOLUME, 0, 1) };
+}
 const layers = (v: unknown): FilmLayer[] => arr<unknown>(v).map(cleanLayer).filter((l): l is FilmLayer => !!l);
-const file = (v: unknown): File | null => (isObj(v) && typeof v.name === "string" ? (v as unknown as File) : null);
 
 /** Turn whatever was saved (nothing, the old single-room format, or this format) into a safe book. */
 export function toBook(saved: unknown): FilmBook {
@@ -91,14 +117,14 @@ export function toBook(saved: unknown): FilmBook {
       let id = typeof raw.id === "string" && raw.id ? raw.id : `s${scenes.length + 1}`;
       while (seen.has(id)) id += "x";
       seen.add(id);
-      scenes.push({ id, name: typeof raw.name === "string" && raw.name.trim() ? raw.name.slice(0, 60) : `Scene ${scenes.length + 1}`, plate: file(raw.plate), foreground: file(raw.foreground), layers: layers(raw.layers), settings: isObj(raw.settings) ? (raw.settings as unknown as FilmSettings) : defaultFilm(), selected: typeof raw.selected === "string" ? raw.selected : "" });
+      scenes.push({ id, name: typeof raw.name === "string" && raw.name.trim() ? raw.name.slice(0, 60) : `Scene ${scenes.length + 1}`, plate: file(raw.plate), foreground: file(raw.foreground), layers: layers(raw.layers), settings: isObj(raw.settings) ? (raw.settings as unknown as FilmSettings) : defaultFilm(), selected: typeof raw.selected === "string" ? raw.selected : "", sounds: cleanSounds(raw.sounds), music: cleanSceneMusic(raw.music) });
     }
     if (!scenes.length) return { ...emptyBook(), fade, sizes, mains, music, musicVolume, sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f) };
     const current = typeof saved.current === "string" && scenes.some((s) => s.id === saved.current) ? saved.current : scenes[0].id;
     return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: scenes.slice(0, MAX_SCENES), current, fade, sizes, mains, music, musicVolume };
   }
   // Old format: one room, one set of characters.
-  const scene: FilmScene = { id: "s1", name: "Scene 1", plate: file(saved.plate), foreground: null, layers: layers(saved.layers), settings: isObj(saved.settings) ? (saved.settings as unknown as FilmSettings) : defaultFilm(), selected: typeof saved.selected === "string" ? saved.selected : "" };
+  const scene: FilmScene = { id: "s1", name: "Scene 1", plate: file(saved.plate), foreground: null, layers: layers(saved.layers), settings: isObj(saved.settings) ? (saved.settings as unknown as FilmSettings) : defaultFilm(), selected: typeof saved.selected === "string" ? saved.selected : "", sounds: [], music: null };
   return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: [scene], current: "s1", fade, sizes, mains, music, musicVolume };
 }
 
@@ -129,7 +155,7 @@ export function addScene(b: FilmBook): FilmBook {
 export function copyScene(b: FilmBook): FilmBook {
   if (b.scenes.length >= MAX_SCENES) return b;
   const cur = currentScene(b);
-  const sc: FilmScene = { ...cur, id: newId(b), name: `${cur.name} copy`.slice(0, 60), layers: cur.layers.map((l) => ({ ...l })), settings: { ...cur.settings } };
+  const sc: FilmScene = { ...cur, id: newId(b), name: `${cur.name} copy`.slice(0, 60), layers: cur.layers.map((l) => ({ ...l })), settings: { ...cur.settings }, sounds: cur.sounds.map((x) => ({ ...x })), music: cur.music ? { ...cur.music } : null };
   const at = b.scenes.findIndex((s) => s.id === cur.id) + 1;
   return { ...b, scenes: [...b.scenes.slice(0, at), sc, ...b.scenes.slice(at)], current: sc.id };
 }
@@ -178,3 +204,20 @@ export function addTitleCard(b: FilmBook, background: File): FilmBook {
   const sc: FilmScene = { ...emptyScene(newId(b), "Title card"), plate: background, settings: { ...defaultFilm(), seconds: 4, captions: [{ text: TITLE_CARD_TEXT, from: 0.3, to: 4 }] } };
   return { ...b, scenes: [...b.scenes, sc], current: sc.id };
 }
+
+const updateCurrent = (b: FilmBook, fn: (s: FilmScene) => FilmScene): FilmBook => ({ ...b, scenes: b.scenes.map((s) => (s.id === b.current ? fn(s) : s)) });
+
+/** Add a voice or sound effect to the current scene (at most MAX_SOUNDS). It starts at `start` seconds into the scene. */
+export function addSound(b: FilmBook, f: File, kind: "voice" | "effect", start = 0): FilmBook {
+  return updateCurrent(b, (s) => {
+    if (s.sounds.length >= MAX_SOUNDS) return s;
+    const id = `snd${Date.now().toString(36)}${s.sounds.length}`;
+    const n = s.sounds.filter((x) => x.kind === kind).length + 1;
+    return { ...s, sounds: [...s.sounds, { id, name: `${kind === "voice" ? "Voice" : "Effect"} ${n}`, kind, file: f, start: num(start, 0, 0, 600), volume: 1 }] };
+  });
+}
+export const updateSound = (b: FilmBook, id: string, patch: Partial<Pick<SceneSound, "name" | "kind" | "start" | "volume">>): FilmBook =>
+  updateCurrent(b, (s) => ({ ...s, sounds: s.sounds.map((x) => (x.id === id ? { ...x, ...patch, name: patch.name !== undefined ? patch.name.slice(0, 40) : x.name, start: patch.start !== undefined ? num(patch.start, x.start, 0, 600) : x.start, volume: patch.volume !== undefined ? num(patch.volume, x.volume, 0, 1.5) : x.volume } : x)) }));
+export const removeSound = (b: FilmBook, id: string): FilmBook => updateCurrent(b, (s) => ({ ...s, sounds: s.sounds.filter((x) => x.id !== id) }));
+/** Set (or with null, remove) the music that plays only during the current scene. */
+export const setSceneMusic = (b: FilmBook, m: SceneMusic | null): FilmBook => updateCurrent(b, (s) => ({ ...s, music: m ? { file: m.file, volume: num(m.volume, DEFAULT_MUSIC_VOLUME, 0, 1) } : null }));

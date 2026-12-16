@@ -5,7 +5,8 @@ import { classifyAsset, sheetsForShot } from "../src/animation/assets";
 import { opaqueBox, cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
 import { partsAt, timeline } from "../src/animation/film";
 import { backupBlob, readBackup } from "../src/animation/filmBackup";
-import { mixMusic } from "../src/animation/filmAudio";
+import { mixMusic, mixFilm } from "../src/animation/filmAudio";
+import { addSound, updateSound, removeSound, setSceneMusic, emptyBook, copyScene, toBook, MAX_SOUNDS, currentScene } from "../src/animation/filmBook";
 import { checkScene } from "../src/animation/filmCheck";
 import { addTitleCard, TITLE_CARD_TEXT } from "../src/animation/filmBook";
 import { cleanCaptions, wrapCaption, captionAt, CAPTION_BOTTOM } from "../src/animation/film";
@@ -494,3 +495,57 @@ filmAsync.then(async () => {
   assert.equal(layerAt({ ...l, tilt: undefined }, 0, 5).rot, 0, "older layers stay upright");
   console.log("tilt tests passed");
 }
+
+// ---- scene sounds, scene music, film mixer ----
+(async () => {
+  const sr = 100;
+  const tone = (v: number, n: number) => [new Float32Array(n).fill(v)];
+  // nothing to play
+  assert.equal(mixFilm(sr, 5, null, [{ start: 0, seconds: 5, sounds: [] }]), null, "no sound gives null");
+  // a sound lands at its start time, scaled by volume, rest silent
+  let m = mixFilm(sr, 6, null, [{ start: 0, seconds: 3, sounds: [] }, { start: 3, seconds: 3, sounds: [{ channels: tone(0.5, 100), start: 1, volume: 1 }] }])!;
+  assert.equal(m.channels[0].length, 600);
+  assert.ok(m.channels[0][402] > 0.49 && m.channels[0][399] === 0 && m.channels[0][600 - 1] === 0, "sound starts 1 s into scene 2 (at 4 s)");
+  assert.ok(m.channels[0][402] < 0.51 && m.channels[0][450] === 0.5, "volume 1 keeps level");
+  // sound running past the film end is cut, not an error
+  m = mixFilm(sr, 2, null, [{ start: 0, seconds: 2, sounds: [{ channels: tone(0.2, 1000), start: 1.5, volume: 1 }] }])!;
+  assert.equal(m.channels[0].length, 200);
+  // volume above 1 is allowed up to 1.5 and the sum is clamped to 1
+  m = mixFilm(sr, 2, null, [{ start: 0, seconds: 2, sounds: [{ channels: tone(0.9, 100), start: 0, volume: 5 }, { channels: tone(0.9, 100), start: 0, volume: 1 }] }])!;
+  assert.ok(m.channels[0].every((v) => v <= 1 && v >= -1), "mix never clips past 1");
+  // scene music replaces whole-film music during its scene
+  m = mixFilm(sr, 10, { channels: tone(0.4, 1000), volume: 1 }, [{ start: 0, seconds: 5, sounds: [] }, { start: 5, seconds: 5, sounds: [], music: { channels: tone(0.8, 500), volume: 0.5 } }])!;
+  assert.ok(m.channels[0][200] > 0.38, "whole-film music plays in scene 1");
+  assert.ok(Math.abs(m.channels[0][700] - 0.4) < 0.02, "scene 2 hears only its own music (0.8 x 0.5)");
+  // stereo, same on both sides for mono input
+  assert.equal(m.channels[1][700], m.channels[0][700]);
+  // book functions
+  const f = (n: string) => new File([new Uint8Array(4)], n, { type: "audio/wav" });
+  let b = emptyBook();
+  b = addSound(b, f("a.wav"), "voice", 1.5); b = addSound(b, f("click.wav"), "effect", 2);
+  let sc = currentScene(b);
+  assert.equal(sc.sounds.length, 2); assert.equal(sc.sounds[0].name, "Voice 1"); assert.equal(sc.sounds[1].name, "Effect 1"); assert.equal(sc.sounds[0].start, 1.5);
+  b = updateSound(b, sc.sounds[0].id, { start: -4, volume: 9, name: "x".repeat(99) });
+  sc = currentScene(b);
+  assert.equal(sc.sounds[0].start, 0, "start held at 0 or more"); assert.equal(sc.sounds[0].volume, 1.5, "volume held at 1.5"); assert.equal(sc.sounds[0].name.length, 40);
+  for (let i = 0; i < 20; i++) b = addSound(b, f(`z${i}.wav`), "effect");
+  assert.equal(currentScene(b).sounds.length, MAX_SOUNDS, "limit of sounds per scene");
+  b = removeSound(b, currentScene(b).sounds[0].id);
+  assert.equal(currentScene(b).sounds.length, MAX_SOUNDS - 1);
+  b = setSceneMusic(b, { file: f("m.mp3"), volume: 9 });
+  assert.equal(currentScene(b).music?.volume, 1, "scene music volume held at 1");
+  const c = copyScene(b);
+  assert.equal(currentScene(c).sounds.length, MAX_SOUNDS - 1, "a copied scene keeps its sounds"); assert.ok(currentScene(c).music);
+  assert.equal(currentScene(b).id !== currentScene(c).id, true);
+  // old saved books without sounds still load; junk is cleaned
+  const old = toBook({ scenes: [{ id: "a", name: "A", layers: [] }] });
+  assert.deepEqual(old.scenes[0].sounds, []); assert.equal(old.scenes[0].music, null);
+  const junk = toBook({ scenes: [{ id: "a", name: "A", layers: [], sounds: [{ id: "q", file: { name: "k.wav" }, start: 9999, volume: -3, kind: "zzz" }, { file: null }, 7], music: { file: 5 } }] });
+  assert.equal(junk.scenes[0].sounds.length, 1); assert.equal(junk.scenes[0].sounds[0].start, 600); assert.equal(junk.scenes[0].sounds[0].volume, 0); assert.equal(junk.scenes[0].sounds[0].kind, "voice"); assert.equal(junk.scenes[0].music, null);
+  // backup round trip
+  const back = await readBackup(await backupBlob(b, "t"));
+  const bs = currentScene(back);
+  assert.equal(bs.sounds.length, MAX_SOUNDS - 1, "backup keeps sounds"); assert.equal(bs.sounds[0].file.name.length > 0, true);
+  assert.equal(bs.music?.file.name, "m.mp3"); assert.equal(bs.music?.volume, 1);
+  console.log("scene sound tests passed");
+})().catch((e) => { console.error(e); process.exit(1); });

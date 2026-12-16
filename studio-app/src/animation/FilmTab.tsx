@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CAPTION_LIMITS, cleanFilm, drawFrame, opaqueBox, FILM_H, FILM_LIMITS, FILM_W, frameCount, newLayer, partsAt, timeline, type FilmImages, type FilmLayer } from "./film";
 import { fileStem } from "./ui";
 import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
 import { backupBlob, readBackup } from "./filmBackup";
 import { encodeMp4 } from "./filmEncode";
-import { decodeMusic, mixMusic } from "./filmAudio";
+import { decodeMusic, mixFilm, startMicRecording, type SceneAudio } from "./filmAudio";
 import { checkScene } from "./filmCheck";
-import { addScene, addTitleCard, applyView, copyCharactersFromPrevious, copyScene, previousScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
+import { addScene, addSound, addTitleCard, removeSound, setSceneMusic, updateSound, MAX_SOUNDS, applyView, copyCharactersFromPrevious, copyScene, previousScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState, type SceneMusic, type SceneSound } from "./filmBook";
 
 type Bmp = ImageBitmap;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -29,6 +29,15 @@ function Slider({ label, value, min, max, step, onChange, suffix = "" }: { label
   );
 }
 
+/** A small player so a sound can be heard before it is used. */
+function SoundPlayer({ file }: { file: File }) {
+  const url = useMemo(() => URL.createObjectURL(file), [file]);
+  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  return <audio controls src={url} className="h-8 max-w-full" aria-label={`Listen to ${file.name}`} />;
+}
+
+type FilmPart = { layers: FilmLayer[]; film: ReturnType<typeof cleanFilm>; imgs: FilmImages; sounds?: SceneSound[]; music?: SceneMusic | null };
+
 export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: FilmBook; setBook: (fn: (b: FilmBook) => FilmBook) => void }) {
   const state = viewOf(book);
   const scene = currentScene(book);
@@ -40,6 +49,27 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
   const [playing, setPlaying] = useState(false);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const mic = useRef<{ stop: () => Promise<File> } | null>(null);
+  const [micOn, setMicOn] = useState(false);
+  const [micSecs, setMicSecs] = useState(0);
+  useEffect(() => {
+    if (!micOn) return;
+    const t0 = Date.now(); setMicSecs(0);
+    const id = window.setInterval(() => setMicSecs(Math.floor((Date.now() - t0) / 1000)), 250);
+    return () => window.clearInterval(id);
+  }, [micOn]);
+  const startMic = async (kind: "voice" | "effect") => {
+    setMsg("");
+    try { mic.current = await startMicRecording(); micKind.current = kind; setMicOn(true); }
+    catch (e) { setMsg(e instanceof Error ? e.message : "Could not start the microphone."); }
+  };
+  const micKind = useRef<"voice" | "effect">("voice");
+  const stopMic = async () => {
+    const m = mic.current; mic.current = null; setMicOn(false);
+    if (!m) return;
+    try { const f = await m.stop(); setBook((b) => addSound(b, f, micKind.current, 0)); setMsg("Recording added. Set where it starts below, and listen to it."); }
+    catch (e) { setMsg(e instanceof Error ? e.message : "Could not save the recording."); }
+  };
   const { plate, foreground, sprites, layers, settings, selected } = state;
   const film = cleanFilm(settings);
   const sel = layers.find((l) => l.id === selected) ?? null;
@@ -151,7 +181,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
   });
 
   /** Joins the scenes into one frame sequence. Between scenes the next one fades in over the end of the last (the "fade" setting). */
-  const joinParts = (parts: { layers: FilmLayer[]; film: ReturnType<typeof cleanFilm>; imgs: FilmImages }[]) => {
+  const joinParts = (parts: FilmPart[]) => {
     const fps = parts[0].film.fps;
     const counts = parts.map((x) => frameCount(x.film));
     const tl = timeline(counts, parts.length > 1 ? book.fade : 0, fps);
@@ -166,11 +196,11 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
         ctx.globalAlpha = a.alpha; ctx.drawImage(tmp, 0, 0); ctx.globalAlpha = 1;
       }
     };
-    return { fps, total: tl.total, draw };
+    return { fps, total: tl.total, draw, tl, counts };
   };
 
   /** Records one or more scenes, one after the other, into a single video file. */
-  const record = async (parts: { layers: FilmLayer[]; film: ReturnType<typeof cleanFilm>; imgs: FilmImages }[], fileName: string) => {
+  const record = async (parts: FilmPart[], fileName: string) => {
     setPlaying(false); setBusy(true); setMsg("");
     const save = (blob: Blob, ext: string) => {
       const a = document.createElement("a");
@@ -181,20 +211,32 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     try {
       // First choice: render frame by frame (faster than real time, exactly 24 fps, no dropped frames).
       try {
-        const { fps: fps0, total, draw } = joinParts(parts);
+        const { fps: fps0, total, draw, tl, counts } = joinParts(parts);
         const t0 = performance.now();
-        let audio = null as ReturnType<typeof mixMusic> | null;
-        if (book.music) {
-          try { const m = await decodeMusic(book.music); audio = mixMusic(m.channels, m.sampleRate, total / fps0, book.musicVolume); }
-          catch (e) { setMsg(e instanceof Error ? e.message : "Could not read the music."); }
+        let audio = null as ReturnType<typeof mixFilm>;
+        const wantsSound = !!book.music || parts.some((x) => x.music || (x.sounds?.length ?? 0) > 0);
+        if (wantsSound) {
+          try {
+            const sr = 48000;
+            const gm = book.music ? await decodeMusic(book.music) : null;
+            const scenesAudio: SceneAudio[] = [];
+            for (let j = 0; j < parts.length; j++) {
+              const x = parts[j];
+              const sm = x.music ? await decodeMusic(x.music.file) : null;
+              const snds: SceneAudio["sounds"] = [];
+              for (const sd of x.sounds ?? []) { const d = await decodeMusic(sd.file); snds.push({ channels: d.channels, start: sd.start, volume: sd.volume }); }
+              scenesAudio.push({ start: tl.starts[j] / fps0, seconds: counts[j] / fps0, music: sm && x.music ? { channels: sm.channels, volume: x.music.volume } : null, sounds: snds });
+            }
+            audio = mixFilm(sr, total / fps0, gm ? { channels: gm.channels, volume: book.musicVolume } : null, scenesAudio);
+          } catch (e) { setMsg(e instanceof Error ? e.message : "Could not read a sound file."); }
         }
         const blob = await encodeMp4({
           width: FILM_W, height: FILM_H, fps: fps0, frames: total, draw, audio, onNote: (m) => setMsg(m),
           onProgress: (done) => setMsg(`Rendering… ${Math.round((done / total) * 100)}%`),
         });
-        if (blob) { save(blob, "mp4"); setMsg(`Done${audio ? " (with music)" : ""}. Your MP4 was downloaded (${Math.round((performance.now() - t0) / 1000)} s to render).`); return; }
+        if (blob) { save(blob, "mp4"); setMsg(`Done${audio ? " (with sound)" : ""}. Your MP4 was downloaded (${Math.round((performance.now() - t0) / 1000)} s to render).`); return; }
       } catch (e) { console.warn("Frame-by-frame render failed, using the real-time recorder.", e); setMsg("Using the slower real-time recorder…"); }
-      if (book.music) setMsg("Using the slower real-time recorder. It cannot add music, so this video has none.");
+      if (book.music || parts.some((x) => x.music || (x.sounds?.length ?? 0) > 0)) setMsg("Using the slower real-time recorder. It cannot add sound, so this video has none.");
       if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot record video. Use Chrome, Edge or Brave on a computer.");
       const c = document.createElement("canvas"); c.width = FILM_W; c.height = FILM_H;
       const ctx = c.getContext("2d"); if (!ctx) throw new Error("Could not start the canvas.");
@@ -227,7 +269,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     finally { setBusy(false); }
   };
 
-  const exportFilm = () => record([{ layers, film, imgs: images() }], `${fileStem(p.title)}-${book.scenes.length > 1 ? `${fileStem(scene.name)}-` : ""}layered`);
+  const exportFilm = () => record([{ layers, film, imgs: images(), sounds: scene.sounds, music: scene.music }], `${fileStem(p.title)}-${book.scenes.length > 1 ? `${fileStem(scene.name)}-` : ""}layered`);
 
   const sceneImages = async (sc: FilmScene): Promise<{ imgs: FilmImages; close: () => void }> => {
     const pl = sc.plate ? await createImageBitmap(sc.plate).catch(() => null) : null;
@@ -265,7 +307,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
       for (const sc of list) opened.push(await sceneImages(sc));
     } catch { setBusy(false); setMsg("Could not read one of the pictures."); opened.forEach((o) => o.close()); return; }
     setBusy(false);
-    await record(list.map((sc, i) => ({ layers: sc.layers, film: cleanFilm(sc.settings), imgs: opened[i].imgs })), fileName);
+    await record(list.map((sc, i) => ({ layers: sc.layers, film: cleanFilm(sc.settings), imgs: opened[i].imgs, sounds: sc.sounds, music: sc.music })), fileName);
     opened.forEach((o) => o.close());
   };
   const exportAll = () => exportScenes(book.scenes, `${fileStem(p.title)}-all-scenes`);
@@ -464,6 +506,52 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
               {book.music ? <><span>Music: {book.music.name}</span><button type="button" className="btn-alt" onClick={() => setBook((b) => ({ ...b, music: null }))}>Remove music</button></> : <span>No music.</span>}
             </div>
             {book.music ? <Slider label="Music volume" value={book.musicVolume} min={0} max={1} step={0.05} onChange={(n) => setBook((b) => ({ ...b, musicVolume: n }))} /> : null}
+          </div>
+
+          <div className="card space-y-2" data-testid="sounds">
+            <h3 className="text-sm font-extrabold text-forest">Voices and sound effects (this scene)</h3>
+            <p className="text-xs text-ink/70">Record your voice for this scene, or add a sound file such as a key click. Each one starts at the second you choose. They are mixed in when you record the video and stay on this computer.</p>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {micOn ? (
+                <button type="button" className="btn" onClick={stopMic}>■ Stop recording ({micSecs} s)</button>
+              ) : (
+                <>
+                  <button type="button" className="btn-alt" disabled={busy || scene.sounds.length >= MAX_SOUNDS} onClick={() => startMic("voice")}>● Record a voice</button>
+                  <label className="btn-alt cursor-pointer">Add a voice file<input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm" className="sr-only" aria-label="Add a voice file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setBook((b) => addSound(b, f, "voice", 0)); }} /></label>
+                  <label className="btn-alt cursor-pointer">Add a sound effect<input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm" className="sr-only" aria-label="Add a sound effect" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setBook((b) => addSound(b, f, "effect", Math.round(t * 10) / 10)); }} /></label>
+                </>
+              )}
+            </div>
+            {scene.sounds.length === 0 ? <p className="text-xs text-muted">No voices or effects in this scene yet.</p> : (
+              <ul className="space-y-2">
+                {scene.sounds.map((x) => (
+                  <li key={x.id} className="space-y-1 rounded-lg border border-line p-2 text-xs" data-testid="sound-row">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input className="field !w-32 !px-1 !py-0.5 text-xs" value={x.name} aria-label={`Name of ${x.name}`} onChange={(e) => setBook((b) => updateSound(b, x.id, { name: e.target.value }))} />
+                      <select className="field !w-auto !px-1 !py-0.5 text-xs" value={x.kind} aria-label={`Type of ${x.name}`} onChange={(e) => setBook((b) => updateSound(b, x.id, { kind: e.target.value === "effect" ? "effect" : "voice" }))}><option value="voice">Voice</option><option value="effect">Effect</option></select>
+                      <button type="button" className="btn-alt !px-2 !py-1 text-xs" aria-label={`Remove ${x.name}`} onClick={() => setBook((b) => removeSound(b, x.id))}>Remove</button>
+                    </div>
+                    <SoundPlayer file={x.file} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label>Starts at <input type="number" className="field !w-16 !px-1 !py-0.5 text-right text-xs" min={0} max={settings.seconds} step={0.1} value={x.start} aria-label={`Start of ${x.name} (seconds)`} onChange={(e) => { const n = Number(e.target.value); if (e.target.value !== "" && Number.isFinite(n)) setBook((b) => updateSound(b, x.id, { start: n })); }} /> s</label>
+                      <button type="button" className="btn-alt !px-2 !py-1 text-xs" onClick={() => setBook((b) => updateSound(b, x.id, { start: Math.round(t * 10) / 10 }))}>Start where the preview is ({(Math.round(t * 10) / 10).toFixed(1)} s)</button>
+                    </div>
+                    <Slider label={`Volume of ${x.name}`} value={x.volume} min={0} max={1.5} step={0.05} onChange={(n) => setBook((b) => updateSound(b, x.id, { volume: n }))} />
+                    {x.start >= settings.seconds && <p className="text-amber-700">This starts after the scene ends, so it will not be heard. Lengthen the scene or start it earlier.</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="card space-y-2" data-testid="scene-music">
+            <h3 className="text-sm font-extrabold text-forest">Music for this scene only</h3>
+            <p className="text-xs text-ink/70">Optional. While this scene plays, its own music is heard and the whole-film music pauses. Use it to change the mood, for example when the lantern lights.</p>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="btn-alt cursor-pointer">Choose scene music<input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" className="sr-only" aria-label="Choose scene music" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setBook((b) => setSceneMusic(b, { file: f, volume: scene.music?.volume ?? 0.6 })); }} /></label>
+              {scene.music ? <><span>Scene music: {scene.music.file.name}</span><button type="button" className="btn-alt" onClick={() => setBook((b) => setSceneMusic(b, null))}>Remove scene music</button></> : <span>None. The whole-film music plays here.</span>}
+            </div>
+            {scene.music ? <><SoundPlayer file={scene.music.file} /><Slider label="Scene music volume" value={scene.music.volume} min={0} max={1} step={0.05} onChange={(n) => setBook((b) => setSceneMusic(b, scene.music ? { file: scene.music.file, volume: n } : null))} /></> : null}
           </div>
 
           <div className="card space-y-2">
