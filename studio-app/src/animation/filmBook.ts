@@ -1,7 +1,7 @@
 // The Make the film setup for one film: one shared pool of character cut-outs, and any number of scenes.
 // Each scene has its own room picture, characters (positions, size, moves) and film settings.
 // Films saved before scenes existed (one room, one set of characters) become "Scene 1".
-import { defaultFilm, newLayer, type FilmLayer, type FilmSettings } from "./film";
+import { defaultFilm, FILM_LIMITS, newLayer, type FilmLayer, type FilmSettings } from "./film";
 
 export interface FilmScene { id: string; name: string; plate: File | null; foreground: File | null; layers: FilmLayer[]; settings: FilmSettings; selected: string }
 export interface FilmBook { sprites: File[]; scenes: FilmScene[]; current: string; /** Seconds of fade between scenes when all are recorded as one video. */ fade: number; /** A remembered standard size (height as a fraction of the frame) for each cut-out, by file name. A cut-out added to a scene starts at its standard size. */ sizes: Record<string, number>; /** File names of the cut-outs the user starred as main characters (shown on the Main tab of the cut-out list). */ mains: string[] }
@@ -146,3 +146,22 @@ export function deleteScene(b: FilmBook): FilmBook {
 export const pickScene = (b: FilmBook, id: string): FilmBook => (b.scenes.some((s) => s.id === id) ? { ...b, current: id } : b);
 
 export const setFade = (b: FilmBook, seconds: number): FilmBook => ({ ...b, fade: num(seconds, DEFAULT_FADE, 0, 2) });
+
+/** The scene just before the current one, or null when the current scene is the first. */
+export function previousScene(b: FilmBook): FilmScene | null {
+  const i = b.scenes.findIndex((s) => s.id === b.current);
+  return i > 0 ? b.scenes[i - 1] : null;
+}
+
+/** Put the previous scene's characters into the current scene, with the same places, sizes, mirroring and blinks. Characters already in this scene are skipped, and the 12-character limit is kept. */
+export function copyCharactersFromPrevious(b: FilmBook): FilmBook {
+  const prev = previousScene(b);
+  if (!prev) return b;
+  const cur = currentScene(b);
+  const have = new Set(cur.layers.map((l) => l.name));
+  const room = Math.max(0, FILM_LIMITS.layers - cur.layers.length);
+  const stamp = Date.now().toString(36);
+  const added = prev.layers.filter((l) => !have.has(l.name)).slice(0, room).map((l, i) => ({ ...l, id: `l${stamp}c${i}`, slideTo: null }));
+  if (!added.length) return b;
+  return { ...b, scenes: b.scenes.map((s) => (s.id === cur.id ? { ...s, layers: [...s.layers, ...added], selected: added[0].id } : s)) };
+}

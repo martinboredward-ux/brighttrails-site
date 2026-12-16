@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cleanFilm, drawFrame, opaqueBox, FILM_H, FILM_LIMITS, FILM_W, frameCount, newLayer, partsAt, timeline, type FilmImages, type FilmLayer } from "./film";
+import { CAPTION_LIMITS, cleanFilm, drawFrame, opaqueBox, FILM_H, FILM_LIMITS, FILM_W, frameCount, newLayer, partsAt, timeline, type FilmImages, type FilmLayer } from "./film";
 import { fileStem } from "./ui";
 import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
 import { backupBlob, readBackup } from "./filmBackup";
 import { encodeMp4 } from "./filmEncode";
-import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
+import { addScene, applyView, copyCharactersFromPrevious, copyScene, previousScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
 
 type Bmp = ImageBitmap;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -72,7 +72,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     const c = canvas.current; if (!c) return;
     const ctx = c.getContext("2d"); if (!ctx) return;
     drawFrame(ctx, c.width, c.height, layers, film, images(), t);
-  }, [layers, film.seconds, film.pushIn, film.plateZoom, film.plateX, film.plateY, t, ready, images]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [layers, film.seconds, film.pushIn, film.plateZoom, film.plateX, film.plateY, JSON.stringify(film.captions), t, ready, images]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Play.
   useEffect(() => {
@@ -96,6 +96,8 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
       return { ...l, ...p };
     }) };
   });
+  /** Edit this scene's caption list. Text is kept as typed here; empty captions are dropped when the film is drawn or recorded. */
+  const setCaptions = (fn: (a: NonNullable<typeof settings.captions>) => NonNullable<typeof settings.captions>) => setState((s) => ({ ...s, settings: { ...s.settings, captions: fn(s.settings.captions ?? []) } }));
   const names = sprites.map((f) => f.name);
 
   const addLayer = (name: string) => setState((s) => {
@@ -225,21 +227,31 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     return { imgs: { plate: pl, foreground: fg, sprites: bitmaps.current.sprites, boxes: bitmaps.current.boxes }, close: () => { pl?.close(); fg?.close(); } };
   };
   const missingRoom = book.scenes.filter((x) => !x.plate).map((x) => x.name);
-  const allSeconds = (() => {
-    const fs = book.scenes.map((x) => cleanFilm(x.settings));
+  /** Length in seconds of the joined video for these scenes (with the fade between them). */
+  const secondsOf = (list: FilmScene[]) => {
+    if (!list.length) return "0";
+    const fs = list.map((x) => cleanFilm(x.settings));
     const tl = timeline(fs.map(frameCount), book.fade, fs[0].fps);
     return `${(Math.round((tl.total / fs[0].fps) * 10) / 10).toString()}`;
-  })();
-  const exportAll = async () => {
+  };
+  const allSeconds = secondsOf(book.scenes);
+  const [rangeFrom, setRangeFrom] = useState(1);
+  const [rangeTo, setRangeTo] = useState(2);
+  const rFrom = Math.min(Math.max(1, rangeFrom), book.scenes.length), rTo = Math.min(Math.max(rFrom, rangeTo), book.scenes.length);
+  const rangeScenes = book.scenes.slice(rFrom - 1, rTo);
+  const exportScenes = async (list: FilmScene[], fileName: string) => {
     setBusy(true); setMsg("Getting the scenes ready…");
     const opened: { imgs: FilmImages; close: () => void }[] = [];
     try {
-      for (const sc of book.scenes) opened.push(await sceneImages(sc));
+      for (const sc of list) opened.push(await sceneImages(sc));
     } catch { setBusy(false); setMsg("Could not read one of the pictures."); opened.forEach((o) => o.close()); return; }
     setBusy(false);
-    await record(book.scenes.map((sc, i) => ({ layers: sc.layers, film: cleanFilm(sc.settings), imgs: opened[i].imgs })), `${fileStem(p.title)}-all-scenes`);
+    await record(list.map((sc, i) => ({ layers: sc.layers, film: cleanFilm(sc.settings), imgs: opened[i].imgs })), fileName);
     opened.forEach((o) => o.close());
   };
+  const exportAll = () => exportScenes(book.scenes, `${fileStem(p.title)}-all-scenes`);
+  const exportRange = () => exportScenes(rangeScenes, `${fileStem(p.title)}-scenes-${rFrom}-to-${rTo}`);
+  const rangeMissing = rangeScenes.filter((x) => !x.plate).length > 0;
 
   const saveBackup = async () => {
     setBusy(true); setMsg("Making the backup…");
@@ -364,6 +376,9 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
         <div className="space-y-3">
           <div className="card space-y-2">
             <h3 className="text-sm font-extrabold text-forest">Characters in this scene</h3>
+            {(() => { const prev = previousScene(book); const n = prev ? prev.layers.filter((l) => !layers.some((x) => x.name === l.name)).length : 0; return prev && n > 0 ? (
+              <button type="button" className="btn-alt !px-2 !py-1 text-xs" onClick={() => setBook((b) => copyCharactersFromPrevious(b))}>Copy {n} character{n === 1 ? "" : "s"} from “{prev.name}”</button>
+            ) : null; })()}
             {layers.length === 0 && <p className="hint">None yet. Choose cut-outs above, then press a “+ Put … in the scene” button.</p>}
             <div className="flex flex-wrap gap-1">
               {layers.map((l) => <button key={l.id} type="button" onClick={() => setState((s) => ({ ...s, selected: l.id }))} aria-pressed={l.id === selected} className={`rounded-lg px-2 py-1 text-xs font-semibold ${l.id === selected ? "bg-sun text-onsun" : "border border-line hover:bg-forest/10"}`}>{l.name}</button>)}
@@ -411,9 +426,32 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
               <Slider label="Look up and down" value={film.plateY ?? 0.5} min={0} max={1} step={0.01} onChange={(n) => setState((s) => ({ ...s, settings: { ...s.settings, plateY: n } }))} />
               <Slider label="Slow push-in" value={settings.pushIn} min={0} max={30} step={1} suffix="%" onChange={(n) => setState((s) => ({ ...s, settings: { ...s.settings, pushIn: n } }))} />
             </div>
+            <div className="space-y-1 border-t border-line pt-2" data-testid="captions">
+              <h4 className="text-xs font-extrabold text-forest">Captions (words on the video)</h4>
+              <p className="hint">They sit just above the area the phone covers, and they are part of the video when you record.</p>
+              {(settings.captions ?? []).map((c, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-1 text-xs">
+                  <input className="field !w-auto min-w-[12rem] flex-1 !py-0.5 text-xs" maxLength={CAPTION_LIMITS.chars} value={c.text} placeholder="What the caption says" aria-label={`Caption ${i + 1} text`} onChange={(e) => setCaptions((arr) => arr.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
+                  <span>from</span><input type="number" className="field !w-16 !px-1 !py-0.5 text-right text-xs" min={0} max={settings.seconds} step={0.1} value={c.from} aria-label={`Caption ${i + 1} starts (seconds)`} onChange={(e) => { const n = Number(e.target.value); if (e.target.value !== "" && Number.isFinite(n)) setCaptions((arr) => arr.map((x, j) => (j === i ? { ...x, from: Math.max(0, n) } : x))); }} />
+                  <span>to</span><input type="number" className="field !w-16 !px-1 !py-0.5 text-right text-xs" min={0} max={settings.seconds} step={0.1} value={c.to} aria-label={`Caption ${i + 1} ends (seconds)`} onChange={(e) => { const n = Number(e.target.value); if (e.target.value !== "" && Number.isFinite(n)) setCaptions((arr) => arr.map((x, j) => (j === i ? { ...x, to: Math.max(0, n) } : x))); }} />
+                  <span>s</span>
+                  <button type="button" className="btn-alt !px-2 !py-0.5 text-xs" aria-label={`Remove caption ${i + 1}`} onClick={() => setCaptions((arr) => arr.filter((_, j) => j !== i))}>Remove</button>
+                </div>
+              ))}
+              {(settings.captions ?? []).length < CAPTION_LIMITS.count && <button type="button" className="btn-alt !px-2 !py-1 text-xs" onClick={() => setCaptions((arr) => { const last = arr[arr.length - 1]; const from = last ? Math.min(last.to, Math.max(0, settings.seconds - 0.5)) : 0; return [...arr, { text: "", from: Math.round(from * 10) / 10, to: Math.min(settings.seconds, Math.round((from + 2.5) * 10) / 10) }]; })}>+ Add a caption</button>}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn" disabled={busy || !plate} onClick={() => void exportFilm()}>{busy ? "Recording…" : `Record ${film.seconds}s video`}</button>
               {book.scenes.length > 1 && <button type="button" className="btn-alt" disabled={busy || missingRoom.length > 0} onClick={() => void exportAll()}>{`Record all ${book.scenes.length} scenes as one video (${allSeconds}s)`}</button>}
+              {book.scenes.length > 2 && (
+                <span className="flex w-full flex-wrap items-center gap-2 text-xs">
+                  <span className="label !mb-0">Or record only some scenes:</span>
+                  <select className="field !w-auto !py-0.5 text-xs" aria-label="First scene to record" value={rFrom} onChange={(e) => { const n = Number(e.target.value); setRangeFrom(n); if (rangeTo < n) setRangeTo(n); }}>{book.scenes.map((x, i) => <option key={x.id} value={i + 1}>{i + 1}. {x.name}</option>)}</select>
+                  <span>to</span>
+                  <select className="field !w-auto !py-0.5 text-xs" aria-label="Last scene to record" value={rTo} onChange={(e) => setRangeTo(Number(e.target.value))}>{book.scenes.map((x, i) => i + 1 >= rFrom ? <option key={x.id} value={i + 1}>{i + 1}. {x.name}</option> : null)}</select>
+                  <button type="button" className="btn-alt" disabled={busy || rangeMissing} onClick={() => void exportRange()}>{`Record scenes ${rFrom} to ${rTo} as one video (${secondsOf(rangeScenes)}s)`}</button>
+                </span>
+              )}
               {book.scenes.length > 1 && <label className="text-xs">Fade between scenes: {book.fade === 0 ? "none (hard cut)" : `${book.fade.toFixed(1)} s`}<input type="range" min={0} max={2} step={0.1} value={book.fade} aria-label="Fade between scenes" onChange={(e) => setBook((b) => setFade(b, Number(e.target.value)))} className="ml-2 align-middle" /></label>}
               <span className="text-xs text-muted" role="status">{msg || (plate ? "Keep this tab open while it records (it records in real time)." : "Choose the room picture first.")}</span>
             </div>

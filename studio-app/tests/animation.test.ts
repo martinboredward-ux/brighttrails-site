@@ -5,6 +5,8 @@ import { classifyAsset, sheetsForShot } from "../src/animation/assets";
 import { opaqueBox, cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
 import { partsAt, timeline } from "../src/animation/film";
 import { backupBlob, readBackup } from "../src/animation/filmBackup";
+import { cleanCaptions, wrapCaption, captionAt, CAPTION_BOTTOM } from "../src/animation/film";
+import { copyCharactersFromPrevious, previousScene } from "../src/animation/filmBook";
 import { cleanMains, secondPictures, toggleMain, cleanSizes, depthSize, rememberSize, sizeEverywhere, standardSize, cleanLayer, addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
 import { readFileSync, existsSync } from "node:fs";
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
@@ -250,7 +252,7 @@ assert.ok(/480p/.test(OPENART_DRAFT_INSTRUCTION) && /FINAL/.test(OPENART_DRAFT_I
   assert.equal(layerAt({ ...l, altName: "" }, 3.1, 5).useAlt, false, "no second picture, no blink");
   assert.equal(layerAt({ ...l, slideTo: null }, 4, 5).x, 0.4, "no slide stays put");
   const f = cleanFilm({ seconds: 999, pushIn: -4, fps: 12 });
-  assert.deepEqual(f, { seconds: 30, pushIn: 0, fps: 24, plateZoom: 1, plateX: 0.5, plateY: 0.5, depth: false, horizon: 0.2 }, "film settings clamped");
+  assert.deepEqual(f, { captions: [], seconds: 30, pushIn: 0, fps: 24, plateZoom: 1, plateX: 0.5, plateY: 0.5, depth: false, horizon: 0.2 }, "film settings clamped");
   assert.equal(cleanFilm({ ...defaultFilm(), plateZoom: 9, plateX: -2, plateY: 7 }).plateZoom, 3, "room zoom clamped");
   const old = cleanFilm({ seconds: 5, pushIn: 0, fps: 24 } as never);
   assert.equal(old.plateZoom, 1, "settings saved before zoom existed get defaults");
@@ -397,4 +399,41 @@ filmAsync.then(async () => {
   const bk = { ...emptyBook(), scenes: [{ ...emptyBook().scenes[0], layers: [{ ...newLayer("a", "mika.png"), altName: "mika-blink.png" }, newLayer("b", "jun.png")] }] };
   assert.deepEqual([...secondPictures(bk)], ["mika-blink.png"], "blink copies are found; empty names are ignored");
   console.log("main characters tests passed");
+});
+
+// ---- captions, copy characters ----
+filmAsync.then(async () => {
+  const c = cleanCaptions([{ text: "  Hello   world ", from: 1, to: 3 }, { text: "", from: 0, to: 1 }, { text: "late", from: 99, to: 120 }, { text: "x".repeat(300), from: -5, to: 0 }, "junk", null], 5);
+  assert.equal(c.length, 3, "empty and junk captions are dropped");
+  assert.deepEqual(c[0], { text: "Hello world", from: 1, to: 3 }, "spaces tidied");
+  assert.ok(c[1].from <= 4.9 && c[1].to <= 5 && c[1].to > c[1].from, "times held inside the film, end after start");
+  assert.equal(c[2].text.length, 140, "long text capped"); assert.equal(c[2].from, 0, "negative start becomes 0");
+  assert.equal(cleanCaptions(Array.from({ length: 20 }, () => ({ text: "a", from: 0, to: 1 })), 5).length, 6, "at most 6 captions per scene");
+  assert.deepEqual(cleanCaptions("nope", 5), []);
+  const m = (x: string) => x.length * 10;
+  assert.deepEqual(wrapCaption("one two three four", 90, m), ["one two", "three", "four"], "words are never split across lines");
+  assert.deepEqual(wrapCaption("aa bb cc", 50, m), ["aa bb", "cc"], "wraps at the width");
+  assert.deepEqual(wrapCaption("supercalifragilistic ok", 50, m), ["supercalifragilistic", "ok"], "a long word stays whole on its own line");
+  assert.deepEqual(wrapCaption("   ", 50, m), []);
+  const caps = [{ text: "A", from: 1, to: 2 }, { text: "B", from: 2, to: 3 }];
+  assert.equal(captionAt(caps, 0.5), null, "nothing before it starts"); assert.equal(captionAt(caps, 1)?.text, "A"); assert.equal(captionAt(caps, 2)?.text, "B", "the next one takes over exactly at the end of the last");
+  assert.ok((captionAt(caps, 1.075)?.alpha ?? 0) > 0.4 && (captionAt(caps, 1.075)?.alpha ?? 2) < 0.6, "fades in over 0.15 s"); assert.equal(captionAt(caps, 1.5)?.alpha, 1); assert.equal(captionAt(caps, 3), null);
+  assert.ok(CAPTION_BOTTOM < 0.8, "captions sit above the phone-button zone");
+  // copy characters from the previous scene
+  let b = emptyBook();
+  assert.equal(previousScene(b), null, "first scene has no previous"); assert.equal(copyCharactersFromPrevious(b), b, "nothing to copy on the first scene");
+  b = { ...b, scenes: [{ ...b.scenes[0], layers: [{ ...newLayer("a", "mika.png"), x: 0.7, y: 0.76, height: 0.28, flip: true, slideTo: 0.9, altName: "mika-blink.png", blinkEvery: 3 }, { ...newLayer("b", "jun.png"), x: 0.4, y: 0.8, height: 0.27 }] }] };
+  b = addScene(b);
+  const cp = copyCharactersFromPrevious(b);
+  const cur = currentScene(cp);
+  assert.equal(cur.layers.length, 2, "both characters come across");
+  assert.deepEqual(cur.layers.map((l) => [l.name, l.x, l.y, l.height, l.flip === true]), [["mika.png", 0.7, 0.76, 0.28, true], ["jun.png", 0.4, 0.8, 0.27, false]], "places, sizes and mirroring are kept");
+  assert.equal(cur.layers[0].altName, "mika-blink.png", "blinks are kept"); assert.equal(cur.layers[0].slideTo, null, "slides are not copied");
+  assert.ok(cur.layers.every((l) => !b.scenes[0].layers.some((o) => o.id === l.id)), "new ids, so the two scenes never share a character");
+  assert.equal(cur.selected, cur.layers[0].id, "the first copied one is selected");
+  cur.layers[0].x = 0.1; assert.equal(cp.scenes[0].layers[0].x, 0.7, "changing the copy leaves the original");
+  assert.equal(copyCharactersFromPrevious(cp).scenes[1].layers.length, 2, "pressing it again adds nothing new (already there)");
+  const full = { ...b, scenes: [b.scenes[0], { ...b.scenes[1], layers: Array.from({ length: 12 }, (_, i) => newLayer(`z${i}`, `z${i}.png`)) }] };
+  assert.equal(copyCharactersFromPrevious(full), full, "the 12-character limit is kept");
+  console.log("captions and copy tests passed");
 });

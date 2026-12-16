@@ -22,6 +22,10 @@ export interface FilmLayer {
   flip?: boolean;
 }
 
+/** A caption shown from `from` to `to` seconds. It is drawn above the phone-button zone, with a dark box behind it so it stays readable. */
+export interface FilmCaption { text: string; from: number; to: number }
+export const CAPTION_LIMITS = { count: 6, chars: 140 };
+
 export interface FilmSettings {
   seconds: number;
   /** Slow push-in on the whole picture, in percent over the film (0 = none). */
@@ -35,6 +39,7 @@ export interface FilmSettings {
   depth?: boolean;
   /** Where the ground meets the far distance in this room (0 = top, 1 = bottom). Characters shrink toward this line. */
   horizon?: number;
+  captions?: FilmCaption[];
 }
 
 export const FILM_W = 1080;
@@ -45,13 +50,70 @@ export const newLayer = (id: string, name: string): FilmLayer => ({
   id, name, x: 0.5, y: 0.85, height: 0.22, shadow: true, sway: 1.5, slideTo: null, altName: "", blinkEvery: 0, blinkLength: 0.15,
 });
 
-export const defaultFilm = (): FilmSettings => ({ seconds: 5, pushIn: 0, fps: 24, plateZoom: 1, plateX: 0.5, plateY: 0.5, depth: false, horizon: 0.2 });
+export const defaultFilm = (): FilmSettings => ({ seconds: 5, pushIn: 0, fps: 24, plateZoom: 1, plateX: 0.5, plateY: 0.5, depth: false, horizon: 0.2, captions: [] });
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo));
 const ease = (u: number) => u * u * (3 - 2 * u);
 
+/** Make saved captions safe: text trimmed and capped, times inside the film, end after start. Empty captions are dropped. */
+export function cleanCaptions(raw: unknown, seconds: number): FilmCaption[] {
+  const out: FilmCaption[] = [];
+  for (const c of Array.isArray(raw) ? raw : []) {
+    if (!c || typeof c !== "object" || out.length >= CAPTION_LIMITS.count) continue;
+    const r = c as Record<string, unknown>;
+    const text = typeof r.text === "string" ? r.text.replace(/\s+/g, " ").trim().slice(0, CAPTION_LIMITS.chars) : "";
+    if (!text) continue;
+    const from = clamp(typeof r.from === "number" ? r.from : 0, 0, Math.max(0, seconds - 0.1));
+    const to = clamp(typeof r.to === "number" ? r.to : seconds, from + 0.1, seconds);
+    out.push({ text, from: Math.round(from * 100) / 100, to: Math.round(to * 100) / 100 });
+  }
+  return out;
+}
+
+/** Break a caption into lines no wider than maxWidth. `measure` gives the width of a piece of text. A single word wider than the line stays on its own line. */
+export function wrapCaption(text: string, maxWidth: number, measure: (s: string) => number): string[] {
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (cur && measure(next) > maxWidth) { lines.push(cur); cur = w; } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+/** The caption to show at time t, with how visible it is (it fades in over 0.15 s). */
+export function captionAt(captions: FilmCaption[] | undefined, t: number): { text: string; alpha: number } | null {
+  const c = (captions ?? []).find((x) => t >= x.from && t < x.to);
+  return c ? { text: c.text, alpha: clamp((t - c.from) / 0.15, 0, 1) } : null;
+}
+
+/** Where the bottom of a caption sits: just above the area that phone buttons and captions cover (the bottom fifth). */
+export const CAPTION_BOTTOM = 0.77;
+
+function drawCaption(ctx: CanvasRenderingContext2D, W: number, H: number, film: FilmSettings, t: number) {
+  const cap = captionAt(film.captions, t);
+  if (!cap || cap.alpha <= 0) return;
+  const size = Math.round(W * 0.06), lh = Math.round(size * 1.25), pad = Math.round(size * 0.4);
+  ctx.save();
+  ctx.globalAlpha = cap.alpha;
+  ctx.font = `800 ${size}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  const lines = wrapCaption(cap.text, W * 0.84, (x) => ctx.measureText(x).width);
+  const boxW = Math.min(W * 0.92, Math.max(...lines.map((x) => ctx.measureText(x).width)) + pad * 2), boxH = lines.length * lh + pad * 1.2;
+  const bottom = H * CAPTION_BOTTOM, top = bottom - boxH, left = (W - boxW) / 2, r = pad;
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.beginPath();
+  ctx.moveTo(left + r, top); ctx.arcTo(left + boxW, top, left + boxW, top + boxH, r); ctx.arcTo(left + boxW, top + boxH, left, top + boxH, r);
+  ctx.arcTo(left, top + boxH, left, top, r); ctx.arcTo(left, top, left + boxW, top, r); ctx.closePath(); ctx.fill();
+  ctx.lineJoin = "round"; ctx.lineWidth = Math.round(size * 0.14); ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.fillStyle = "#ffffff";
+  lines.forEach((ln, i) => { const y = top + pad * 0.6 + (i + 1) * lh - lh * 0.25; ctx.strokeText(ln, W / 2, y); ctx.fillText(ln, W / 2, y); });
+  ctx.restore();
+}
+
 export function cleanFilm(f: FilmSettings): FilmSettings {
-  return { seconds: clamp(Math.round(f.seconds), 1, FILM_LIMITS.seconds), pushIn: clamp(f.pushIn, 0, 30), fps: f.fps === 30 ? 30 : 24, plateZoom: clamp(f.plateZoom ?? 1, 1, 3), plateX: clamp(f.plateX ?? 0.5, 0, 1), plateY: clamp(f.plateY ?? 0.5, 0, 1), depth: f.depth === true, horizon: clamp(f.horizon ?? 0.2, 0, 0.6) };
+  const seconds0 = clamp(Math.round(f.seconds), 1, FILM_LIMITS.seconds);
+  return { captions: cleanCaptions(f.captions, seconds0), seconds: seconds0, pushIn: clamp(f.pushIn, 0, 30), fps: f.fps === 30 ? 30 : 24, plateZoom: clamp(f.plateZoom ?? 1, 1, 3), plateX: clamp(f.plateX ?? 0.5, 0, 1), plateY: clamp(f.plateY ?? 0.5, 0, 1), depth: f.depth === true, horizon: clamp(f.horizon ?? 0.2, 0, 0.6) };
 }
 
 /** Where one layer is at time t (seconds): position of the feet, tilt in degrees, and whether the second picture shows. */
@@ -145,6 +207,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, W: number, H: number, l
   }
   if (imgs.foreground) room(imgs.foreground);
   ctx.restore();
+  drawCaption(ctx, W, H, film, t);
 }
 
 /** Where each scene starts when the scenes are joined with a fade. Scene j+1 starts fading in while scene j is still ending. */
