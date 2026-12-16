@@ -31,6 +31,10 @@ export interface FilmSettings {
   plateZoom?: number;
   plateX?: number;
   plateY?: number;
+  /** Depth: when on, a character's size follows its feet as they move up or down the picture (farther up = smaller). */
+  depth?: boolean;
+  /** Where the ground meets the far distance in this room (0 = top, 1 = bottom). Characters shrink toward this line. */
+  horizon?: number;
 }
 
 export const FILM_W = 1080;
@@ -41,13 +45,13 @@ export const newLayer = (id: string, name: string): FilmLayer => ({
   id, name, x: 0.5, y: 0.85, height: 0.22, shadow: true, sway: 1.5, slideTo: null, altName: "", blinkEvery: 0, blinkLength: 0.15,
 });
 
-export const defaultFilm = (): FilmSettings => ({ seconds: 5, pushIn: 0, fps: 24, plateZoom: 1, plateX: 0.5, plateY: 0.5 });
+export const defaultFilm = (): FilmSettings => ({ seconds: 5, pushIn: 0, fps: 24, plateZoom: 1, plateX: 0.5, plateY: 0.5, depth: false, horizon: 0.2 });
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo));
 const ease = (u: number) => u * u * (3 - 2 * u);
 
 export function cleanFilm(f: FilmSettings): FilmSettings {
-  return { seconds: clamp(Math.round(f.seconds), 1, FILM_LIMITS.seconds), pushIn: clamp(f.pushIn, 0, 30), fps: f.fps === 30 ? 30 : 24, plateZoom: clamp(f.plateZoom ?? 1, 1, 3), plateX: clamp(f.plateX ?? 0.5, 0, 1), plateY: clamp(f.plateY ?? 0.5, 0, 1) };
+  return { seconds: clamp(Math.round(f.seconds), 1, FILM_LIMITS.seconds), pushIn: clamp(f.pushIn, 0, 30), fps: f.fps === 30 ? 30 : 24, plateZoom: clamp(f.plateZoom ?? 1, 1, 3), plateX: clamp(f.plateX ?? 0.5, 0, 1), plateY: clamp(f.plateY ?? 0.5, 0, 1), depth: f.depth === true, horizon: clamp(f.horizon ?? 0.2, 0, 0.6) };
 }
 
 /** Where one layer is at time t (seconds): position of the feet, tilt in degrees, and whether the second picture shows. */

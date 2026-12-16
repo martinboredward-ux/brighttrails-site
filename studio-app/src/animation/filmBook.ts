@@ -4,7 +4,7 @@
 import { defaultFilm, newLayer, type FilmLayer, type FilmSettings } from "./film";
 
 export interface FilmScene { id: string; name: string; plate: File | null; foreground: File | null; layers: FilmLayer[]; settings: FilmSettings; selected: string }
-export interface FilmBook { sprites: File[]; scenes: FilmScene[]; current: string; /** Seconds of fade between scenes when all are recorded as one video. */ fade: number }
+export interface FilmBook { sprites: File[]; scenes: FilmScene[]; current: string; /** Seconds of fade between scenes when all are recorded as one video. */ fade: number; /** A remembered standard size (height as a fraction of the frame) for each cut-out, by file name. A cut-out added to a scene starts at its standard size. */ sizes: Record<string, number> }
 /** One scene as the Film tab edits it: the scene's own parts plus the shared cut-outs. */
 export interface FilmState { plate: File | null; foreground: File | null; sprites: File[]; layers: FilmLayer[]; settings: FilmSettings; selected: string }
 
@@ -12,11 +12,37 @@ export const MAX_SCENES = 40;
 
 export const emptyScene = (id: string, name: string): FilmScene => ({ id, name, plate: null, foreground: null, layers: [], settings: defaultFilm(), selected: "" });
 export const DEFAULT_FADE = 0.5;
-export const emptyBook = (): FilmBook => ({ sprites: [], scenes: [emptyScene("s1", "Scene 1")], current: "s1", fade: DEFAULT_FADE });
+export const emptyBook = (): FilmBook => ({ sprites: [], scenes: [emptyScene("s1", "Scene 1")], current: "s1", fade: DEFAULT_FADE, sizes: {} });
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+
+/** Make saved standard sizes safe: only real names, numbers held to the Size slider's range. */
+export function cleanSizes(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!isObj(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) if (k && typeof v === "number" && Number.isFinite(v)) out[k] = Math.min(0.8, Math.max(0.01, v));
+  return out;
+}
+
+/** The size a cut-out starts at when it is put in a scene (its remembered standard size, or null for the usual default). */
+export const standardSize = (b: FilmBook, name: string): number | null => (typeof b.sizes?.[name] === "number" ? b.sizes[name] : null);
+
+/** Remember this size as the cut-out's standard. */
+export const rememberSize = (b: FilmBook, name: string, height: number): FilmBook => ({ ...b, sizes: { ...b.sizes, [name]: Math.min(0.8, Math.max(0.01, height)) } });
+
+/** Remember the size and also set it on that cut-out in every scene. */
+export function sizeEverywhere(b: FilmBook, name: string, height: number): FilmBook {
+  const h = Math.min(0.8, Math.max(0.01, height));
+  return { ...rememberSize(b, name, h), scenes: b.scenes.map((s) => ({ ...s, layers: s.layers.map((l) => (l.name === name ? { ...l, height: h } : l)) })) };
+}
+
+/** Depth: the new size of a character whose feet move from oldY to newY, when the ground fades into the distance at `horizon`. A character at the horizon would be tiny; one at the bottom edge is biggest. */
+export function depthSize(height: number, oldY: number, newY: number, horizon: number): number {
+  const a = Math.max(0.03, oldY - horizon), b = Math.max(0.03, newY - horizon);
+  return Math.min(0.8, Math.max(0.01, height * (b / a)));
+}
 
 /** Make a saved or imported character layer safe: right types, numbers in range, missing fields filled in. */
 export function cleanLayer(raw: unknown, i: number): FilmLayer | null {
@@ -38,6 +64,7 @@ const file = (v: unknown): File | null => (isObj(v) && typeof v.name === "string
 export function toBook(saved: unknown): FilmBook {
   if (!isObj(saved)) return emptyBook();
   const fade = num(saved.fade, DEFAULT_FADE, 0, 2);
+  const sizes = cleanSizes(saved.sizes);
   if (Array.isArray(saved.scenes)) {
     const seen = new Set<string>();
     const scenes: FilmScene[] = [];
@@ -48,13 +75,13 @@ export function toBook(saved: unknown): FilmBook {
       seen.add(id);
       scenes.push({ id, name: typeof raw.name === "string" && raw.name.trim() ? raw.name.slice(0, 60) : `Scene ${scenes.length + 1}`, plate: file(raw.plate), foreground: file(raw.foreground), layers: layers(raw.layers), settings: isObj(raw.settings) ? (raw.settings as unknown as FilmSettings) : defaultFilm(), selected: typeof raw.selected === "string" ? raw.selected : "" });
     }
-    if (!scenes.length) return { ...emptyBook(), fade, sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f) };
+    if (!scenes.length) return { ...emptyBook(), fade, sizes, sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f) };
     const current = typeof saved.current === "string" && scenes.some((s) => s.id === saved.current) ? saved.current : scenes[0].id;
-    return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: scenes.slice(0, MAX_SCENES), current, fade };
+    return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: scenes.slice(0, MAX_SCENES), current, fade, sizes };
   }
   // Old format: one room, one set of characters.
   const scene: FilmScene = { id: "s1", name: "Scene 1", plate: file(saved.plate), foreground: null, layers: layers(saved.layers), settings: isObj(saved.settings) ? (saved.settings as unknown as FilmSettings) : defaultFilm(), selected: typeof saved.selected === "string" ? saved.selected : "" };
-  return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: [scene], current: "s1", fade };
+  return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: [scene], current: "s1", fade, sizes };
 }
 
 export const currentScene = (b: FilmBook): FilmScene => b.scenes.find((s) => s.id === b.current) ?? b.scenes[0];

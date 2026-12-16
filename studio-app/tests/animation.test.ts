@@ -5,7 +5,7 @@ import { classifyAsset, sheetsForShot } from "../src/animation/assets";
 import { opaqueBox, cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
 import { partsAt, timeline } from "../src/animation/film";
 import { backupBlob, readBackup } from "../src/animation/filmBackup";
-import { cleanLayer, addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
+import { cleanSizes, depthSize, rememberSize, sizeEverywhere, standardSize, cleanLayer, addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
 import { readFileSync, existsSync } from "node:fs";
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
 import { OPENART_DRAFT_INSTRUCTION, CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
@@ -250,7 +250,7 @@ assert.ok(/480p/.test(OPENART_DRAFT_INSTRUCTION) && /FINAL/.test(OPENART_DRAFT_I
   assert.equal(layerAt({ ...l, altName: "" }, 3.1, 5).useAlt, false, "no second picture, no blink");
   assert.equal(layerAt({ ...l, slideTo: null }, 4, 5).x, 0.4, "no slide stays put");
   const f = cleanFilm({ seconds: 999, pushIn: -4, fps: 12 });
-  assert.deepEqual(f, { seconds: 30, pushIn: 0, fps: 24, plateZoom: 1, plateX: 0.5, plateY: 0.5 }, "film settings clamped");
+  assert.deepEqual(f, { seconds: 30, pushIn: 0, fps: 24, plateZoom: 1, plateX: 0.5, plateY: 0.5, depth: false, horizon: 0.2 }, "film settings clamped");
   assert.equal(cleanFilm({ ...defaultFilm(), plateZoom: 9, plateX: -2, plateY: 7 }).plateZoom, 3, "room zoom clamped");
   const old = cleanFilm({ seconds: 5, pushIn: 0, fps: 24 } as never);
   assert.equal(old.plateZoom, 1, "settings saved before zoom existed get defaults");
@@ -345,3 +345,38 @@ const filmAsync = (async () => {
 }
 
 filmAsync.then(() => console.log("animation tests passed"));
+
+// ---- standard sizes and depth ----
+filmAsync.then(async () => {
+  let b = emptyBook();
+  assert.deepEqual(b.sizes, {}, "a new film remembers no sizes");
+  assert.equal(standardSize(b, "mika.png"), null, "nothing remembered yet");
+  b = rememberSize(b, "mika.png", 0.28);
+  assert.equal(standardSize(b, "mika.png"), 0.28, "size is remembered");
+  assert.equal(rememberSize(b, "x.png", 5).sizes["x.png"], 0.8, "held to the slider range"); assert.equal(rememberSize(b, "x.png", 0).sizes["x.png"], 0.01);
+  // size everywhere: every scene's copy of that cut-out changes, others stay
+  let bk = addScene(addScene(emptyBook()));
+  bk = { ...bk, scenes: bk.scenes.map((sc, i) => ({ ...sc, layers: [{ ...newLayer(`a${i}`, "mika.png"), height: 0.2 + i * 0.01 }, { ...newLayer(`b${i}`, "jun.png"), height: 0.3 }] })) };
+  const all = sizeEverywhere(bk, "mika.png", 0.28);
+  assert.ok(all.scenes.every((sc) => sc.layers[0].height === 0.28 && sc.layers[1].height === 0.3), "only that character changes, in every scene");
+  assert.equal(all.sizes["mika.png"], 0.28, "and it becomes her standard size");
+  assert.equal(bk.scenes[0].layers[0].height, 0.2, "the original book is not changed");
+  // saved and reopened
+  assert.equal(toBook({ scenes: [], sizes: { "mika.png": 0.28, bad: "x", "": 0.5, big: 9 } }).sizes["mika.png"], 0.28);
+  assert.deepEqual(cleanSizes({ bad: "x", big: 9, tiny: -1 }), { big: 0.8, tiny: 0.01 }, "bad entries dropped, numbers held in range");
+  assert.deepEqual(cleanSizes(null), {}); assert.deepEqual(toBook({ plate: { name: "r.png" }, layers: [] }).sizes, {}, "old films have no sizes");
+  const back = await readBackup(await backupBlob({ ...emptyBook(), sizes: { "mika.png": 0.28 } }, "t"));
+  assert.equal(back.sizes["mika.png"], 0.28, "standard sizes survive a backup file");
+  // depth
+  assert.ok(Math.abs(depthSize(0.245, 0.64, 0.36, 0.2) - 0.245 * (0.16 / 0.44)) < 1e-9, "farther up the picture means smaller");
+  assert.equal(depthSize(0.2, 0.5, 0.5, 0.2), 0.2, "same place, same size");
+  assert.ok(depthSize(0.2, 0.5, 0.8, 0.2) > 0.2, "coming down grows");
+  const there = depthSize(0.25, 0.7, 0.4, 0.2), backDown = depthSize(there, 0.4, 0.7, 0.2);
+  assert.ok(Math.abs(backDown - 0.25) < 1e-9, "up then back down returns to the same size");
+  assert.ok(depthSize(0.25, 0.7, 0.2, 0.2) >= 0.01 && depthSize(0.25, 0.7, 0.1, 0.2) >= 0.01, "never vanishes or divides by zero at the horizon");
+  assert.equal(depthSize(0.7, 0.4, 0.95, 0.2), 0.8, "capped at the biggest size");
+  assert.equal(cleanFilm({ ...defaultFilm(), depth: true, horizon: 0.3 }).horizon, 0.3); assert.equal(cleanFilm({ ...defaultFilm(), horizon: 9 }).horizon, 0.6);
+  assert.equal(cleanFilm(defaultFilm()).depth, false, "depth is off unless you turn it on");
+  assert.equal(cleanFilm({ seconds: 5, pushIn: 0, fps: 24 }).horizon, 0.2, "old saved settings get the default horizon");
+  console.log("sizes and depth tests passed");
+});

@@ -5,7 +5,7 @@ import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
 import { backupBlob, readBackup } from "./filmBackup";
 import { encodeMp4 } from "./filmEncode";
-import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, pickScene, renameScene, setFade, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
+import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, setFade, sizeEverywhere, standardSize, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
 
 type Bmp = ImageBitmap;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -87,13 +87,23 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     return () => cancelAnimationFrame(raf);
   }, [playing, film.seconds]);
 
-  const upd = (id: string, patch: Partial<FilmLayer>) => setState((s) => ({ ...s, layers: s.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
+  // With depth on, moving a character's feet up or down the picture resizes it (farther up = smaller), unless the size itself is being set.
+  const upd = (id: string, patch: Partial<FilmLayer>) => setState((s) => {
+    const st = cleanFilm(s.settings);
+    return { ...s, layers: s.layers.map((l) => {
+      if (l.id !== id) return l;
+      const p = st.depth && patch.y !== undefined && patch.height === undefined && patch.y !== l.y ? { ...patch, height: depthSize(l.height, l.y, patch.y, st.horizon ?? 0.2) } : patch;
+      return { ...l, ...p };
+    }) };
+  });
   const names = sprites.map((f) => f.name);
 
   const addLayer = (name: string) => setState((s) => {
     if (s.layers.length >= FILM_LIMITS.layers) return s;
     const id = `l${Date.now().toString(36)}${s.layers.length}`;
-    return { ...s, layers: [...s.layers, newLayer(id, name)], selected: id };
+    const std = standardSize(book, name);
+    const layer = newLayer(id, name);
+    return { ...s, layers: [...s.layers, std === null ? layer : { ...layer, height: std }], selected: id };
   });
   const move = (id: string, dir: 1 | -1) => setState((s) => {
     const i = s.layers.findIndex((l) => l.id === id); const j = i + dir;
@@ -307,6 +317,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
                   <div key={`h${i}`}><div className="absolute left-0 right-0 border-t border-white/40" style={{ top: `${i * 10}%` }} /><span className="absolute left-0.5 -translate-y-1/2 rounded bg-black/55 px-0.5 text-[9px] leading-none text-white" style={{ top: `${i * 10}%` }}>{i / 10}</span></div>
                 ))}
+                {film.depth && <div className="absolute inset-x-0 border-t-2 border-dashed border-sun" style={{ top: `${(film.horizon ?? 0.2) * 100}%` }} data-testid="film-horizon"><span className="absolute right-1 top-0.5 rounded bg-black/70 px-1 text-[9px] leading-none text-white">horizon (far away)</span></div>}
                 {layers.map((l) => (
                   <div key={l.id} className="absolute" style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%` }}>
                     <span className={`absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white ${l.id === selected ? "bg-sun" : "bg-forest"}`} />
@@ -337,6 +348,11 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
                 <Slider label="Left to right" value={sel.x} min={0} max={1} step={0.005} onChange={(n) => upd(sel.id, { x: n })} />
                 <Slider label="Up and down (feet)" value={sel.y} min={0.3} max={1} step={0.005} onChange={(n) => upd(sel.id, { y: n })} />
                 <Slider label="Size (height)" value={sel.height} min={0.01} max={0.8} step={0.005} onChange={(n) => upd(sel.id, { height: n })} />
+                <div className="flex flex-wrap items-center gap-1 text-xs sm:col-span-2">
+                  <span className="text-muted">Standard size for {sel.name}: {standardSize(book, sel.name) ?? "not set"}</span>
+                  <button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => setBook((b) => rememberSize(b, sel.name, sel.height))}>Remember this size</button>
+                  <button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => setBook((b) => sizeEverywhere(b, sel.name, sel.height))}>Use this size in every scene</button>
+                </div>
                 <Slider label="Sway" value={sel.sway} min={0} max={6} step={0.1} suffix="°" onChange={(n) => upd(sel.id, { sway: n })} />
                 <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!sel.flip} onChange={(e) => upd(sel.id, { flip: e.target.checked })} /> Face the other way (mirror)</label>
                 <div className="flex items-center gap-1 text-xs"><span className="label !mb-0">Stands</span><button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => move(sel.id, 1)}>In front</button><button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => move(sel.id, -1)}>Behind</button></div>
@@ -354,6 +370,11 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
                 <button type="button" className="btn-alt !px-2 !py-1 text-xs" onClick={() => removeLayer(sel.id)}>Remove {sel.name}</button>
               </div>
             )}
+            <div className="space-y-1 border-t border-line pt-2 text-xs">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={!!film.depth} onChange={(e) => setState((s) => ({ ...s, settings: { ...s.settings, depth: e.target.checked } }))} /> Depth: shrink a character as you move its feet up the picture (and grow it coming down)</label>
+              {film.depth && <Slider label="Horizon (where the ground ends)" value={film.horizon ?? 0.2} min={0} max={0.6} step={0.01} onChange={(n) => setState((s) => ({ ...s, settings: { ...s.settings, horizon: n } }))} />}
+              {film.depth && <p className="hint">The dashed line on the guide is the horizon. Set it where the far end of the ground meets the distance, then drag a character: it resizes by itself. Typing a Size still wins.</p>}
+            </div>
           </div>
 
           <div className="card space-y-2">
