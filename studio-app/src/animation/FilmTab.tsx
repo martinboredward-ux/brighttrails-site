@@ -5,6 +5,7 @@ import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
 import { backupBlob, readBackup } from "./filmBackup";
 import { encodeMp4 } from "./filmEncode";
+import { decodeMusic, mixMusic } from "./filmAudio";
 import { checkScene } from "./filmCheck";
 import { addScene, addTitleCard, applyView, copyCharactersFromPrevious, copyScene, previousScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
 
@@ -182,12 +183,18 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
       try {
         const { fps: fps0, total, draw } = joinParts(parts);
         const t0 = performance.now();
+        let audio = null as ReturnType<typeof mixMusic> | null;
+        if (book.music) {
+          try { const m = await decodeMusic(book.music); audio = mixMusic(m.channels, m.sampleRate, total / fps0, book.musicVolume); }
+          catch (e) { setMsg(e instanceof Error ? e.message : "Could not read the music."); }
+        }
         const blob = await encodeMp4({
-          width: FILM_W, height: FILM_H, fps: fps0, frames: total, draw,
+          width: FILM_W, height: FILM_H, fps: fps0, frames: total, draw, audio, onNote: (m) => setMsg(m),
           onProgress: (done) => setMsg(`Rendering… ${Math.round((done / total) * 100)}%`),
         });
-        if (blob) { save(blob, "mp4"); setMsg(`Done. Your MP4 was downloaded (${Math.round((performance.now() - t0) / 1000)} s to render).`); return; }
+        if (blob) { save(blob, "mp4"); setMsg(`Done${audio ? " (with music)" : ""}. Your MP4 was downloaded (${Math.round((performance.now() - t0) / 1000)} s to render).`); return; }
       } catch (e) { console.warn("Frame-by-frame render failed, using the real-time recorder.", e); setMsg("Using the slower real-time recorder…"); }
+      if (book.music) setMsg("Using the slower real-time recorder. It cannot add music, so this video has none.");
       if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot record video. Use Chrome, Edge or Brave on a computer.");
       const c = document.createElement("canvas"); c.width = FILM_W; c.height = FILM_H;
       const ctx = c.getContext("2d"); if (!ctx) throw new Error("Could not start the canvas.");
@@ -407,6 +414,7 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
                   <button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => setBook((b) => sizeEverywhere(b, sel.name, sel.height))}>Use this size in every scene</button>
                 </div>
                 <Slider label="Sway" value={sel.sway} min={0} max={6} step={0.1} suffix="°" onChange={(n) => upd(sel.id, { sway: n })} />
+                <Slider label="Turn / lean (tilt)" value={sel.tilt ?? 0} min={-90} max={90} step={1} suffix="°" onChange={(n) => upd(sel.id, { tilt: n })} />
                 <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!sel.flip} onChange={(e) => upd(sel.id, { flip: e.target.checked })} /> Face the other way (mirror)</label>
                 <div className="flex items-center gap-1 text-xs"><span className="label !mb-0">Stands</span><button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => move(sel.id, 1)}>In front</button><button type="button" className="btn-alt !px-2 !py-0.5 text-xs" onClick={() => move(sel.id, -1)}>Behind</button></div>
                 <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={sel.shadow} onChange={(e) => upd(sel.id, { shadow: e.target.checked })} /> Soft shadow under the feet</label>
@@ -447,6 +455,16 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
               </div>
             );
           })()}
+
+          <div className="card space-y-2" data-testid="music">
+            <h3 className="text-sm font-extrabold text-forest">Background music (whole film)</h3>
+            <p className="text-xs text-ink/70">Pick a music file you have the right to use (mp3, m4a or wav). It plays under every recording, repeats if the film is longer, and fades out at the end. It stays on this computer.</p>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="btn-alt cursor-pointer">Choose music<input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" className="sr-only" aria-label="Choose music" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setBook((b) => ({ ...b, music: f })); }} /></label>
+              {book.music ? <><span>Music: {book.music.name}</span><button type="button" className="btn-alt" onClick={() => setBook((b) => ({ ...b, music: null }))}>Remove music</button></> : <span>No music.</span>}
+            </div>
+            {book.music ? <Slider label="Music volume" value={book.musicVolume} min={0} max={1} step={0.05} onChange={(n) => setBook((b) => ({ ...b, musicVolume: n }))} /> : null}
+          </div>
 
           <div className="card space-y-2">
             <h3 className="text-sm font-extrabold text-forest">The film</h3>

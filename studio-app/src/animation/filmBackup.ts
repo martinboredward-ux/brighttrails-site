@@ -4,7 +4,7 @@ import { toBook, type FilmBook } from "./filmBook";
 
 const TAG = "studio-film-backup";
 const MAX_FILES = 400;
-const mimeOf = (n: string) => (/\.png$/i.test(n) ? "image/png" : /\.jpe?g$/i.test(n) ? "image/jpeg" : /\.webp$/i.test(n) ? "image/webp" : /\.gif$/i.test(n) ? "image/gif" : "application/octet-stream");
+const mimeOf = (n: string) => (/\.mp3$/i.test(n) ? "audio/mpeg" : /\.m4a$/i.test(n) ? "audio/mp4" : /\.wav$/i.test(n) ? "audio/wav" : /\.ogg$/i.test(n) ? "audio/ogg" : /\.png$/i.test(n) ? "image/png" : /\.jpe?g$/i.test(n) ? "image/jpeg" : /\.webp$/i.test(n) ? "image/webp" : /\.gif$/i.test(n) ? "image/gif" : "application/octet-stream");
 const safe = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 80) || "picture";
 
 export async function backupBlob(book: FilmBook, title: string): Promise<Blob> {
@@ -22,7 +22,8 @@ export async function backupBlob(book: FilmBook, title: string): Promise<Blob> {
   for (const f of book.sprites) { const e = await add(f); if (e) sprites.push(e); }
   const scenes = [];
   for (const s of book.scenes) scenes.push({ id: s.id, name: s.name, plate: await add(s.plate), foreground: await add(s.foreground), layers: s.layers, settings: s.settings, selected: s.selected });
-  zip.file("film.json", JSON.stringify({ app: TAG, version: 1, title, current: book.current, fade: book.fade, sizes: book.sizes, mains: book.mains, sprites, scenes }, null, 1));
+  const music = await add(book.music);
+  zip.file("film.json", JSON.stringify({ app: TAG, version: 1, title, current: book.current, fade: book.fade, sizes: book.sizes, mains: book.mains, music, musicVolume: book.musicVolume, sprites, scenes }, null, 1));
   const bytes = await zip.generateAsync({ type: "uint8array", compression: "STORE" }); // pictures are already compressed
   return new Blob([bytes as BlobPart], { type: "application/zip" });
 }
@@ -56,5 +57,5 @@ export async function readBackup(data: Blob | ArrayBuffer | Uint8Array): Promise
     if (!raw || typeof raw !== "object") continue;
     scenes.push({ ...raw, plate: await get(raw.plate), foreground: await get(raw.foreground) });
   }
-  return toBook({ sprites, scenes, current: j.current, fade: j.fade, sizes: j.sizes, mains: j.mains });
+  return toBook({ sprites, scenes, current: j.current, fade: j.fade, sizes: j.sizes, mains: j.mains, music: await get(j.music), musicVolume: j.musicVolume });
 }

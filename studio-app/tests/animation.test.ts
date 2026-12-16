@@ -5,6 +5,7 @@ import { classifyAsset, sheetsForShot } from "../src/animation/assets";
 import { opaqueBox, cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
 import { partsAt, timeline } from "../src/animation/film";
 import { backupBlob, readBackup } from "../src/animation/filmBackup";
+import { mixMusic } from "../src/animation/filmAudio";
 import { checkScene } from "../src/animation/filmCheck";
 import { addTitleCard, TITLE_CARD_TEXT } from "../src/animation/filmBook";
 import { cleanCaptions, wrapCaption, captionAt, CAPTION_BOTTOM } from "../src/animation/film";
@@ -472,3 +473,24 @@ filmAsync.then(async () => {
   assert.ok(checkScene(sc({ settings: { ...defaultFilm(), seconds: 20, captions: [{ text: "x".repeat(100), from: 0, to: 20 }] } }, [L("a", "x.png", 0.5, 0.7, 0.2)]), ["x.png"]).some((m) => /is long/.test(m)), "long caption");
   console.log("title card and checker tests passed");
 });
+
+// ---- music mixer ----
+{
+  const src = [new Float32Array(100).fill(0.5)];
+  const m = mixMusic(src, 100, 3, 0.6, 1, 0);
+  assert.equal(m.channels.length, 2); assert.equal(m.channels[0].length, 300, "exactly the film length");
+  assert.ok(Math.abs(m.channels[0][100] - 0.3) < 1e-6, "volume applied, loops past the end of a short file");
+  assert.ok(m.channels[0][299] < 0.01 && m.channels[0][150] > 0.29, "fades out at the end only");
+  assert.equal(m.channels[1][100], m.channels[0][100], "mono music plays on both sides");
+  assert.equal(mixMusic([], 100, 2, 1).channels[0].length, 200, "empty music is silence of the right length");
+  assert.ok(mixMusic(src, 100, 1, 5).channels[0].every((v) => v <= 1), "volume capped at 1");
+  console.log("music mixer tests passed");
+}
+
+// ---- tilt ----
+{
+  const l = { ...newLayer("t", "a.png"), sway: 0, tilt: 20 };
+  assert.equal(layerAt(l, 0, 5).rot, 20, "steady lean");
+  assert.equal(layerAt({ ...l, tilt: undefined }, 0, 5).rot, 0, "older layers stay upright");
+  console.log("tilt tests passed");
+}

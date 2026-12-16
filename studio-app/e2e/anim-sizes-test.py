@@ -42,7 +42,7 @@ with sync_playwright() as pw:
     setn("Size (height)", 0.3)
     pg.get_by_role("button", name="Use this size in every scene").click(); pg.wait_for_timeout(200)
     ok("standard size updated by 'every scene'", pg.get_by_text("Standard size for girl.png: 0.3").count() == 1)
-    pg.get_by_role("button", name="Scene 1", exact=True).click(); pg.wait_for_timeout(300)
+    pg.get_by_role("button", name="Scene 1", exact=True).first.click(); pg.wait_for_timeout(300)
     pg.get_by_role("button", name="girl.png", exact=True).first.click(); pg.wait_for_timeout(150)
     ok("scene 1's girl changed to 0.3 too", abs(num("Size (height)") - 0.3) < 0.001, num("Size (height)"))
     # depth

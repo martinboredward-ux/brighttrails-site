@@ -20,6 +20,8 @@ export interface FilmLayer {
   blinkLength: number;
   /** Mirror the sprite so the character faces the other way. */
   flip?: boolean;
+  /** A steady lean in degrees (negative leans left, positive right), on top of any sway. 0 = upright. */
+  tilt?: number;
 }
 
 /** A caption shown from `from` to `to` seconds. It is drawn above the phone-button zone, with a dark box behind it so it stays readable. */
@@ -121,7 +123,7 @@ export function layerAt(l: FilmLayer, t: number, seconds: number) {
   const u = seconds > 0 ? clamp(t / seconds, 0, 1) : 0;
   const x = l.slideTo == null ? l.x : l.x + (l.slideTo - l.x) * ease(u);
   // One slow sway every 3 seconds, starting centred.
-  const rot = l.sway ? Math.sin((2 * Math.PI * t) / 3) * l.sway : 0;
+  const rot = (l.sway ? Math.sin((2 * Math.PI * t) / 3) * l.sway : 0) + (l.tilt ?? 0);
   const useAlt = !!l.altName && l.blinkEvery > 0 && t >= l.blinkEvery && (t % l.blinkEvery) < l.blinkLength;
   return { x, y: l.y, rot, useAlt };
 }
