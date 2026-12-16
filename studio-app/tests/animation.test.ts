@@ -5,7 +5,7 @@ import { classifyAsset, sheetsForShot } from "../src/animation/assets";
 import { opaqueBox, cameraAt, cleanFilm, defaultFilm, frameCount, layerAt, newLayer } from "../src/animation/film";
 import { partsAt, timeline } from "../src/animation/film";
 import { backupBlob, readBackup } from "../src/animation/filmBackup";
-import { cleanSizes, depthSize, rememberSize, sizeEverywhere, standardSize, cleanLayer, addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
+import { cleanMains, secondPictures, toggleMain, cleanSizes, depthSize, rememberSize, sizeEverywhere, standardSize, cleanLayer, addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
 import { readFileSync, existsSync } from "node:fs";
 import { applyBreakdown, cleanProject, newProject, newShot, parseBreakdown, splitByHeadings, LIMITS } from "../src/animation/model";
 import { OPENART_DRAFT_INSTRUCTION, CHARACTER_SAMPLE, CHARACTER_TEMPLATE, composeCastPrompt, composeImagePrompt, composeMotionPrompt, imageCap, promptSheet, runChecks, runtime, scenePrompts, shotCost, shotCsv, totalSpent, videoCap, worstCase, workflow, startTimes, timecode } from "../src/animation/compose";
@@ -379,4 +379,22 @@ filmAsync.then(async () => {
   assert.equal(cleanFilm(defaultFilm()).depth, false, "depth is off unless you turn it on");
   assert.equal(cleanFilm({ seconds: 5, pushIn: 0, fps: 24 }).horizon, 0.2, "old saved settings get the default horizon");
   console.log("sizes and depth tests passed");
+});
+
+// ---- main characters list ----
+filmAsync.then(async () => {
+  let b = emptyBook();
+  assert.deepEqual(b.mains, [], "nobody is starred at first");
+  b = toggleMain(b, "mika.png"); b = toggleMain(b, "jun.png");
+  assert.deepEqual(b.mains, ["mika.png", "jun.png"], "starring adds in order");
+  assert.deepEqual(toggleMain(b, "mika.png").mains, ["jun.png"], "starring again removes");
+  assert.deepEqual(b.mains, ["mika.png", "jun.png"], "the earlier book is not changed");
+  assert.deepEqual(cleanMains(["a.png", "a.png", "", 5, null, "b.png"]), ["a.png", "b.png"], "only real unique names kept");
+  assert.deepEqual(cleanMains("junk"), []); assert.deepEqual(toBook({ plate: { name: "r.png" } }).mains, [], "old films have no stars");
+  assert.deepEqual(toBook({ scenes: [], mains: ["x.png", 3] }).mains, ["x.png"]);
+  const back = await readBackup(await backupBlob({ ...emptyBook(), mains: ["mika.png"] }, "t"));
+  assert.deepEqual(back.mains, ["mika.png"], "stars survive a backup file");
+  const bk = { ...emptyBook(), scenes: [{ ...emptyBook().scenes[0], layers: [{ ...newLayer("a", "mika.png"), altName: "mika-blink.png" }, newLayer("b", "jun.png")] }] };
+  assert.deepEqual([...secondPictures(bk)], ["mika-blink.png"], "blink copies are found; empty names are ignored");
+  console.log("main characters tests passed");
 });

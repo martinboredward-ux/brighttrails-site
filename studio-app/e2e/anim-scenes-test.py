@@ -27,6 +27,7 @@ with sync_playwright() as pw:
     pg.get_by_label("Choose room picture").set_input_files(f"{d}/room1.png")
     pg.get_by_label("Choose cut-outs").set_input_files([f"{d}/girl.png"]); pg.wait_for_timeout(500)
     pg.get_by_role("button", name="+ Put girl.png in the scene").click(); pg.wait_for_timeout(200)
+    pg.get_by_label("Film preview").scroll_into_view_if_needed(); pg.wait_for_timeout(150)
     box = pg.get_by_label("Film preview").bounding_box()
     pg.mouse.click(box["x"] + box["width"] * 0.7, box["y"] + box["height"] * 0.8); pg.wait_for_timeout(200)
     # --- second scene ---

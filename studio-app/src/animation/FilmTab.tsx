@@ -5,7 +5,7 @@ import { IMAGE_RE } from "./assets";
 import type { AnimProject } from "./model";
 import { backupBlob, readBackup } from "./filmBackup";
 import { encodeMp4 } from "./filmEncode";
-import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, setFade, sizeEverywhere, standardSize, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
+import { addScene, applyView, copyScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState } from "./filmBook";
 
 type Bmp = ImageBitmap;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -136,6 +136,8 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
   };
   const onUp = () => { drag.current = null; };
   const [guide, setGuide] = useState(true);
+  const [listTab, setListTab] = useState<"main" | "other" | null>(null);
+  const [showSeconds, setShowSeconds] = useState(false);
   /** Spread the characters evenly from left to right, keeping their order and their up-and-down positions. */
   const spreadOut = () => setState((s) => {
     if (s.layers.length < 2) return s;
@@ -297,11 +299,34 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
           <label className="btn-alt cursor-pointer">Choose character cut-outs<input type="file" accept="image/*" multiple className="sr-only" aria-label="Choose cut-outs" onChange={(e) => { pickSprites(e.target.files); e.target.value = ""; }} /></label>
         </div>
         <p className="hint">A foreground picture is see-through, the same shape as the room, and is drawn over the characters. Use it for a table edge or a plant so characters can stand behind it.</p>
-        {names.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {names.map((n) => <button key={n} type="button" className="rounded-lg border border-line px-2 py-1 text-xs hover:bg-forest/10" onClick={() => addLayer(n)}>+ Put {n} in the scene</button>)}
-          </div>
-        )}
+        {names.length > 0 && (() => {
+          const seconds = secondPictures(book);
+          const isMain = (n: string) => book.mains.includes(n);
+          const mainNames = names.filter(isMain);
+          const otherAll = names.filter((n) => !isMain(n));
+          const otherNames = showSeconds ? otherAll : otherAll.filter((n) => !seconds.has(n));
+          const hidden = otherAll.length - otherNames.length;
+          const tab = listTab ?? (mainNames.length ? "main" : "other");
+          const shown = tab === "main" ? mainNames : otherNames;
+          return (
+            <div className="space-y-1" data-testid="cutout-list">
+              <div className="flex flex-wrap items-center gap-1">
+                <button type="button" aria-pressed={tab === "main"} onClick={() => setListTab("main")} className={`rounded-lg px-2 py-1 text-xs font-semibold ${tab === "main" ? "bg-sun text-onsun" : "border border-line hover:bg-forest/10"}`}>Main characters ({mainNames.length})</button>
+                <button type="button" aria-pressed={tab === "other"} onClick={() => setListTab("other")} className={`rounded-lg px-2 py-1 text-xs font-semibold ${tab === "other" ? "bg-sun text-onsun" : "border border-line hover:bg-forest/10"}`}>Other cut-outs ({otherNames.length})</button>
+                {tab === "other" && seconds.size > 0 && <label className="ml-2 flex items-center gap-1 text-xs"><input type="checkbox" checked={showSeconds} onChange={(e) => setShowSeconds(e.target.checked)} /> Show second pictures (blink copies){!showSeconds && hidden > 0 ? ` – ${hidden} hidden` : ""}</label>}
+              </div>
+              {shown.length === 0 && <p className="hint">{tab === "main" ? "None starred yet. Open “Other cut-outs” and press the ☆ next to the characters you use in every scene." : "Nothing else here."}</p>}
+              <div className="flex flex-wrap gap-1">
+                {shown.map((n) => (
+                  <span key={n} className="inline-flex overflow-hidden rounded-lg border border-line">
+                    <button type="button" className="px-2 py-1 text-xs hover:bg-forest/10" onClick={() => addLayer(n)}>+ Put {n} in the scene</button>
+                    <button type="button" className={`border-l border-line px-1.5 text-xs hover:bg-forest/10 ${isMain(n) ? "text-sun" : ""}`} aria-pressed={isMain(n)} aria-label={isMain(n) ? `Take ${n} off the main characters` : `Make ${n} a main character`} title={isMain(n) ? "Main character (click to remove)" : "Make this a main character"} onClick={() => setBook((b) => toggleMain(b, n))}>{isMain(n) ? "★" : "☆"}</button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       <div className="grid gap-4 md:grid-cols-[272px_minmax(0,1fr)]">

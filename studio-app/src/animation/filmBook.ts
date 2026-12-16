@@ -4,7 +4,7 @@
 import { defaultFilm, newLayer, type FilmLayer, type FilmSettings } from "./film";
 
 export interface FilmScene { id: string; name: string; plate: File | null; foreground: File | null; layers: FilmLayer[]; settings: FilmSettings; selected: string }
-export interface FilmBook { sprites: File[]; scenes: FilmScene[]; current: string; /** Seconds of fade between scenes when all are recorded as one video. */ fade: number; /** A remembered standard size (height as a fraction of the frame) for each cut-out, by file name. A cut-out added to a scene starts at its standard size. */ sizes: Record<string, number> }
+export interface FilmBook { sprites: File[]; scenes: FilmScene[]; current: string; /** Seconds of fade between scenes when all are recorded as one video. */ fade: number; /** A remembered standard size (height as a fraction of the frame) for each cut-out, by file name. A cut-out added to a scene starts at its standard size. */ sizes: Record<string, number>; /** File names of the cut-outs the user starred as main characters (shown on the Main tab of the cut-out list). */ mains: string[] }
 /** One scene as the Film tab edits it: the scene's own parts plus the shared cut-outs. */
 export interface FilmState { plate: File | null; foreground: File | null; sprites: File[]; layers: FilmLayer[]; settings: FilmSettings; selected: string }
 
@@ -12,7 +12,7 @@ export const MAX_SCENES = 40;
 
 export const emptyScene = (id: string, name: string): FilmScene => ({ id, name, plate: null, foreground: null, layers: [], settings: defaultFilm(), selected: "" });
 export const DEFAULT_FADE = 0.5;
-export const emptyBook = (): FilmBook => ({ sprites: [], scenes: [emptyScene("s1", "Scene 1")], current: "s1", fade: DEFAULT_FADE, sizes: {} });
+export const emptyBook = (): FilmBook => ({ sprites: [], scenes: [emptyScene("s1", "Scene 1")], current: "s1", fade: DEFAULT_FADE, sizes: {}, mains: [] });
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
@@ -25,6 +25,19 @@ export function cleanSizes(raw: unknown): Record<string, number> {
   for (const [k, v] of Object.entries(raw)) if (k && typeof v === "number" && Number.isFinite(v)) out[k] = Math.min(0.8, Math.max(0.01, v));
   return out;
 }
+
+/** Make a saved list of main-character names safe: real, unique names only. */
+export function cleanMains(raw: unknown): string[] {
+  const out: string[] = [];
+  for (const v of Array.isArray(raw) ? raw : []) if (typeof v === "string" && v && !out.includes(v) && out.length < 300) out.push(v);
+  return out;
+}
+
+/** Star or un-star a cut-out as a main character. */
+export const toggleMain = (b: FilmBook, name: string): FilmBook => ({ ...b, mains: b.mains.includes(name) ? b.mains.filter((n) => n !== name) : [...b.mains, name] });
+
+/** Names of cut-outs that some character in some scene uses as its second picture (blink copy or other pose). They are rarely placed by hand. */
+export const secondPictures = (b: FilmBook): Set<string> => new Set(b.scenes.flatMap((s) => s.layers.map((l) => l.altName)).filter(Boolean));
 
 /** The size a cut-out starts at when it is put in a scene (its remembered standard size, or null for the usual default). */
 export const standardSize = (b: FilmBook, name: string): number | null => (typeof b.sizes?.[name] === "number" ? b.sizes[name] : null);
@@ -65,6 +78,7 @@ export function toBook(saved: unknown): FilmBook {
   if (!isObj(saved)) return emptyBook();
   const fade = num(saved.fade, DEFAULT_FADE, 0, 2);
   const sizes = cleanSizes(saved.sizes);
+  const mains = cleanMains(saved.mains);
   if (Array.isArray(saved.scenes)) {
     const seen = new Set<string>();
     const scenes: FilmScene[] = [];
@@ -75,13 +89,13 @@ export function toBook(saved: unknown): FilmBook {
       seen.add(id);
       scenes.push({ id, name: typeof raw.name === "string" && raw.name.trim() ? raw.name.slice(0, 60) : `Scene ${scenes.length + 1}`, plate: file(raw.plate), foreground: file(raw.foreground), layers: layers(raw.layers), settings: isObj(raw.settings) ? (raw.settings as unknown as FilmSettings) : defaultFilm(), selected: typeof raw.selected === "string" ? raw.selected : "" });
     }
-    if (!scenes.length) return { ...emptyBook(), fade, sizes, sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f) };
+    if (!scenes.length) return { ...emptyBook(), fade, sizes, mains, sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f) };
     const current = typeof saved.current === "string" && scenes.some((s) => s.id === saved.current) ? saved.current : scenes[0].id;
-    return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: scenes.slice(0, MAX_SCENES), current, fade, sizes };
+    return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: scenes.slice(0, MAX_SCENES), current, fade, sizes, mains };
   }
   // Old format: one room, one set of characters.
   const scene: FilmScene = { id: "s1", name: "Scene 1", plate: file(saved.plate), foreground: null, layers: layers(saved.layers), settings: isObj(saved.settings) ? (saved.settings as unknown as FilmSettings) : defaultFilm(), selected: typeof saved.selected === "string" ? saved.selected : "" };
-  return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: [scene], current: "s1", fade, sizes };
+  return { sprites: arr<unknown>(saved.sprites).map(file).filter((f): f is File => !!f), scenes: [scene], current: "s1", fade, sizes, mains };
 }
 
 export const currentScene = (b: FilmBook): FilmScene => b.scenes.find((s) => s.id === b.current) ?? b.scenes[0];
