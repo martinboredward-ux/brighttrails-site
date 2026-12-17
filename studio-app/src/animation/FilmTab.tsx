@@ -7,9 +7,27 @@ import { backupBlob, readBackup } from "./filmBackup";
 import { encodeMp4 } from "./filmEncode";
 import { decodeMusic, mixFilm, startMicRecording, type SceneAudio } from "./filmAudio";
 import { checkScene } from "./filmCheck";
-import { addScene, addSound, addTitleCard, removeSound, setSceneMusic, updateSound, MAX_SOUNDS, applyView, copyCharactersFromPrevious, copyScene, previousScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState, type SceneMusic, type SceneSound } from "./filmBook";
+import { addScene, addSound, addTitleCard, removeSound, setSceneMusic, updateSound, MAX_SOUNDS, applyView, copyCharactersFromPrevious, copyScene, previousScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, spriteUsage, otherScenesUsing, swapPicture, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState, type SceneMusic, type SceneSound } from "./filmBook";
 
 type Bmp = ImageBitmap;
+
+/** Small preview pictures (object URLs) for the cut-outs, by file name. They are released when the cut-outs change or the tab closes. */
+function useThumbs(files: File[]): Map<string, string> {
+  const [m, setM] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    const next = new Map<string, string>();
+    for (const f of files) next.set(f.name, URL.createObjectURL(f));
+    setM(next);
+    return () => { for (const u of next.values()) URL.revokeObjectURL(u); };
+  }, [files]);
+  return m;
+}
+
+/** "Scene 11b" -> "11b", for short badges. */
+const shortScene = (n: string) => n.replace(/^Scene\s+/i, "");
+/** Makes "Mika_Reyes_walking-with lantern.png" and "mika reyes walking" match. */
+const norm = (n: string) => n.toLowerCase().replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
+
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function pickMime(): { mime: string; ext: string } {
@@ -131,6 +149,8 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
   /** Edit this scene's caption list. Text is kept as typed here; empty captions are dropped when the film is drawn or recorded. */
   const setCaptions = (fn: (a: NonNullable<typeof settings.captions>) => NonNullable<typeof settings.captions>) => setState((s) => ({ ...s, settings: { ...s.settings, captions: fn(s.settings.captions ?? []) } }));
   const names = sprites.map((f) => f.name);
+  const thumbs = useThumbs(sprites);
+  const usage = spriteUsage(book);
 
   const addLayer = (name: string) => setState((s) => {
     if (s.layers.length >= FILM_LIMITS.layers) return s;
@@ -170,7 +190,11 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
   };
   const onUp = () => { drag.current = null; };
   const [guide, setGuide] = useState(true);
-  const [listTab, setListTab] = useState<"main" | "other" | null>(null);
+  const [listTab, setListTab] = useState<"main" | "other" | "scene" | null>(null);
+  const [query, setQuery] = useState("");
+  const [swapOpen, setSwapOpen] = useState(false);
+  const [swapQuery, setSwapQuery] = useState("");
+  const [swapAll, setSwapAll] = useState(false);
   const [showSeconds, setShowSeconds] = useState(false);
   /** Spread the characters evenly from left to right, keeping their order and their up-and-down positions. */
   const spreadOut = () => setState((s) => {
@@ -380,23 +404,35 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
           const otherAll = names.filter((n) => !isMain(n));
           const otherNames = showSeconds ? otherAll : otherAll.filter((n) => !seconds.has(n));
           const hidden = otherAll.length - otherNames.length;
+          const inScene = names.filter((n) => layers.some((l) => l.name === n || l.altName === n));
           const tab = listTab ?? (mainNames.length ? "main" : "other");
-          const shown = tab === "main" ? mainNames : otherNames;
+          const q = norm(query);
+          const shown = q ? names.filter((n) => norm(n).includes(q)) : tab === "main" ? mainNames : tab === "scene" ? inScene : otherNames;
+          const tabBtn = (id: "main" | "other" | "scene", label: string) => <button type="button" aria-pressed={!q && tab === id} onClick={() => { setListTab(id); setQuery(""); }} className={`rounded-lg px-2 py-1 text-xs font-semibold ${!q && tab === id ? "bg-sun text-onsun" : "border border-line hover:bg-forest/10"}`}>{label}</button>;
           return (
             <div className="space-y-1" data-testid="cutout-list">
               <div className="flex flex-wrap items-center gap-1">
-                <button type="button" aria-pressed={tab === "main"} onClick={() => setListTab("main")} className={`rounded-lg px-2 py-1 text-xs font-semibold ${tab === "main" ? "bg-sun text-onsun" : "border border-line hover:bg-forest/10"}`}>Main characters ({mainNames.length})</button>
-                <button type="button" aria-pressed={tab === "other"} onClick={() => setListTab("other")} className={`rounded-lg px-2 py-1 text-xs font-semibold ${tab === "other" ? "bg-sun text-onsun" : "border border-line hover:bg-forest/10"}`}>Other cut-outs ({otherNames.length})</button>
-                {tab === "other" && seconds.size > 0 && <label className="ml-2 flex items-center gap-1 text-xs"><input type="checkbox" checked={showSeconds} onChange={(e) => setShowSeconds(e.target.checked)} /> Show second pictures (blink copies){!showSeconds && hidden > 0 ? ` – ${hidden} hidden` : ""}</label>}
+                {tabBtn("scene", `In this scene (${inScene.length})`)}
+                {tabBtn("main", `Main characters (${mainNames.length})`)}
+                {tabBtn("other", `Other cut-outs (${otherNames.length})`)}
+                <input type="search" className="field !w-44 !py-0.5 text-xs" placeholder="Search pictures" aria-label="Search cut-outs" value={query} onChange={(e) => setQuery(e.target.value)} />
+                {!q && tab === "other" && seconds.size > 0 && <label className="ml-2 flex items-center gap-1 text-xs"><input type="checkbox" checked={showSeconds} onChange={(e) => setShowSeconds(e.target.checked)} /> Show second pictures (blink copies){!showSeconds && hidden > 0 ? ` – ${hidden} hidden` : ""}</label>}
               </div>
-              {shown.length === 0 && <p className="hint">{tab === "main" ? "None starred yet. Open “Other cut-outs” and press the ☆ next to the characters you use in every scene." : "Nothing else here."}</p>}
+              {shown.length === 0 && <p className="hint">{q ? "No picture matches that." : tab === "main" ? "None starred yet. Open “Other cut-outs” and press the ☆ next to the characters you use in every scene." : tab === "scene" ? "No pictures in this scene yet." : "Nothing else here."}</p>}
               <div className="flex flex-wrap gap-1">
-                {shown.map((n) => (
-                  <span key={n} className="inline-flex overflow-hidden rounded-lg border border-line">
-                    <button type="button" className="px-2 py-1 text-xs hover:bg-forest/10" onClick={() => addLayer(n)}>+ Put {n} in the scene</button>
-                    <button type="button" className={`border-l border-line px-1.5 text-xs hover:bg-forest/10 ${isMain(n) ? "text-sun" : ""}`} aria-pressed={isMain(n)} aria-label={isMain(n) ? `Take ${n} off the main characters` : `Make ${n} a main character`} title={isMain(n) ? "Main character (click to remove)" : "Make this a main character"} onClick={() => setBook((b) => toggleMain(b, n))}>{isMain(n) ? "★" : "☆"}</button>
-                  </span>
-                ))}
+                {shown.map((n) => {
+                  const here = inScene.includes(n);
+                  const used = usage.get(n) ?? [];
+                  const elsewhere = used.filter((sn) => sn !== currentScene(book).name);
+                  return (
+                    <span key={n} className={`inline-flex items-center overflow-hidden rounded-lg border ${here ? "border-sun" : "border-line"}`}>
+                      {thumbs.get(n) && <img src={thumbs.get(n)} alt="" loading="lazy" decoding="async" className="h-10 w-7 flex-none bg-black/20 object-contain" />}
+                      <button type="button" className="px-2 py-1 text-xs hover:bg-forest/10" onClick={() => addLayer(n)}>+ Put {n} in the scene</button>
+                      <span className={`px-1 text-[10px] ${here ? "font-bold text-sun" : "text-muted"}`} title={used.length ? `Used in: ${used.join(", ")}` : "Not used in any scene yet"} data-testid="used-badge">{here ? "in this scene" : elsewhere.length ? `scenes ${elsewhere.slice(0, 3).map(shortScene).join(", ")}${elsewhere.length > 3 ? ` +${elsewhere.length - 3}` : ""}` : "not used yet"}</span>
+                      <button type="button" className={`self-stretch border-l border-line px-1.5 text-xs hover:bg-forest/10 ${isMain(n) ? "text-sun" : ""}`} aria-pressed={isMain(n)} aria-label={isMain(n) ? `Take ${n} off the main characters` : `Make ${n} a main character`} title={isMain(n) ? "Main character (click to remove)" : "Make this a main character"} onClick={() => setBook((b) => toggleMain(b, n))}>{isMain(n) ? "★" : "☆"}</button>
+                    </span>
+                  );
+                })}
               </div>
             </div>
           );
@@ -443,10 +479,38 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
             ) : null; })()}
             {layers.length === 0 && <p className="hint">None yet. Choose cut-outs above, then press a “+ Put … in the scene” button.</p>}
             <div className="flex flex-wrap gap-1">
-              {layers.map((l) => <button key={l.id} type="button" onClick={() => setState((s) => ({ ...s, selected: l.id }))} aria-pressed={l.id === selected} className={`rounded-lg px-2 py-1 text-xs font-semibold ${l.id === selected ? "bg-sun text-onsun" : "border border-line hover:bg-forest/10"}`}>{l.name}</button>)}
+              {layers.map((l) => <button key={l.id} type="button" onClick={() => setState((s) => ({ ...s, selected: l.id }))} aria-pressed={l.id === selected} className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold ${l.id === selected ? "bg-sun text-onsun" : "border border-line hover:bg-forest/10"}`}>{thumbs.get(l.name) && <img src={thumbs.get(l.name)} alt="" loading="lazy" decoding="async" className="h-8 w-6 flex-none rounded bg-black/20 object-contain" />}{l.name}</button>)}
             </div>
             {sel && (
               <div className="grid gap-2 sm:grid-cols-2">
+                <div className="space-y-1 text-xs sm:col-span-2" data-testid="swap">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" className="btn-alt !px-2 !py-0.5 text-xs" aria-expanded={swapOpen} onClick={() => { setSwapOpen((v) => !v); setSwapQuery(""); }}>{swapOpen ? "Close swap" : "Swap picture…"}</button>
+                    <span className="text-muted">Change which picture {sel.name} uses. Its place, size, turn and shadow stay the same.</span>
+                  </div>
+                  {swapOpen && (() => {
+                    const more = otherScenesUsing(book, sel.name);
+                    const sq = norm(swapQuery);
+                    const list = names.filter((n) => n !== sel.name && (!sq || norm(n).includes(sq)));
+                    return (
+                      <div className="space-y-1 rounded-lg border border-line p-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input type="search" className="field !w-48 !py-0.5 text-xs" placeholder="Search pictures" aria-label="Search swap pictures" value={swapQuery} onChange={(e) => setSwapQuery(e.target.value)} />
+                          <label className="flex items-center gap-1"><input type="checkbox" checked={swapAll} disabled={more === 0} onChange={(e) => setSwapAll(e.target.checked)} /> Also in the {more} other scene{more === 1 ? "" : "s"} that use{more === 1 ? "s" : ""} it</label>
+                        </div>
+                        {list.length === 0 && <p className="hint">No picture matches that.</p>}
+                        <div className="flex max-h-56 flex-wrap gap-1 overflow-auto">
+                          {list.map((n) => (
+                            <button key={n} type="button" className="inline-flex items-center gap-1 rounded-lg border border-line px-1 py-0.5 text-left text-xs hover:bg-forest/10" onClick={() => { setBook((b) => swapPicture(b, sel.id, n, swapAll && more > 0)); setSwapOpen(false); }}>
+                              {thumbs.get(n) && <img src={thumbs.get(n)} alt="" loading="lazy" decoding="async" className="h-10 w-7 flex-none bg-black/20 object-contain" />}
+                              <span>Use {n}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
                 <Slider label="Left to right" value={sel.x} min={0} max={1} step={0.005} onChange={(n) => upd(sel.id, { x: n })} />
                 <Slider label="Up and down (feet)" value={sel.y} min={0.3} max={1} step={0.005} onChange={(n) => upd(sel.id, { y: n })} />
                 <Slider label="Size (height)" value={sel.height} min={0.01} max={0.8} step={0.005} onChange={(n) => upd(sel.id, { height: n })} />

@@ -45,6 +45,35 @@ export const toggleMain = (b: FilmBook, name: string): FilmBook => ({ ...b, main
 /** Names of cut-outs that some character in some scene uses as its second picture (blink copy or other pose). They are rarely placed by hand. */
 export const secondPictures = (b: FilmBook): Set<string> => new Set(b.scenes.flatMap((s) => s.layers.map((l) => l.altName)).filter(Boolean));
 
+/** Which scenes use each cut-out, as scene names in film order. A cut-out counts as used when a character stands on it or has it as its second picture. */
+export function spriteUsage(b: FilmBook): Map<string, string[]> {
+  const m = new Map<string, string[]>();
+  for (const sc of b.scenes) {
+    for (const n of new Set(sc.layers.flatMap((l) => [l.name, l.altName]).filter(Boolean))) m.set(n, [...(m.get(n) ?? []), sc.name]);
+  }
+  return m;
+}
+
+/** How many OTHER scenes (not the current one) have a character standing on this cut-out. */
+export const otherScenesUsing = (b: FilmBook, name: string): number => b.scenes.filter((s) => s.id !== b.current && s.layers.some((l) => l.name === name)).length;
+
+/**
+ * Swap the picture of one character in the current scene for another cut-out. The place, size, mirroring, tilt, sway, shadow and slide all stay as they were.
+ * With `everywhere`, every character in any scene that stands on the old picture gets the new one too (each keeps its own place and size).
+ * A second picture that is the same as the new picture is cleared, because a character cannot blink to itself.
+ */
+export function swapPicture(b: FilmBook, layerId: string, newName: string, everywhere = false): FilmBook {
+  if (!b.sprites.some((f) => f.name === newName)) return b;
+  const cur = currentScene(b);
+  const old = cur.layers.find((l) => l.id === layerId)?.name;
+  if (!old || old === newName) return b;
+  const swap = (l: FilmScene["layers"][number]) => ({ ...l, name: newName, altName: l.altName === newName ? "" : l.altName });
+  return { ...b, scenes: b.scenes.map((s) => {
+    if (s.id === cur.id) return { ...s, layers: s.layers.map((l) => (l.id === layerId || (everywhere && l.name === old) ? swap(l) : l)) };
+    return everywhere ? { ...s, layers: s.layers.map((l) => (l.name === old ? swap(l) : l)) } : s;
+  }) };
+}
+
 /** The size a cut-out starts at when it is put in a scene (its remembered standard size, or null for the usual default). */
 export const standardSize = (b: FilmBook, name: string): number | null => (typeof b.sizes?.[name] === "number" ? b.sizes[name] : null);
 

@@ -9,6 +9,7 @@ import { mixMusic, mixFilm } from "../src/animation/filmAudio";
 import { addSound, updateSound, removeSound, setSceneMusic, emptyBook, copyScene, toBook, MAX_SOUNDS, currentScene } from "../src/animation/filmBook";
 import { checkScene } from "../src/animation/filmCheck";
 import { addTitleCard, TITLE_CARD_TEXT } from "../src/animation/filmBook";
+import { spriteUsage, swapPicture, otherScenesUsing } from "../src/animation/filmBook";
 import { cleanCaptions, wrapCaption, captionAt, CAPTION_BOTTOM } from "../src/animation/film";
 import { copyCharactersFromPrevious, previousScene } from "../src/animation/filmBook";
 import { cleanMains, secondPictures, toggleMain, cleanSizes, depthSize, rememberSize, sizeEverywhere, standardSize, cleanLayer, addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
@@ -554,3 +555,35 @@ filmAsync.then(async () => {
   assert.equal(bs.music?.file.name, "m.mp3"); assert.equal(bs.music?.volume, 1);
   console.log("scene sound tests passed");
 })().catch((e) => { console.error(e); process.exit(1); });
+// swap a character's picture, and which scenes use which cut-out
+(() => {
+  const F = (n: string) => ({ name: n } as unknown as File);
+  let b = emptyBook();
+  b = { ...b, sprites: [F("mika-star.png"), F("mika-clean.png"), F("jun.png"), F("mika-blink.png")] };
+  b = { ...b, scenes: [{ ...b.scenes[0], name: "Scene 1", layers: [{ ...newLayer("a", "mika-star.png"), x: 0.7, y: 0.66, height: 0.3, flip: true, tilt: 5, sway: 2, shadow: false, slideTo: 0.9, altName: "mika-blink.png", blinkEvery: 3 }, { ...newLayer("b", "jun.png"), x: 0.4 }] }] };
+  b = addScene(b); b = renameScene(b, "Scene 2");
+  b = { ...b, scenes: b.scenes.map((s, i) => (i === 1 ? { ...s, layers: [{ ...newLayer("c", "mika-star.png"), x: 0.2, y: 0.7, height: 0.34 }] } : s)) };
+  const u = spriteUsage(b);
+  assert.deepEqual(u.get("mika-star.png"), ["Scene 1", "Scene 2"], "star Mika is in both scenes");
+  assert.deepEqual(u.get("mika-blink.png"), ["Scene 1"], "a second picture counts as used");
+  assert.equal(u.get("mika-clean.png"), undefined, "an unused cut-out has no scenes");
+  assert.equal(otherScenesUsing(b, "mika-star.png"), 1, "one other scene (the current one is scene 2, scene 1 is the other)");
+  // swap in the current scene only
+  const s1 = pickScene(b, b.scenes[0].id);
+  const one = swapPicture(s1, "a", "mika-clean.png");
+  const l = one.scenes[0].layers[0];
+  assert.deepEqual([l.name, l.x, l.y, l.height, l.flip, l.tilt, l.sway, l.shadow, l.slideTo], ["mika-clean.png", 0.7, 0.66, 0.3, true, 5, 2, false, 0.9], "place, size, turn and shadow all stay");
+  assert.equal(one.scenes[1].layers[0].name, "mika-star.png", "the other scene is untouched when not asked");
+  assert.equal(one.scenes[0].layers[1].name, "jun.png", "other characters are untouched");
+  // swap everywhere
+  const all = swapPicture(s1, "a", "mika-clean.png", true);
+  assert.equal(all.scenes[1].layers[0].name, "mika-clean.png", "the other scene follows");
+  assert.deepEqual([all.scenes[1].layers[0].x, all.scenes[1].layers[0].y, all.scenes[1].layers[0].height], [0.2, 0.7, 0.34], "each scene keeps its own place and size");
+  // refusing bad swaps
+  assert.equal(swapPicture(s1, "a", "nope.png"), s1, "unknown picture: nothing changes");
+  assert.equal(swapPicture(s1, "a", "mika-star.png"), s1, "same picture: nothing changes");
+  assert.equal(swapPicture(s1, "zzz", "jun.png"), s1, "unknown character: nothing changes");
+  // swapping to the character's own second picture clears the blink copy
+  assert.equal(swapPicture(s1, "a", "mika-blink.png").scenes[0].layers[0].altName, "", "no blinking to itself");
+  console.log("swap picture tests passed");
+})();
