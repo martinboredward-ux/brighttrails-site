@@ -74,9 +74,12 @@ export function mixFilm(sampleRate: number, seconds: number, globalMusic: { chan
       const at = Math.round((sc.start + Math.max(0, x.start)) * sampleRate);
       const vol = Math.min(1.5, Math.max(0, Number.isFinite(x.volume) ? x.volume : 1));
       const edge = Math.round(0.005 * sampleRate);
-      for (let i = 0; i < a.length && at + i < n; i++) {
+      // A sound stops when its scene ends (with a short fade), so long ambience does not leak into the next scene.
+      const endAt = Math.min(n, Math.round((sc.start + sc.seconds) * sampleRate));
+      const fadeOut = Math.round(0.15 * sampleRate);
+      for (let i = 0; i < a.length && at + i < endAt; i++) {
         if (at + i < 0) continue;
-        const g = vol * Math.min(1, i / edge, (a.length - i) / edge);
+        const g = vol * Math.min(1, i / edge, (a.length - i) / edge, (endAt - (at + i)) / fadeOut);
         L[at + i] += a[i] * g; R[at + i] += b[i] * g;
       }
     }

@@ -507,6 +507,11 @@ filmAsync.then(async () => {
   assert.equal(m.channels[0].length, 600);
   assert.ok(m.channels[0][402] > 0.49 && m.channels[0][399] === 0 && m.channels[0][600 - 1] === 0, "sound starts 1 s into scene 2 (at 4 s)");
   assert.ok(m.channels[0][402] < 0.51 && m.channels[0][450] === 0.5, "volume 1 keeps level");
+  // a long sound stops at the end of its scene instead of leaking into the next one
+  m = mixFilm(sr, 10, null, [{ start: 0, seconds: 5, sounds: [{ channels: tone(0.5, 1000), start: 0.5, volume: 1 }] }, { start: 5, seconds: 5, sounds: [] }])!;
+  assert.ok(m.channels[0][300] > 0.45, "sound plays inside its scene");
+  assert.equal(m.channels[0][505], 0, "sound is silent once its scene has ended");
+  assert.equal(m.channels[0][800], 0, "nothing leaks into scene 2");
   // sound running past the film end is cut, not an error
   m = mixFilm(sr, 2, null, [{ start: 0, seconds: 2, sounds: [{ channels: tone(0.2, 1000), start: 1.5, volume: 1 }] }])!;
   assert.equal(m.channels[0].length, 200);
