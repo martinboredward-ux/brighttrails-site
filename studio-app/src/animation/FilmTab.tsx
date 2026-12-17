@@ -7,6 +7,7 @@ import { backupBlob, readBackup } from "./filmBackup";
 import { encodeMp4 } from "./filmEncode";
 import { decodeMusic, mixFilm, startMicRecording, type SceneAudio } from "./filmAudio";
 import { checkScene } from "./filmCheck";
+import { PACK_README, packFolder, packNotes, packPrompt } from "./videoPack";
 import { addScene, addSound, addTitleCard, removeSound, setSceneMusic, updateSound, MAX_SOUNDS, applyView, copyCharactersFromPrevious, copyScene, previousScene, currentScene, deleteScene, MAX_SCENES, depthSize, pickScene, renameScene, rememberSize, secondPictures, setFade, sizeEverywhere, spriteUsage, otherScenesUsing, swapPicture, standardSize, toggleMain, viewOf, type FilmBook, type FilmScene, type FilmState, type SceneMusic, type SceneSound } from "./filmBook";
 
 type Bmp = ImageBitmap;
@@ -348,6 +349,42 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
+  /** A zip for a video AI (Higgsfield, Google Flow): per scene, the first and last frames built here, a motion prompt and notes. Nothing is uploaded. */
+  const makePack = async (list: FilmScene[]) => {
+    if (!list.length) return;
+    setBusy(true); setMsg("Making the video AI pack…");
+    try {
+      const { default: JSZip } = await import("jszip");
+      const zip = new JSZip();
+      zip.file("README.txt", PACK_README);
+      const all: string[] = [];
+      const c = document.createElement("canvas"); c.width = FILM_W; c.height = FILM_H;
+      const g = c.getContext("2d"); if (!g) throw new Error("Could not start the canvas.");
+      const png = () => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Could not save a picture."))), "image/png"));
+      for (let i = 0; i < list.length; i++) {
+        const sc = list[i];
+        setMsg(`Making the video AI pack… scene ${i + 1} of ${list.length}`);
+        const f = cleanFilm(sc.settings);
+        const plain = { ...f, captions: [], pushIn: 0 };
+        const { imgs, close } = await sceneImages(sc);
+        try {
+          const dir = zip.folder(packFolder(i, sc.name)); if (!dir) continue;
+          drawFrame(g, FILM_W, FILM_H, sc.layers, plain, imgs, 0); dir.file("start.png", await png());
+          drawFrame(g, FILM_W, FILM_H, sc.layers, plain, imgs, f.seconds); dir.file("end.png", await png());
+          const prompt = packPrompt(sc, f);
+          dir.file("prompt.txt", prompt); dir.file("notes.txt", packNotes(sc, f));
+          all.push(`${sc.name} (${f.seconds} s)\n${prompt}`);
+        } finally { close(); }
+      }
+      zip.file("all-prompts.txt", all.join("\n\n----\n\n"));
+      const blob = await zip.generateAsync({ type: "blob" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${fileStem(p.title)}-video-ai-pack.zip`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      setMsg(`Video AI pack saved (${list.length} scene${list.length === 1 ? "" : "s"}, ${(blob.size / 1048576).toFixed(1)} MB).`);
+    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+
   const openBackup = async (list: FileList | null) => {
     const f = list?.[0]; if (!f) return;
     if (!confirm("Opening a backup replaces everything in this film's Make the film tab (all scenes, rooms and cut-outs). Continue?")) return;
@@ -616,6 +653,16 @@ export default function FilmTab({ p, book, setBook }: { p: AnimProject; book: Fi
               {scene.music ? <><span>Scene music: {scene.music.file.name}</span><button type="button" className="btn-alt" onClick={() => setBook((b) => setSceneMusic(b, null))}>Remove scene music</button></> : <span>None. The whole-film music plays here.</span>}
             </div>
             {scene.music ? <><SoundPlayer file={scene.music.file} /><Slider label="Scene music volume" value={scene.music.volume} min={0} max={1} step={0.05} onChange={(n) => setBook((b) => setSceneMusic(b, scene.music ? { file: scene.music.file, volume: n } : null))} /></> : null}
+          </div>
+
+          <div className="card space-y-2" data-testid="video-pack">
+            <h3 className="text-sm font-extrabold text-forest">Send to a video AI (Higgsfield or Google Flow)</h3>
+            <p className="text-xs text-ink/70">Makes a .zip with, for each scene, the first and last picture built here (your approved characters and room, no captions), a motion prompt to paste in, and notes. Try one scene first to see what it costs you. Nothing is uploaded from here.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={busy || !scene.plate} onClick={() => void makePack([scene])}>Make the pack for this scene</button>
+              {book.scenes.length > 1 && <button type="button" className="btn-alt !px-2 !py-1 text-xs" disabled={busy || missingRoom.length > 0} onClick={() => void makePack(book.scenes)}>Make the pack for all {book.scenes.length} scenes</button>}
+            </div>
+            {missingRoom.length > 0 && book.scenes.length > 1 && <p className="hint">These scenes need a room picture first: {missingRoom.join(", ")}.</p>}
           </div>
 
           <div className="card space-y-2">

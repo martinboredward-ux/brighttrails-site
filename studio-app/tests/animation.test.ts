@@ -10,6 +10,7 @@ import { addSound, updateSound, removeSound, setSceneMusic, emptyBook, copyScene
 import { checkScene } from "../src/animation/filmCheck";
 import { addTitleCard, TITLE_CARD_TEXT } from "../src/animation/filmBook";
 import { spriteUsage, swapPicture, otherScenesUsing } from "../src/animation/filmBook";
+import { prettyName, packPrompt, packNotes, packFolder } from "../src/animation/videoPack";
 import { cleanCaptions, wrapCaption, captionAt, CAPTION_BOTTOM } from "../src/animation/film";
 import { copyCharactersFromPrevious, previousScene } from "../src/animation/filmBook";
 import { cleanMains, secondPictures, toggleMain, cleanSizes, depthSize, rememberSize, sizeEverywhere, standardSize, cleanLayer, addScene, applyView, copyScene, currentScene, deleteScene, emptyBook, pickScene, renameScene, toBook, viewOf } from "../src/animation/filmBook";
@@ -586,4 +587,32 @@ filmAsync.then(async () => {
   // swapping to the character's own second picture clears the blink copy
   assert.equal(swapPicture(s1, "a", "mika-blink.png").scenes[0].layers[0].altName, "", "no blinking to itself");
   console.log("swap picture tests passed");
+})();
+
+// video AI pack text
+(() => {
+  assert.equal(prettyName("Mika_Reyes_walking_with_lantern_11.png"), "Mika Reyes walking with lantern", "number and extension dropped");
+  assert.equal(prettyName("Lani Typing Her shoes Sprite S2.png"), "Lani Typing Her shoes", "Sprite and S2 dropped");
+  assert.equal(packFolder(0, "Scene 11b"), "01-Scene-11b"); assert.equal(packFolder(11, "Scene: 12/d?"), "12-Scene-12d");
+  const F = (n: string) => ({ name: n } as unknown as File);
+  let b = emptyBook();
+  b = { ...b, scenes: [{ ...b.scenes[0], name: "Scene 4", layers: [
+    { ...newLayer("a", "Jun_Park_walking_11.png"), x: 0.7, height: 0.3, slideTo: 0.3 },
+    { ...newLayer("b", "Mika_Reyes_11.png"), x: 0.2, height: 0.3 },
+    { ...newLayer("c", "Blue_Button_Small_Prop.png"), x: 0.5, height: 0.06 }],
+    sounds: [{ id: "s", name: "Voice 1", kind: "voice", file: F("hi.m4a"), start: 2.3, volume: 1 }] }] };
+  const sc = b.scenes[0];
+  const film = { ...defaultFilm(), seconds: 4, pushIn: 6, captions: [{ text: "Good morning, friends!", from: 0.3, to: 3 }] };
+  const pr = packPrompt(sc, film);
+  assert.ok(pr.includes("4 seconds") && pr.includes("9:16"), "length and shape");
+  assert.ok(pr.includes("Jun Park walking walks slowly to the left"), "a sliding character walks the way it slides");
+  assert.ok(pr.includes("Mika Reyes breathes gently"), "a still character breathes");
+  assert.ok(pr.includes("Blue Button Small Prop stays completely still"), "small props stay still");
+  assert.ok(pr.indexOf("Mika Reyes") < pr.indexOf("Jun Park") && pr.includes("slow push-in"), "left to right order, and the push-in");
+  assert.ok(pr.includes("Do not add new characters") && pr.includes("No speech, no music"), "keeps the art and asks for no sound");
+  assert.ok(packPrompt(sc, { ...film, pushIn: 0 }).includes("camera stays still"));
+  const nt = packNotes(sc, film);
+  assert.ok(nt.includes("Scene 4") && nt.includes("4 seconds") && nt.includes("0.3s to 3s: Good morning, friends!") && nt.includes("2.3s: Voice 1 (voice), file hi.m4a"), "notes list length, captions and sounds");
+  assert.ok(packPrompt({ ...sc, layers: [] }, film).includes("Gentle motion only"), "an empty scene still gets a prompt");
+  console.log("video pack tests passed");
 })();
